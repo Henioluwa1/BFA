@@ -556,13 +556,14 @@ export default function PropertyMediaManager({
       {/* 1. Header Toolbar & Unit Separation Notice */}
       <div
         style={{
-          background: 'var(--bg-card)',
+          background: 'rgba(15, 23, 42, 0.88)',
           borderRadius: 'var(--radius-lg)',
-          border: '1px solid var(--border-color)',
+          border: '1px solid rgba(148, 163, 184, 0.28)',
           padding: '1.25rem',
           display: 'flex',
           flexDirection: 'column',
           gap: '1rem',
+          color: '#f8fafc',
         }}
       >
         <div
@@ -576,7 +577,7 @@ export default function PropertyMediaManager({
         >
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-              <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: '#0f172a' }}>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: '#ffffff' }}>
                 Building & Property Media Gallery
               </h3>
               <Badge status={mediaList.length > 0 ? 'success' : 'default'}>
@@ -586,15 +587,15 @@ export default function PropertyMediaManager({
                 <Badge status="warning">{pendingReviewCount} Pending Review</Badge>
               )}
             </div>
-            <p style={{ margin: '0.35rem 0 0', fontSize: '0.85rem', color: '#475569' }}>
+            <p style={{ margin: '0.35rem 0 0', fontSize: '0.85rem', color: '#cbd5e1' }}>
               Manage authoritative building architecture, exterior views, common grounds, and facility imagery for{' '}
-              <strong style={{ color: '#0f172a' }}>{property?.name}</strong>.
+              <strong style={{ color: '#fbbf24' }}>{property?.name}</strong>.
             </p>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <span style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 600 }}>
+              <span style={{ fontSize: '0.78rem', color: '#cbd5e1', fontWeight: 600 }}>
                 Default Tag:
               </span>
               <select
