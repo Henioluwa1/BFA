@@ -641,8 +641,8 @@ export default function PropertyMediaManager({
         {/* Unit-Level Separation Notice Banner */}
         <div
           style={{
-            background: 'rgba(30, 58, 138, 0.05)',
-            border: '1px solid rgba(37, 99, 235, 0.2)',
+            background: 'rgba(30, 58, 138, 0.28)',
+            border: '1px solid rgba(96, 165, 250, 0.35)',
             borderRadius: 'var(--radius-md)',
             padding: '0.75rem 1rem',
             display: 'flex',
@@ -653,9 +653,9 @@ export default function PropertyMediaManager({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <Building size={20} style={{ color: 'var(--brand-accent)', flexShrink: 0 }} />
-            <div style={{ fontSize: '0.825rem', color: 'var(--text-primary)' }}>
-              <strong>Architectural Separation:</strong> These photos represent the property building, lobby, grounds,
+            <Building size={20} style={{ color: '#93c5fd', flexShrink: 0 }} />
+            <div style={{ fontSize: '0.825rem', color: '#e2e8f0', lineHeight: 1.45 }}>
+              <strong style={{ color: '#ffffff' }}>Architectural Separation:</strong> These photos represent the property building, lobby, grounds,
               and shared amenities. Individual apartment units maintain dedicated room and unit galleries inside Unit
               Management.
             </div>
@@ -670,6 +670,9 @@ export default function PropertyMediaManager({
               gap: '0.35rem',
               fontSize: '0.8rem',
               minHeight: '36px',
+              color: '#f8fafc',
+              borderColor: 'rgba(148, 163, 184, 0.45)',
+              background: 'rgba(15, 23, 42, 0.5)',
             }}
           >
             <span>View Unit Galleries</span>
