@@ -162,7 +162,7 @@ export default function ClientBookingDetailsPanel({ booking, compact = false }) 
       )}
 
       {/* 4. Payment & Proof Attachment Summary */}
-      {(booking.total_amount !== undefined || booking.totalAmount !== undefined || hasProof) && (
+      {(booking.total_amount !== undefined || booking.totalAmount !== undefined || booking.payment_method || booking.paymentMethod || hasProof) && (
         <div
           style={{
             padding: compact ? '0.55rem 0.8rem' : '0.75rem 1rem',
@@ -178,10 +178,19 @@ export default function ClientBookingDetailsPanel({ booking, compact = false }) 
             fontSize: '0.8rem',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
             <CreditCard size={14} color="#34d399" />
             <span>
-              Method: <strong>{booking.payment_method || booking.paymentMethod || 'BANK_TRANSFER'}</strong>
+              Option: <strong>{booking.payment_method || booking.paymentMethod || 'BANK_TRANSFER'}</strong>
+            </span>
+            <span>
+              Status: <strong>{booking.payment_status || booking.paymentStatus || 'PAYMENT_PENDING'}</strong>
+            </span>
+            <span>
+              Proof:{' '}
+              <strong style={{ color: hasProof ? '#6ee7b7' : '#fcd34d' }}>
+                {hasProof ? 'Submitted' : 'Not Submitted'}
+              </strong>
             </span>
             <span>
               Total: <strong>{formatNaira(booking.total_amount ?? booking.totalAmount ?? 0)}</strong>

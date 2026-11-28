@@ -46,10 +46,13 @@ describe('Client Booking Details Integration', () => {
     expect(res.bookingDetails.vehiclePlate).toBeNull();
   });
 
-  test('clamps guestsCount to unit capacity if exceeded', () => {
-    const res = sanitizeBookingDetails({ guestsCount: 99 }, 2);
-    expect(res.guestsCount).toBe(2);
-    expect(res.bookingDetails.guestsCount).toBe(2);
+  test('rejects bookings where guestsCount exceeds unit capacity with ValidationError', () => {
+    expect(() => sanitizeBookingDetails({ guestsCount: 99 }, 2)).toThrow(
+      /exceeds this apartment's maximum permitted capacity of 2 guest\(s\)/i
+    );
+    expect(() => sanitizeBookingDetails({ guestsCount: 0 }, 2)).toThrow(
+      /whole number of at least 1/i
+    );
   });
 
   test('normalizes both new JSONB rows and legacy historical reservation rows', () => {

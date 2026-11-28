@@ -1,7 +1,9 @@
+const { ValidationError } = require('../../core/errors/apiError');
+
 /**
  * Shared sanitization, validation, and normalization for Client Booking Details.
  * Preserves exact client-submitted values, multi-select preferences, conditional fields,
- * and distinguishes answered vs unanswered optional fields.
+ * rejects guest counts exceeding apartment capacity, and distinguishes answered vs unanswered optional fields.
  */
 
 function cleanText(val, maxLen = 500) {
@@ -33,10 +35,16 @@ function sanitizeBookingDetails(body = {}, unitCapacity = null) {
   const rawGuests = body.guestsCount ?? body.guests_count ?? body.bookingDetails?.guestsCount;
   let guestsCount = null;
   if (rawGuests !== undefined && rawGuests !== null && rawGuests !== '') {
-    const parsed = parseInt(rawGuests, 10);
-    if (Number.isFinite(parsed) && parsed >= 1) {
-      guestsCount = unitCapacity && parsed > unitCapacity ? unitCapacity : parsed;
+    const parsed = Number(rawGuests);
+    if (!Number.isInteger(parsed) || parsed < 1) {
+      throw new ValidationError('Number of guests must be a whole number of at least 1.');
     }
+    if (unitCapacity && parsed > Number(unitCapacity)) {
+      throw new ValidationError(
+        `Requested number of guests (${parsed}) exceeds this apartment's maximum permitted capacity of ${unitCapacity} guest(s).`
+      );
+    }
+    guestsCount = parsed;
   }
 
   const estimatedArrivalTime = cleanText(
