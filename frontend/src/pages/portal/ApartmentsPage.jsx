@@ -1236,13 +1236,13 @@ export default function ApartmentsPage() {
         subtitle="Complete architectural specifications, current occupancy, and linked operational records"
       >
         {selectedUnit && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', color: '#f8fafc' }}>
             {/* Header info with link to parent building */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-surface)', padding: '1rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', background: 'rgba(15, 23, 42, 0.78)', padding: '1rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(148, 163, 184, 0.25)' }}>
               <div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>PARENT BUILDING</div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#94a3b8' }}>PARENT BUILDING</div>
                 <div
-                  style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--brand-accent, #3b82f6)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+                  style={{ fontSize: '1.08rem', fontWeight: 700, color: '#60a5fa', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '2px' }}
                   onClick={() => {
                     setIsDetailModalOpen(false);
                     navigate(`/app/properties?search=${encodeURIComponent(selectedUnit.property_code)}`);
@@ -1260,13 +1260,13 @@ export default function ApartmentsPage() {
               const activeRes = unitReservations.find((r) => ['CHECKED_IN', 'CONFIRMED'].includes(r.status));
               if (!activeRes) return null;
               return (
-                <div style={{ padding: '0.85rem', background: 'rgba(59, 130, 246, 0.08)', border: '1px solid rgba(59, 130, 246, 0.25)', borderRadius: 'var(--radius-md)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ padding: '0.85rem', background: 'rgba(30, 58, 138, 0.35)', border: '1px solid rgba(96, 165, 250, 0.4)', borderRadius: 'var(--radius-md)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
                   <div>
-                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#2563eb' }}>CURRENT ACTIVE STAY</div>
-                    <div style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-primary)' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#93c5fd' }}>CURRENT ACTIVE STAY</div>
+                    <div style={{ fontWeight: 600, fontSize: '0.95rem', color: '#ffffff' }}>
                       {activeRes.tenant_name || activeRes.guest_name} — {activeRes.reservation_code}
                     </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                    <div style={{ fontSize: '0.78rem', color: '#cbd5e1' }}>
                       Check-in: {activeRes.check_in_date} • 1-Night Max Stay
                     </div>
                   </div>
@@ -1284,59 +1284,57 @@ export default function ApartmentsPage() {
               );
             })()}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }}>
-              <div style={{ background: 'var(--bg-surface)', padding: '0.75rem', borderRadius: 'var(--radius-sm)' }}>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>UNIT TYPE</div>
-                <div style={{ fontWeight: 600 }}>{selectedUnit.unit_type}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.85rem' }}>
+              <div style={{ background: 'rgba(15, 23, 42, 0.78)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(148, 163, 184, 0.25)' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8' }}>UNIT TYPE</div>
+                <div style={{ fontWeight: 600, color: '#f8fafc', marginTop: '2px' }}>{selectedUnit.unit_type}</div>
               </div>
-              <div style={{ background: 'var(--bg-surface)', padding: '0.75rem', borderRadius: 'var(--radius-sm)' }}>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>FLOOR</div>
-                <div style={{ fontWeight: 600 }}>Floor {selectedUnit.floor || 1}</div>
+              <div style={{ background: 'rgba(15, 23, 42, 0.78)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(148, 163, 184, 0.25)' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8' }}>FLOOR</div>
+                <div style={{ fontWeight: 600, color: '#f8fafc', marginTop: '2px' }}>Floor {selectedUnit.floor || 1}</div>
               </div>
-              <div style={{ background: 'var(--bg-surface)', padding: '0.75rem', borderRadius: 'var(--radius-sm)' }}>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>NIGHTLY RATE</div>
-                <div style={{ fontWeight: 700, color: 'var(--accent-gold)' }}>
+              <div style={{ background: 'rgba(15, 23, 42, 0.78)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(148, 163, 184, 0.25)' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8' }}>NIGHTLY RATE</div>
+                <div style={{ fontWeight: 700, color: '#fbbf24', marginTop: '2px' }}>
                   {formatNaira(selectedUnit.rate_per_night)}
                 </div>
               </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }}>
-              <div style={{ background: 'var(--bg-surface)', padding: '0.75rem', borderRadius: 'var(--radius-sm)' }}>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>CAPACITY</div>
-                <div style={{ fontWeight: 600 }}>{selectedUnit.capacity || 2} Persons</div>
+              <div style={{ background: 'rgba(15, 23, 42, 0.78)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(148, 163, 184, 0.25)' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8' }}>CAPACITY</div>
+                <div style={{ fontWeight: 600, color: '#f8fafc', marginTop: '2px' }}>{selectedUnit.capacity || 2} Persons</div>
               </div>
-              <div style={{ background: 'var(--bg-surface)', padding: '0.75rem', borderRadius: 'var(--radius-sm)' }}>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>BEDROOMS</div>
-                <div style={{ fontWeight: 600 }}>{selectedUnit.bedroom_count || 1} Room(s)</div>
+              <div style={{ background: 'rgba(15, 23, 42, 0.78)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(148, 163, 184, 0.25)' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8' }}>BEDROOMS</div>
+                <div style={{ fontWeight: 600, color: '#f8fafc', marginTop: '2px' }}>{selectedUnit.bedroom_count || 1} Room(s)</div>
               </div>
-              <div style={{ background: 'var(--bg-surface)', padding: '0.75rem', borderRadius: 'var(--radius-sm)' }}>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>BATHROOMS</div>
-                <div style={{ fontWeight: 600 }}>{selectedUnit.bathroom_count || 1} Bath(s)</div>
+              <div style={{ background: 'rgba(15, 23, 42, 0.78)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(148, 163, 184, 0.25)' }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#94a3b8' }}>BATHROOMS</div>
+                <div style={{ fontWeight: 600, color: '#f8fafc', marginTop: '2px' }}>{selectedUnit.bathroom_count || 1} Bath(s)</div>
               </div>
             </div>
 
             {/* Linked Records Section */}
-            <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
-              <div style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: '0.75rem', color: 'var(--text-primary)' }}>
+            <div style={{ borderTop: '1px solid rgba(148, 163, 184, 0.25)', paddingTop: '1rem' }}>
+              <div style={{ fontSize: '0.88rem', fontWeight: 700, marginBottom: '0.75rem', color: '#ffffff' }}>
                 Connected Operational Records
               </div>
 
               {relatedLoading ? (
-                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', padding: '0.5rem 0' }}>
+                <div style={{ fontSize: '0.85rem', color: '#cbd5e1', padding: '0.5rem 0' }}>
                   Loading linked reservations, maintenance, and inspections...
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   {/* Recent Stays */}
-                  <div style={{ background: 'var(--bg-surface)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                  <div style={{ background: 'rgba(15, 23, 42, 0.78)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(148, 163, 184, 0.25)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', flexWrap: 'wrap', gap: '0.4rem' }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#e2e8f0' }}>
                         RESERVATIONS HISTORY ({unitReservations.length})
                       </span>
                       <Button
                         size="sm"
                         variant="ghost"
+                        style={{ color: '#93c5fd' }}
                         onClick={() => {
                           setIsDetailModalOpen(false);
                           navigate(`/app/reservations?search=${encodeURIComponent(selectedUnit.unit_number)}`);
@@ -1346,13 +1344,13 @@ export default function ApartmentsPage() {
                       </Button>
                     </div>
                     {unitReservations.length === 0 ? (
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>No historical bookings found for this unit.</div>
+                      <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>No historical bookings found for this unit.</div>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', maxHeight: '120px', overflowY: 'auto' }}>
                         {unitReservations.slice(0, 3).map((r) => (
-                          <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', padding: '0.25rem 0', borderBottom: '1px dashed var(--border-color)' }}>
+                          <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', padding: '0.25rem 0', borderBottom: '1px dashed rgba(148, 163, 184, 0.2)', color: '#e2e8f0' }}>
                             <div>
-                              <strong style={{ color: 'var(--brand-accent)', cursor: 'pointer' }} onClick={() => { setIsDetailModalOpen(false); navigate(`/app/reservations?search=${r.reservation_code}`); }}>
+                              <strong style={{ color: '#60a5fa', cursor: 'pointer' }} onClick={() => { setIsDetailModalOpen(false); navigate(`/app/reservations?search=${r.reservation_code}`); }}>
                                 {r.reservation_code}
                               </strong>
                               {' '}— {r.tenant_name || r.guest_name} ({r.check_in_date})
@@ -1365,14 +1363,15 @@ export default function ApartmentsPage() {
                   </div>
 
                   {/* Maintenance Orders */}
-                  <div style={{ background: 'var(--bg-surface)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                  <div style={{ background: 'rgba(15, 23, 42, 0.78)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(148, 163, 184, 0.25)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', flexWrap: 'wrap', gap: '0.4rem' }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#e2e8f0' }}>
                         MAINTENANCE WORK ORDERS ({unitMaintenance.length})
                       </span>
                       <Button
                         size="sm"
                         variant="ghost"
+                        style={{ color: '#93c5fd' }}
                         onClick={() => {
                           setIsDetailModalOpen(false);
                           navigate(`/app/maintenance?apartmentId=${selectedUnit.id}&propertyId=${selectedUnit.property_id}`);
@@ -1382,13 +1381,13 @@ export default function ApartmentsPage() {
                       </Button>
                     </div>
                     {unitMaintenance.length === 0 ? (
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>No maintenance work orders logged for this unit.</div>
+                      <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>No maintenance work orders logged for this unit.</div>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', maxHeight: '120px', overflowY: 'auto' }}>
                         {unitMaintenance.slice(0, 3).map((m) => (
-                          <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', padding: '0.25rem 0', borderBottom: '1px dashed var(--border-color)' }}>
+                          <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', padding: '0.25rem 0', borderBottom: '1px dashed rgba(148, 163, 184, 0.2)', color: '#e2e8f0' }}>
                             <div>
-                              <strong style={{ color: 'var(--brand-accent)', cursor: 'pointer' }} onClick={() => { setIsDetailModalOpen(false); navigate(`/app/maintenance?search=${m.issue_code || m.issue_title}`); }}>
+                              <strong style={{ color: '#60a5fa', cursor: 'pointer' }} onClick={() => { setIsDetailModalOpen(false); navigate(`/app/maintenance?search=${m.issue_code || m.issue_title}`); }}>
                                 {m.issue_code || `#${m.id}`}
                               </strong>
                               {' '}— {m.issue_title}
@@ -1401,14 +1400,15 @@ export default function ApartmentsPage() {
                   </div>
 
                   {/* Unit Inspections */}
-                  <div style={{ background: 'var(--bg-surface)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                  <div style={{ background: 'rgba(15, 23, 42, 0.78)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(148, 163, 184, 0.25)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', flexWrap: 'wrap', gap: '0.4rem' }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#e2e8f0' }}>
                         INSPECTIONS ({unitInspections.length})
                       </span>
                       <Button
                         size="sm"
                         variant="ghost"
+                        style={{ color: '#93c5fd' }}
                         onClick={() => {
                           setIsDetailModalOpen(false);
                           navigate(`/app/inspections?apartmentId=${selectedUnit.id}&propertyId=${selectedUnit.property_id}`);
@@ -1418,13 +1418,13 @@ export default function ApartmentsPage() {
                       </Button>
                     </div>
                     {unitInspections.length === 0 ? (
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>No inspections recorded for this unit.</div>
+                      <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>No inspections recorded for this unit.</div>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', maxHeight: '120px', overflowY: 'auto' }}>
                         {unitInspections.slice(0, 3).map((insp) => (
-                          <div key={insp.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', padding: '0.25rem 0', borderBottom: '1px dashed var(--border-color)' }}>
+                          <div key={insp.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', padding: '0.25rem 0', borderBottom: '1px dashed rgba(148, 163, 184, 0.2)', color: '#e2e8f0' }}>
                             <div>
-                              <strong style={{ color: 'var(--brand-accent)', cursor: 'pointer' }} onClick={() => { setIsDetailModalOpen(false); navigate(`/app/inspections?search=${insp.inspection_code}`); }}>
+                              <strong style={{ color: '#60a5fa', cursor: 'pointer' }} onClick={() => { setIsDetailModalOpen(false); navigate(`/app/inspections?search=${insp.inspection_code}`); }}>
                                 {insp.inspection_code}
                               </strong>
                               {' '}— {insp.inspection_type} ({insp.condition_rating || 'N/A'})
@@ -1440,7 +1440,7 @@ export default function ApartmentsPage() {
             </div>
 
             <div>
-              <h5 style={{ margin: '0 0 0.5rem 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>AMENITIES</h5>
+              <h5 style={{ margin: '0 0 0.5rem 0', fontSize: '0.85rem', color: '#e2e8f0' }}>AMENITIES</h5>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                 {Array.isArray(selectedUnit.amenities) && selectedUnit.amenities.length > 0 ? (
                   selectedUnit.amenities.map((am, i) => (
@@ -1448,32 +1448,33 @@ export default function ApartmentsPage() {
                       key={i}
                       style={{
                         padding: '0.25rem 0.6rem',
-                        background: 'var(--bg-surface)',
+                        background: 'rgba(15, 23, 42, 0.78)',
+                        color: '#e2e8f0',
                         borderRadius: 'var(--radius-sm)',
                         fontSize: '0.8rem',
-                        border: '1px solid var(--border-color)',
+                        border: '1px solid rgba(148, 163, 184, 0.25)',
                       }}
                     >
                       ✓ {am}
                     </span>
                   ))
                 ) : (
-                  <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Standard BFA amenities suite</span>
+                  <span style={{ fontSize: '0.85rem', color: '#94a3b8' }}>Standard BFA amenities suite</span>
                 )}
               </div>
             </div>
 
             {selectedUnit.notes && (
               <div>
-                <h5 style={{ margin: '0 0 0.25rem 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>OPERATIONAL NOTES</h5>
-                <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)', background: 'var(--bg-surface)', padding: '0.5rem', borderRadius: 'var(--radius-sm)' }}>
+                <h5 style={{ margin: '0 0 0.25rem 0', fontSize: '0.85rem', color: '#e2e8f0' }}>OPERATIONAL NOTES</h5>
+                <p style={{ margin: 0, fontSize: '0.85rem', color: '#cbd5e1', background: 'rgba(15, 23, 42, 0.78)', border: '1px solid rgba(148, 163, 184, 0.25)', padding: '0.65rem 0.75rem', borderRadius: 'var(--radius-sm)' }}>
                   {selectedUnit.notes}
                 </p>
               </div>
             )}
 
             {/* Modal Actions Footer */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.5rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border-color)', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.5rem', paddingTop: '0.75rem', borderTop: '1px solid rgba(148, 163, 184, 0.25)', flexWrap: 'wrap', gap: '0.5rem' }}>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                 {(selectedUnit.status === 'AVAILABLE' || selectedUnit.status === 'READY') && (
                   <Button
@@ -1490,6 +1491,7 @@ export default function ApartmentsPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  style={{ color: '#f8fafc', borderColor: 'rgba(148, 163, 184, 0.45)' }}
                   onClick={() => {
                     setIsDetailModalOpen(false);
                     navigate(`/app/maintenance?apartmentId=${selectedUnit.id}&propertyId=${selectedUnit.property_id}`);
@@ -1500,6 +1502,7 @@ export default function ApartmentsPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  style={{ color: '#f8fafc', borderColor: 'rgba(148, 163, 184, 0.45)' }}
                   onClick={() => {
                     setIsDetailModalOpen(false);
                     navigate(`/app/inspections?apartmentId=${selectedUnit.id}&propertyId=${selectedUnit.property_id}`);
@@ -1511,7 +1514,7 @@ export default function ApartmentsPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    style={{ borderColor: '#ef4444', color: '#ef4444' }}
+                    style={{ borderColor: '#ef4444', color: '#fca5a5' }}
                     onClick={() => setArchiveUnitTarget(selectedUnit)}
                   >
                     Archive / Delete Unit
