@@ -13,6 +13,7 @@ import ApartmentReadinessModal from '../../components/portal/ApartmentReadinessM
 import PreCheckInReadinessModal from '../../components/portal/PreCheckInReadinessModal';
 import ClientSearchModal from '../../components/frontOffice/ClientSearchModal';
 import BookingDetailsModal from '../../components/frontOffice/BookingDetailsModal';
+import ClientBookingDetailsPanel from '../../components/frontOffice/ClientBookingDetailsPanel';
 import InquiriesWorkspaceTab from '../../components/frontOffice/InquiriesWorkspaceTab';
 
 export default function FrontOfficePage() {
@@ -1022,6 +1023,9 @@ export default function FrontOfficePage() {
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
                       📞 {row.tenant_phone} • Balance: {formatNaira(row.outstanding_balance)}
+                      {row.guests_count ? ` • 👥 ${row.guests_count} Guest(s)` : ''}
+                      {row.estimated_arrival_time ? ` • 🕒 ${row.estimated_arrival_time}` : ''}
+                      {row.special_requests ? ' • ✨ Has Special Requests' : ''}
                     </div>
                   </div>
 
@@ -1245,6 +1249,9 @@ export default function FrontOfficePage() {
             {selectedReservation.assigned_staff_name && (
               <div><strong>Assigned Front Desk Staff:</strong> {selectedReservation.assigned_staff_name}</div>
             )}
+            <div style={{ marginTop: '0.5rem' }}>
+              <ClientBookingDetailsPanel booking={selectedReservation} compact />
+            </div>
           </div>
         </Modal>
       )}

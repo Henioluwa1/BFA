@@ -575,8 +575,8 @@ export default function PropertyMediaManager({
           }}
         >
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: '#0f172a' }}>
                 Building & Property Media Gallery
               </h3>
               <Badge status={mediaList.length > 0 ? 'success' : 'default'}>
@@ -586,15 +586,15 @@ export default function PropertyMediaManager({
                 <Badge status="warning">{pendingReviewCount} Pending Review</Badge>
               )}
             </div>
-            <p style={{ margin: '0.35rem 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+            <p style={{ margin: '0.35rem 0 0', fontSize: '0.85rem', color: '#475569' }}>
               Manage authoritative building architecture, exterior views, common grounds, and facility imagery for{' '}
-              <strong>{property?.name}</strong>.
+              <strong style={{ color: '#0f172a' }}>{property?.name}</strong>.
             </p>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+              <span style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 600 }}>
                 Default Tag:
               </span>
               <select

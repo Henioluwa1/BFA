@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { frontOfficeService } from '../../services/api';
 import { formatNaira } from '../../utils/currency';
+import ClientBookingDetailsPanel, { extractClientBookingDetails } from './ClientBookingDetailsPanel';
 import './BookingDetailsModal.css';
 
 export default function BookingDetailsModal({
@@ -70,6 +71,8 @@ export default function BookingDetailsModal({
       setReadiness(data);
       setDocTypes(typesRes.data || []);
 
+      const clientDetails = extractClientBookingDetails(data?.reservation);
+
       if (data?.session) {
         const s = data.session;
         let occText = '';
@@ -84,21 +87,24 @@ export default function BookingDetailsModal({
           documentIdNumber: s.document_id_number || '',
           documentIssuingCountry: s.document_issuing_country || 'Nigeria',
           documentExpiryDate: s.document_expiry_date ? String(s.document_expiry_date).split('T')[0] : '',
-          actualOccupantCount: s.actual_occupant_count || data.reservation?.guests_count || 1,
-          occupantNamesText: occText,
-          vehicleRegistration: s.vehicle_registration || '',
-          emergencyContactName: s.emergency_contact_name || data.reservation?.emergency_contact_name || '',
-          emergencyContactPhone: s.emergency_contact_phone || data.reservation?.emergency_contact_phone || '',
+          actualOccupantCount: s.actual_occupant_count || clientDetails.guestsCount || data.reservation?.guests_count || 1,
+          occupantNamesText: occText || (clientDetails.additionalGuestNames || []).join(', '),
+          vehicleRegistration: s.vehicle_registration || clientDetails.vehiclePlate || '',
+          emergencyContactName: s.emergency_contact_name || clientDetails.emergencyContactName || data.reservation?.emergency_contact_name || '',
+          emergencyContactPhone: s.emergency_contact_phone || clientDetails.emergencyContactPhone || data.reservation?.emergency_contact_phone || '',
           clientAcknowledged: Boolean(s.client_acknowledged),
           checkinNotes: s.checkin_notes || '',
-          specialRequirements: s.special_requirements || '',
+          specialRequirements: s.special_requirements || clientDetails.specialRequests || '',
         });
       } else if (data?.reservation) {
         setSessionForm((prev) => ({
           ...prev,
-          actualOccupantCount: data.reservation.guests_count || 1,
-          emergencyContactName: data.reservation.emergency_contact_name || '',
-          emergencyContactPhone: data.reservation.emergency_contact_phone || '',
+          actualOccupantCount: clientDetails.guestsCount || data.reservation.guests_count || 1,
+          occupantNamesText: (clientDetails.additionalGuestNames || []).join(', '),
+          vehicleRegistration: clientDetails.vehiclePlate || '',
+          emergencyContactName: clientDetails.emergencyContactName || data.reservation.emergency_contact_name || '',
+          emergencyContactPhone: clientDetails.emergencyContactPhone || data.reservation.emergency_contact_phone || '',
+          specialRequirements: clientDetails.specialRequests || data.reservation.special_requests || '',
         }));
       }
       if (data?.reservation) {
@@ -284,6 +290,12 @@ export default function BookingDetailsModal({
                   <div><span>Email</span><strong>{r.tenant_email || 'Not provided'}</strong></div>
                   <div><span>Emergency Contact</span><strong>{r.emergency_contact_name || 'Pending check-in collection'}</strong></div>
                 </div>
+              </section>
+
+              {/* B2. Complete Client-Submitted Booking Details */}
+              <section className="bfa-bdm-card bdm-span-2">
+                <h3 className="bfa-bdm-card-title"><User size={15} /> B2. Complete Client-Submitted Booking Form Details</h3>
+                <ClientBookingDetailsPanel booking={r} />
               </section>
 
               {/* C. Additional Check-In Information */}

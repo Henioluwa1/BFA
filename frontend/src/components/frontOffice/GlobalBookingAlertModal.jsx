@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { frontOfficeService } from '../../services/api';
 import { getSocket } from '../../services/socket';
+import ClientBookingDetailsPanel, { extractClientBookingDetails } from './ClientBookingDetailsPanel';
 import {
   Bell,
   CheckCircle2,
@@ -479,6 +480,7 @@ export default function GlobalBookingAlertModal() {
             const resCode = item.reservation_code || item.reservationCode || `RES-${item.id}`;
             const timeAgo = formatTimeAgo(item.created_at || item.createdAt);
             const total = Number(item.total_amount || item.totalAmount || 0);
+            const itemDetails = extractClientBookingDetails(item);
 
             return (
               <div
@@ -533,6 +535,25 @@ export default function GlobalBookingAlertModal() {
                   <div style={{ fontWeight: 700, color: '#ffffff', fontSize: '0.92rem' }}>
                     {guestName}
                   </div>
+                  {(itemDetails.guestsCount || itemDetails.estimatedArrivalTime || itemDetails.preferences?.length > 0 || itemDetails.specialRequests) && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
+                      {itemDetails.guestsCount && (
+                        <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '999px', background: 'rgba(56,189,248,0.15)', color: '#7dd3fc' }}>
+                          👥 {itemDetails.guestsCount} Guest(s)
+                        </span>
+                      )}
+                      {itemDetails.estimatedArrivalTime && (
+                        <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '999px', background: 'rgba(16,185,129,0.15)', color: '#6ee7b7' }}>
+                          🕒 {itemDetails.estimatedArrivalTime}
+                        </span>
+                      )}
+                      {(itemDetails.preferences?.length > 0 || itemDetails.specialRequests) && (
+                        <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '999px', background: 'rgba(251,191,36,0.18)', color: '#fde68a' }}>
+                          ✨ Special Requirements
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div style={{ fontSize: '0.78rem', color: '#cbd5e1', marginTop: '2px' }}>
                     {propName} · Unit {unitName}
                   </div>
@@ -861,22 +882,10 @@ export default function GlobalBookingAlertModal() {
             </div>
           </div>
 
-          {/* Notes if present */}
-          {notes && (
-            <div
-              style={{
-                background: 'rgba(255, 255, 255, 0.04)',
-                padding: '10px 14px',
-                borderRadius: '8px',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                marginBottom: '18px',
-                fontSize: '0.8rem',
-                color: '#ffffff',
-              }}
-            >
-              <strong style={{ color: '#fbbf24' }}>Booking Notes / Requests:</strong> {notes}
-            </div>
-          )}
+          {/* Complete Client-Submitted Booking Details */}
+          <div style={{ marginBottom: '18px' }}>
+            <ClientBookingDetailsPanel booking={activeBooking} compact />
+          </div>
 
           {/* Financials & Single-Staff Concurrency Indicator */}
           <div

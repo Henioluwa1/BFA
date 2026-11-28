@@ -682,8 +682,9 @@ async function createPublicBooking(req, res, next) {
       throw new ValidationError('Invalid apartmentId supplied.');
     }
 
+    const { sanitizeBookingDetails } = require('../reservations/bookingDetailsHelper');
     const aptLookup = await db.query(
-      `SELECT a.id, a.property_id, a.status, p.status AS property_status
+      `SELECT a.id, a.property_id, a.status, a.capacity, p.status AS property_status
        FROM apartments a
        JOIN properties p ON p.id = a.property_id
        WHERE a.id = ?
@@ -694,6 +695,7 @@ async function createPublicBooking(req, res, next) {
       throw new NotFoundError(`Apartment unit #${parsedAptId} not found.`);
     }
     const aptRow = aptLookup[0];
+    const sanitizedDetails = sanitizeBookingDetails(req.body, aptRow.capacity);
     const resolvedPropertyId = parseInt(aptRow.property_id, 10);
     const providedPropId = requestedPropertyId || requestedPropertySnakeId;
     if (providedPropId && parseInt(providedPropId, 10) !== resolvedPropertyId) {
@@ -763,7 +765,12 @@ async function createPublicBooking(req, res, next) {
         payment_status: initialPaymentStatus,
         paid_amount: 0.00,
         quote_token: quoteToken || quote_token,
-        special_requests: specialRequests || null,
+        special_requests: sanitizedDetails.specialRequests || specialRequests || null,
+        guests_count: sanitizedDetails.guestsCount,
+        estimated_arrival_time: sanitizedDetails.estimatedArrivalTime,
+        emergency_contact_name: sanitizedDetails.emergencyContactName,
+        emergency_contact_phone: sanitizedDetails.emergencyContactPhone,
+        booking_details: sanitizedDetails.bookingDetails,
       },
       req
     );

@@ -58,6 +58,14 @@ export default function BookingModal({
   const [guestName, setGuestName] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
+  const [guestsCount, setGuestsCount] = useState(1);
+  const [additionalGuestNames, setAdditionalGuestNames] = useState('');
+  const [estimatedArrivalTime, setEstimatedArrivalTime] = useState('');
+  const [stayPurpose, setStayPurpose] = useState('');
+  const [preferences, setPreferences] = useState([]);
+  const [vehiclePlate, setVehiclePlate] = useState('');
+  const [emergencyContactName, setEmergencyContactName] = useState('');
+  const [emergencyContactPhone, setEmergencyContactPhone] = useState('');
   const [specialRequests, setSpecialRequests] = useState('');
   const [paymentOption, setPaymentOption] = useState('BANK_TRANSFER');
 
@@ -422,6 +430,20 @@ export default function BookingModal({
         proofFileName: proofFile?.name,
         proofFileSizeBytes: proofFile?.size,
         proofMimeType: proofFile?.type,
+        guestsCount: Number(guestsCount) || 1,
+        additionalGuestNames:
+          Number(guestsCount) > 1 && additionalGuestNames.trim()
+            ? additionalGuestNames.split(',').map((s) => s.trim()).filter(Boolean)
+            : undefined,
+        estimatedArrivalTime: estimatedArrivalTime.trim() || undefined,
+        stayPurpose: stayPurpose.trim() || undefined,
+        preferences: preferences.length > 0 ? preferences : undefined,
+        vehiclePlate:
+          preferences.includes('Parking Space Required') && vehiclePlate.trim()
+            ? vehiclePlate.trim()
+            : undefined,
+        emergencyContactName: emergencyContactName.trim() || undefined,
+        emergencyContactPhone: emergencyContactPhone.trim() || undefined,
         specialRequests: specialRequests.trim() || undefined,
       });
 
@@ -1057,12 +1079,165 @@ export default function BookingModal({
 
                   <div className="bfa-modal-field">
                     <label className="bfa-modal-label">
+                      <Users size={13} /> Number of Guests *
+                    </label>
+                    <select
+                      className="bfa-modal-input"
+                      value={guestsCount}
+                      onChange={(e) => setGuestsCount(Number(e.target.value))}
+                    >
+                      {Array.from({ length: Math.max(1, Number(selectedUnit?.capacity || 4)) }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n} {n === 1 ? 'Guest' : 'Guests'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {Number(guestsCount) > 1 && (
+                    <div className="bfa-modal-field" style={{ gridColumn: '1 / -1' }}>
+                      <label className="bfa-modal-label">
+                        <Users size={13} /> Accompanying Guest Name(s) (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        className="bfa-modal-input"
+                        placeholder="Comma-separated names of accompanying guests"
+                        value={additionalGuestNames}
+                        onChange={(e) => setAdditionalGuestNames(e.target.value)}
+                      />
+                    </div>
+                  )}
+
+                  <div className="bfa-modal-field">
+                    <label className="bfa-modal-label">
                       <Clock size={13} /> Estimated Arrival Time
+                    </label>
+                    <select
+                      className="bfa-modal-input"
+                      value={estimatedArrivalTime}
+                      onChange={(e) => setEstimatedArrivalTime(e.target.value)}
+                    >
+                      <option value="">-- Select arrival window (Optional) --</option>
+                      <option value="14:00 - 16:00 (Standard Check-In)">14:00 - 16:00 (Standard Check-In)</option>
+                      <option value="16:00 - 18:00">16:00 - 18:00</option>
+                      <option value="18:00 - 20:00">18:00 - 20:00</option>
+                      <option value="After 20:00 (Late Arrival)">After 20:00 (Late Arrival)</option>
+                      <option value="Early Arrival Inquiry (Before 14:00)">Early Arrival Inquiry (Before 14:00)</option>
+                    </select>
+                  </div>
+
+                  <div className="bfa-modal-field">
+                    <label className="bfa-modal-label">
+                      <Sparkles size={13} /> Purpose of Stay
+                    </label>
+                    <select
+                      className="bfa-modal-input"
+                      value={stayPurpose}
+                      onChange={(e) => setStayPurpose(e.target.value)}
+                    >
+                      <option value="">-- Select purpose (Optional) --</option>
+                      <option value="Leisure / Vacation">Leisure / Vacation</option>
+                      <option value="Business / Corporate">Business / Corporate</option>
+                      <option value="Family Visit">Family Visit</option>
+                      <option value="Corporate Relocation">Corporate Relocation</option>
+                      <option value="Event / Celebration">Event / Celebration</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+
+                  <div className="bfa-modal-field">
+                    <label className="bfa-modal-label">
+                      <User size={13} /> Emergency Contact Name (Optional)
                     </label>
                     <input
                       type="text"
                       className="bfa-modal-input"
-                      placeholder="e.g. 2:00 PM - 5:00 PM"
+                      placeholder="e.g. Next of kin / colleague"
+                      value={emergencyContactName}
+                      onChange={(e) => setEmergencyContactName(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="bfa-modal-field">
+                    <label className="bfa-modal-label">
+                      <Phone size={13} /> Emergency Contact Phone (Optional)
+                    </label>
+                    <input
+                      type="tel"
+                      className="bfa-modal-input"
+                      placeholder="e.g. 0809 000 1111"
+                      value={emergencyContactPhone}
+                      onChange={(e) => setEmergencyContactPhone(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="bfa-modal-field" style={{ gridColumn: '1 / -1' }}>
+                    <label className="bfa-modal-label">
+                      <Sparkles size={13} /> Guest Preferences &amp; Requirements (Optional)
+                    </label>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.2rem' }}>
+                      {[
+                        'Early Check-In Request',
+                        'Late Check-Out Inquiry',
+                        'Quiet / High-Privacy Suite',
+                        'Extra Pillows / Bedding',
+                        'Airport Pickup Inquiry',
+                        'Parking Space Required',
+                      ].map((pref) => {
+                        const active = preferences.includes(pref);
+                        return (
+                          <button
+                            key={pref}
+                            type="button"
+                            onClick={() =>
+                              setPreferences((prev) =>
+                                prev.includes(pref) ? prev.filter((p) => p !== pref) : [...prev, pref]
+                              )
+                            }
+                            style={{
+                              padding: '0.35rem 0.7rem',
+                              borderRadius: '9999px',
+                              fontSize: '0.76rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              border: active ? '1.5px solid #059669' : '1px solid #cbd5e1',
+                              background: active ? '#ecfdf5' : '#f8fafc',
+                              color: active ? '#065f46' : '#334155',
+                            }}
+                          >
+                            {active ? '✓ ' : '+ '}
+                            {pref}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {preferences.includes('Parking Space Required') && (
+                    <div className="bfa-modal-field" style={{ gridColumn: '1 / -1' }}>
+                      <label className="bfa-modal-label">
+                        Vehicle Plate Number (for Gate Security Pass)
+                      </label>
+                      <input
+                        type="text"
+                        className="bfa-modal-input"
+                        placeholder="e.g. KRD-123AB"
+                        value={vehiclePlate}
+                        onChange={(e) => setVehiclePlate(e.target.value)}
+                      />
+                    </div>
+                  )}
+
+                  <div className="bfa-modal-field" style={{ gridColumn: '1 / -1' }}>
+                    <label className="bfa-modal-label">
+                      <Clock size={13} /> Special Requests &amp; Concierge Instructions (Optional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      className="bfa-modal-input"
+                      style={{ resize: 'vertical', minHeight: '60px' }}
+                      placeholder="Allergies, housekeeping timing, baby crib, or special arrival instructions..."
                       value={specialRequests}
                       onChange={(e) => setSpecialRequests(e.target.value)}
                     />

@@ -271,8 +271,9 @@ class ReservationsRepository {
         reservation_code, confirmation_token, property_id, apartment_id, guest_id, tenant_name,
         tenant_email, tenant_phone, agent_id, source, check_in_date,
         check_out_date, nights, total_amount, paid_amount, status,
-        payment_status, payment_method, special_requests, notes, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        payment_status, payment_method, special_requests, notes, created_by,
+        guests_count, estimated_arrival_time, emergency_contact_name, emergency_contact_phone, booking_details
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const params = [
       data.reservation_code,
@@ -296,6 +297,11 @@ class ReservationsRepository {
       data.special_requests || null,
       data.notes || null,
       data.created_by || null,
+      data.guests_count ?? null,
+      data.estimated_arrival_time || null,
+      data.emergency_contact_name || null,
+      data.emergency_contact_phone || null,
+      data.booking_details ? (typeof data.booking_details === 'string' ? data.booking_details : JSON.stringify(data.booking_details)) : null,
     ];
 
     const result = await executor.query(sql, params);

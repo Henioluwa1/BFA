@@ -305,7 +305,8 @@ class FrontOfficeRepository {
     let sql = `
       SELECT r.id, r.reservation_code, r.property_id, r.apartment_id,
              r.tenant_name, r.tenant_email, r.tenant_phone,
-             r.check_in_date, r.check_out_date, r.nights, a.capacity AS guests_count,
+             r.check_in_date, r.check_out_date, r.nights, COALESCE(r.guests_count, a.capacity) AS guests_count,
+             r.estimated_arrival_time, r.booking_details,
              r.status, r.payment_status, r.payment_method, r.total_amount, r.paid_amount,
              r.assigned_staff_id, r.source, r.special_requests, r.notes,
              r.created_at, r.checked_in_at, r.checked_out_at,
