@@ -217,10 +217,27 @@ export const contactService = {
   submitClientFeedback: (token, data) => api.post(`/contact/inquiry/${encodeURIComponent(token)}/feedback`, data),
   listInquiries: (params) => api.get('/contact/manage', { params }),
   getInquiryById: (id) => api.get(`/contact/manage/${id}`),
+  claimInquiry: (id) => api.post(`/contact/manage/${id}/claim`),
   assignInquiry: (id, data) => api.post(`/contact/manage/${id}/assign`, data),
   addStaffMessage: (id, data) => api.post(`/contact/manage/${id}/messages`, data),
   closeInquiry: (id, data) => api.post(`/contact/manage/${id}/close`, data),
   reopenInquiry: (id, data) => api.post(`/contact/manage/${id}/reopen`, data),
+};
+
+export const extensionService = {
+  publicRequest: (data) => api.post('/extensions/public/request', data),
+  publicLookup: (data) => api.post('/extensions/public/lookup', data),
+  publicRespond: (reference, data) => api.post(`/extensions/public/${encodeURIComponent(reference)}/respond`, data),
+  publicPaymentProof: (reference, data) => api.post(`/extensions/public/${encodeURIComponent(reference)}/payment-proof`, data),
+  list: (params) => api.get('/extensions', { params }),
+  getOverdue: (params) => api.get('/extensions/overdue', { params }),
+  getMetrics: (params) => api.get('/extensions/metrics', { params }),
+  create: (data) => api.post('/extensions', data),
+  getById: (id) => api.get(`/extensions/${id}`),
+  review: (id, data) => api.post(`/extensions/${id}/review`, data),
+  respondOnBehalf: (id, data) => api.post(`/extensions/${id}/respond`, data),
+  processPayment: (id, data) => api.post(`/extensions/${id}/payment`, data),
+  downloadPdf: (id) => api.get(`/extensions/${id}/pdf`, { responseType: 'blob' }),
 };
 
 export const receptionistMonitorService = {

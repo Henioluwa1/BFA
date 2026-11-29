@@ -295,6 +295,8 @@ export default function ContactPage() {
                     <label>Type of Stay / Inquiry</label>
                     <select value={stayType} onChange={(e) => setStayType(e.target.value)}>
                       <option value="SHORT_STAY">Short-Term Luxury Stay (1 - 14 Nights)</option>
+                      <option value="STAY_EXTENSION">Stay Extension Request (+1 Night)</option>
+                      <option value="COMPLAINT">Service Complaint / Urgent Issue</option>
                       <option value="EXTENDED">Extended Executive Stay (1 - 6 Months)</option>
                       <option value="ANNUAL">Corporate Annual Lease</option>
                       <option value="WALKTHROUGH">Request Private Property Walkthrough</option>

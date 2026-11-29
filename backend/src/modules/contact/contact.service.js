@@ -8,12 +8,14 @@ const pool = require('../../db/pool');
 const ContactRepository = require('./contact.repository');
 const NotificationsService = require('../notifications/notifications.service');
 const ChatRepository = require('../chat/chat.repository');
+const ChatService = require('../chat/chat.service');
 const AuditService = require('../../core/audit/audit.service');
 const {
   BadRequestError,
   UnauthorizedError,
   ForbiddenError,
   NotFoundError,
+  ConflictError,
 } = require('../../core/errors/apiError');
 
 const SLA_MINUTES = 90;
@@ -71,37 +73,77 @@ class ContactService {
   }
 
   /**
-   * Dispatch inquiry card to assignee's Staff Chat DM
+   * Dispatch inquiry card to every active Manager's & Assignee's Messenger-style Staff Chat
    */
-  static async dispatchStaffChatCard({ assigneeId, propertyId, inquiryId, inquiryReference, clientName, department, message, slaDeadline }) {
+  static async dispatchStaffChatCard({
+    assigneeId,
+    propertyId,
+    inquiryId,
+    inquiryReference,
+    clientName,
+    clientEmail,
+    clientPhone,
+    department,
+    category,
+    bookingReference,
+    linkedExtensionReference,
+    priority,
+    message,
+    slaDeadline,
+  }) {
     try {
-      const systemSender = await ContactRepository.resolveResponsibleManager(propertyId);
-      const senderId = systemSender && Number(systemSender.id) !== Number(assigneeId)
-        ? systemSender.id
-        : assigneeId;
-      const thread = await ChatRepository.findOrCreateDirectThread(senderId, assigneeId);
-      if (!thread?.id) return;
+      const managers = await ContactRepository.findActiveManagersForProperty(propertyId);
+      const recipientMap = new Map();
+      for (const m of managers || []) {
+        recipientMap.set(Number(m.id), m);
+      }
+      if (assigneeId && !recipientMap.has(Number(assigneeId))) {
+        const [assigneeRow] = await pool.query('SELECT id, name, role, property_id FROM users WHERE id = ? LIMIT 1', [assigneeId]);
+        if (assigneeRow) recipientMap.set(Number(assigneeRow.id), assigneeRow);
+      }
 
-      const cardBody = [
-        `[OFFICIAL CLIENT INQUIRY CARD]`,
-        `Ticket Ref: ${inquiryReference}`,
-        `Department: ${department}`,
-        `Client: ${clientName}`,
-        `SLA Deadline: ${new Date(slaDeadline).toLocaleString('en-GB', { timeZone: 'Africa/Lagos' })} WAT`,
-        `Message: ${String(message).slice(0, 300)}`,
-        `Action: Open Inquiry #${inquiryReference} in Front Office / Inquiries`,
-      ].join('\n');
+      const senderCandidate = (managers && managers[0]) || { id: assigneeId || 1, role: 'MANAGER', name: 'BFA Contact Desk' };
+      const cardLines = [
+        `📩 [${category || department}] Guest Enquiry ${inquiryReference}`,
+        `Guest: ${clientName}${clientEmail ? ` (${clientEmail})` : ''}${clientPhone ? ` • ${clientPhone}` : ''}`,
+        bookingReference ? `Booking Ref: ${bookingReference}` : null,
+        linkedExtensionReference ? `Stay Extension: ${linkedExtensionReference}` : null,
+        `Priority: ${priority || 'NORMAL'} | SLA: ${new Date(slaDeadline).toLocaleString('en-GB', { timeZone: 'Africa/Lagos' })} WAT`,
+        `Message: ${String(message).slice(0, 320)}`,
+        `Action: Open Front Office / Inquiries (#${inquiryReference}) to claim & respond.`,
+      ].filter(Boolean);
+      const cardBody = cardLines.join('\n');
 
-      await pool.query(
-        `INSERT INTO chat_messages (thread_id, sender_id, message_type, body, metadata, created_at)
-         VALUES (?, ?, 'SYSTEM_CARD', ?, ?, NOW())`,
-        [
-          thread.id,
-          senderId,
-          cardBody,
-          JSON.stringify({ entityType: 'contact_inquiry', inquiryId, inquiryReference, department }),
-        ]
-      );
+      for (const recipient of recipientMap.values()) {
+        const senderId = Number(senderCandidate.id) !== Number(recipient.id) ? senderCandidate.id : recipient.id;
+        const senderUser = Number(senderId) === Number(senderCandidate.id) ? senderCandidate : recipient;
+        const thread = await ChatRepository.findOrCreateDirectThread(senderId, recipient.id);
+        if (!thread?.id) continue;
+
+        await ChatService.publishSystemEventMessage({
+          threadId: thread.id,
+          actorUser: senderUser,
+          eventType: linkedExtensionReference ? 'STAY_EXTENSION_INQUIRY' : 'CONTACT_INQUIRY_ALERT',
+          eventReferenceId: `INQ:${inquiryReference}:U:${recipient.id}`,
+          content: cardBody,
+          contextEntityType: 'contact_inquiry',
+          contextEntityId: String(inquiryId),
+          deepLinkUrl: `/front-office?inquiry=${inquiryReference}`,
+          metadata: {
+            inquiryId,
+            inquiryReference,
+            category: category || department,
+            department,
+            clientName,
+            bookingReference: bookingReference || null,
+            linkedExtensionReference: linkedExtensionReference || null,
+            propertyId: propertyId || null,
+          },
+          priority: priority === 'CRITICAL' ? 'CRITICAL' : 'HIGH',
+        });
+      }
+
+      await pool.query('UPDATE contact_inquiries SET chat_dispatched_at = NOW() WHERE id = ?', [inquiryId]);
     } catch {
       // Non-fatal: notification & inquiry record remain authoritative
     }
@@ -205,6 +247,26 @@ class ContactService {
 
     const slaDeadline = new Date(Date.now() + SLA_MINUTES * 60 * 1000);
 
+    // If Stay Extension category with booking reference, create linked Stay Extension record
+    let linkedExtension = null;
+    const normCategory = String(inquiryCategory || cleanDept).trim().toUpperCase();
+    if ((normCategory === 'STAY_EXTENSION' || cleanDept.toUpperCase() === 'STAY_EXTENSION') && (bookingReference || match.reservation?.reservation_code)) {
+      const ExtensionsService = require('../extensions/extensions.service');
+      linkedExtension = await ExtensionsService.createExtensionRequest(
+        {
+          reservationCode: (bookingReference || match.reservation?.reservation_code).trim(),
+          guestName: cleanName,
+          guestEmail: clientEmail,
+          guestPhone: clientPhone,
+          reason: cleanMessage,
+          requestedNights: 1,
+          linkedInquiryReference: inquiryReference,
+        },
+        null,
+        { ip: ipAddress }
+      );
+    }
+
     const inquiryId = await ContactRepository.insertInquiry({
       inquiryReference,
       accessCodeHash,
@@ -217,7 +279,7 @@ class ContactService {
       matchedReservationId: match.reservation?.reservation_id || null,
       isNewClient: match.isNewClient,
       matchConfidence: match.confidence,
-      propertyId,
+      propertyId: linkedExtension?.property_id || propertyId,
       inquiryDepartment: cleanDept,
       inquiryCategory: inquiryCategory || cleanDept,
       inquirySubject: inquirySubject || `${cleanDept} Inquiry from ${cleanName}`,
@@ -235,6 +297,8 @@ class ContactService {
       status: 'ASSIGNED',
       priority,
       submittedIp: ipAddress || null,
+      linkedExtensionId: linkedExtension?.id || null,
+      linkedExtensionReference: linkedExtension?.extension_reference || null,
     });
 
     // Record initial assignment & SLA log
@@ -273,14 +337,20 @@ class ContactService {
       linkUrl: `/front-office?inquiry=${inquiryReference}`,
     });
 
-    // Send Staff Chat DM card
+    // Send Staff Chat card to every active Manager & Assignee
     await this.dispatchStaffChatCard({
       assigneeId: currentAssigneeId,
-      propertyId,
+      propertyId: linkedExtension?.property_id || propertyId,
       inquiryId,
       inquiryReference,
       clientName: cleanName,
+      clientEmail: (clientEmail || '').trim() || null,
+      clientPhone: (clientPhone || '').trim() || null,
       department: cleanDept,
+      category: inquiryCategory || cleanDept,
+      bookingReference: (bookingReference || '').trim() || match.reservation?.reservation_code || null,
+      linkedExtensionReference: linkedExtension?.extension_reference || null,
+      priority,
       message: cleanMessage,
       slaDeadline,
     });
@@ -295,6 +365,7 @@ class ContactService {
         matchConfidence: match.confidence,
         currentAssigneeId,
         routingReason,
+        linkedExtensionReference: linkedExtension?.extension_reference || null,
       },
     });
 
@@ -302,24 +373,38 @@ class ContactService {
       inquiryReference,
       clientAccessCode: plainAccessCode,
       inquiryDepartment: cleanDept,
+      inquiryCategory: inquiryCategory || cleanDept,
       status: 'ASSIGNED',
       slaDeadline: slaDeadline.toISOString(),
+      linkedExtensionReference: linkedExtension?.extension_reference || null,
+      linkedExtensionStatus: linkedExtension?.status || null,
     };
   }
 
   /**
-   * Public: Rate-limited access-code lookup -> returns short-lived session token
+   * Public: Rate-limited access-code or email/phone lookup -> returns short-lived session token
    */
-  static async lookupByAccessCode({ inquiryReference, accessCode }) {
+  static async lookupByAccessCode({ inquiryReference, accessCode, email, phone }) {
     const cleanRef = (inquiryReference || '').trim().toUpperCase();
     const cleanCode = (accessCode || '').trim();
-    if (!cleanRef || !cleanCode) {
-      throw new BadRequestError('Both Inquiry Reference and Access Code are required.');
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanPhone = (phone || '').replace(/\D/g, '');
+    if (!cleanRef || (!cleanCode && !cleanEmail && !cleanPhone)) {
+      throw new BadRequestError('Reference number and either Access Code or registered Email/Phone are required.');
     }
 
-    const inquiry = await ContactRepository.findByReference(cleanRef);
+    let inquiry = await ContactRepository.findByReference(cleanRef);
+    if (!inquiry && cleanRef.startsWith('BFA-EXT-')) {
+      const extRows = await pool.query(
+        'SELECT id FROM contact_inquiries WHERE UPPER(linked_extension_reference) = ? LIMIT 1',
+        [cleanRef]
+      );
+      if (extRows[0]?.id) {
+        inquiry = await ContactRepository.findById(extRows[0].id);
+      }
+    }
     if (!inquiry) {
-      throw new NotFoundError('No inquiry found matching that reference and access code.');
+      throw new NotFoundError('No enquiry found matching that reference.');
     }
 
     // Rate-limit check per inquiry
@@ -331,13 +416,23 @@ class ContactService {
       throw new BadRequestError('Too many failed lookup attempts. Please wait 15 minutes before trying again.');
     }
 
-    const isMatch = await bcrypt.compare(cleanCode, inquiry.client_access_code_hash);
+    let isMatch = false;
+    if (cleanCode) {
+      isMatch = await bcrypt.compare(cleanCode, inquiry.client_access_code_hash);
+    }
+    if (!isMatch && cleanEmail && inquiry.client_email) {
+      isMatch = cleanEmail === String(inquiry.client_email).trim().toLowerCase();
+    }
+    if (!isMatch && cleanPhone.length >= 6 && inquiry.client_phone) {
+      isMatch = String(inquiry.client_phone).replace(/\D/g, '').endsWith(cleanPhone.slice(-7));
+    }
+
     if (!isMatch) {
       await pool.query(
         'UPDATE contact_inquiries SET lookup_attempt_count = ?, lookup_last_attempt_at = NOW() WHERE id = ?',
         [attemptCount + 1, inquiry.id]
       );
-      throw new UnauthorizedError('Invalid access code for this inquiry reference.');
+      throw new UnauthorizedError('Invalid access code or contact verification for this reference.');
     }
 
     // Reset counter & issue 2-hour session token
@@ -354,10 +449,11 @@ class ContactService {
     );
 
     const messages = await ContactRepository.getMessages(inquiry.id, false);
+    const linkedExtension = await this.getLinkedExtensionSafe(inquiry.linked_extension_id);
     return {
       token: sessionToken,
       expiresAt: expiresAt.toISOString(),
-      inquiry: this.sanitizeClientInquiry(inquiry),
+      inquiry: this.sanitizeClientInquiry(inquiry, linkedExtension),
       messages,
     };
   }
@@ -375,15 +471,40 @@ class ContactService {
     }
   }
 
-  static sanitizeClientInquiry(inquiry) {
+  static async getLinkedExtensionSafe(linkedExtensionId) {
+    if (!linkedExtensionId) return null;
+    const rows = await pool.query(
+      `SELECT se.id, se.extension_reference, se.original_reservation_code, se.status,
+              se.original_check_in_date, se.original_check_out_date, se.requested_check_out_date,
+              se.approved_check_out_date, se.requested_nights, se.approved_nightly_rate,
+              se.additional_charges, se.extension_total_amount, se.guest_decision,
+              se.payment_method, se.payment_status, se.rejection_reason,
+              p.name AS property_name, a.unit_name, a.unit_number
+       FROM stay_extensions se
+       JOIN properties p ON p.id = se.property_id
+       JOIN apartments a ON a.id = se.apartment_id
+       WHERE se.id = ? LIMIT 1`,
+      [linkedExtensionId]
+    );
+    return rows[0] || null;
+  }
+
+  static sanitizeClientInquiry(inquiry, linkedExtension = null) {
     return {
       inquiryReference: inquiry.inquiry_reference,
       clientName: inquiry.client_name,
+      clientEmail: inquiry.client_email || null,
+      clientPhone: inquiry.client_phone || null,
+      bookingReference: inquiry.booking_reference || null,
       inquiryDepartment: inquiry.inquiry_department,
+      inquiryCategory: inquiry.inquiry_category || inquiry.inquiry_department,
       inquirySubject: inquiry.inquiry_subject,
       inquiryMessage: inquiry.inquiry_message,
       status: inquiry.status,
       propertyName: inquiry.property_name || null,
+      claimedByManagerName: inquiry.claimed_by_manager_name || null,
+      linkedExtensionReference: inquiry.linked_extension_reference || null,
+      linkedExtension: linkedExtension || null,
       submittedAt: inquiry.submitted_at,
       firstResponseAt: inquiry.first_response_at,
       resolvedAt: inquiry.resolved_at,
@@ -398,9 +519,12 @@ class ContactService {
     const decoded = this.verifyClientToken(token);
     const inquiry = await ContactRepository.findById(decoded.inquiryId);
     if (!inquiry) throw new NotFoundError('Inquiry not found.');
-    const messages = await ContactRepository.getMessages(inquiry.id, false);
+    const [messages, linkedExtension] = await Promise.all([
+      ContactRepository.getMessages(inquiry.id, false),
+      this.getLinkedExtensionSafe(inquiry.linked_extension_id),
+    ]);
     return {
-      inquiry: this.sanitizeClientInquiry(inquiry),
+      inquiry: this.sanitizeClientInquiry(inquiry, linkedExtension),
       messages,
     };
   }
@@ -492,11 +616,63 @@ class ContactService {
   static async getInquiryById(id, user) {
     const inquiry = await ContactRepository.findById(id);
     await this.assertStaffAccess(inquiry, user);
-    const [messages, assignments] = await Promise.all([
+    const [messages, assignments, linkedExtension] = await Promise.all([
       ContactRepository.getMessages(inquiry.id, true),
       ContactRepository.getAssignments(inquiry.id),
+      this.getLinkedExtensionSafe(inquiry.linked_extension_id),
     ]);
-    return { inquiry, messages, assignments };
+    return { inquiry: { ...inquiry, linkedExtension }, messages, assignments };
+  }
+
+  /**
+   * Manager: Atomically claim an unclaimed enquiry case (409 Conflict if already claimed)
+   */
+  static async claimInquiry(id, user) {
+    const role = String(user?.role || '').toUpperCase();
+    if (!['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'].includes(role)) {
+      throw new ForbiddenError('Only a Manager or Admin can claim an enquiry case.');
+    }
+    const inquiry = await ContactRepository.findById(id);
+    await this.assertStaffAccess(inquiry, user);
+
+    const result = await pool.query(
+      `UPDATE contact_inquiries
+       SET claimed_by_manager_id = ?, claimed_at = CURRENT_TIMESTAMP,
+           current_assignee_id = ?, current_assignee_role = ?,
+           status = CASE WHEN status IN ('OPEN', 'ASSIGNED') THEN 'IN_PROGRESS' ELSE status END,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND claimed_by_manager_id IS NULL`,
+      [user.id, user.id, role, inquiry.id]
+    );
+
+    const affected = Number(result?.affectedRows ?? result?.rowCount ?? 0);
+    if (affected === 0) {
+      throw new ConflictError('This enquiry has already been claimed by another manager.');
+    }
+
+    await ContactRepository.insertAssignment({
+      inquiryId: inquiry.id,
+      previousAssigneeId: inquiry.current_assignee_id,
+      previousAssigneeRole: inquiry.current_assignee_role,
+      newAssigneeId: user.id,
+      newAssigneeRole: role,
+      assignedById: user.id,
+      assignmentReason: 'Manager claimed enquiry case',
+      routingType: 'MANAGER_CLAIM',
+      slaInherited: true,
+      newSlaDeadlineAt: inquiry.response_sla_deadline_at || new Date(Date.now() + SLA_MINUTES * 60 * 1000),
+    });
+
+    await AuditService.record({
+      actorId: user.id,
+      actorRole: role,
+      action: 'INQUIRY_CLAIMED_BY_MANAGER',
+      entityType: 'contact_inquiry',
+      entityId: String(inquiry.id),
+      newValues: { inquiryReference: inquiry.inquiry_reference, claimedBy: user.id },
+    });
+
+    return this.getInquiryById(inquiry.id, user);
   }
 
   /**

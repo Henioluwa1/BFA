@@ -18,6 +18,7 @@ const managementRoles = ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'MANAGER', 'OPERATIONS
 
 router.get('/manage', requireRoles(...staffViewRoles), ContactController.listInquiries);
 router.get('/manage/:id', requireRoles(...staffViewRoles), ContactController.getInquiryById);
+router.post('/manage/:id/claim', requireRoles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'), ContactController.claimInquiry);
 router.post('/manage/:id/assign', requireRoles(...managementRoles), ContactController.assignInquiry);
 router.post('/manage/:id/messages', requireRoles(...staffViewRoles), ContactController.addStaffMessage);
 router.post('/manage/:id/close', requireRoles(...managementRoles), ContactController.closeInquiry);

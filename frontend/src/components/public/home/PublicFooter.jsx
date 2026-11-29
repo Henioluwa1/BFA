@@ -20,14 +20,9 @@ export default function PublicFooter({
               <span className="bfa-footer-logo-glyph">⠿</span>
               <span className="bfa-footer-logo-text">BFA APARTMENTS</span>
             </div>
-            <span className="bfa-footer-tagline">Serviced Residences • Akure</span>
             <p className="bfa-footer-about-text">
               Three autonomous, secure serviced properties engineered with verified 24/7 dual-grid solar power, dedicated fiber Wi-Fi 6, and discreet executive hospitality across Ondo State.
             </p>
-            <div className="bfa-footer-security-pill">
-              <ShieldCheck size={14} aria-hidden="true" />
-              <span>Cryptographically Verified Stays</span>
-            </div>
           </div>
 
           {/* Col 2: Enclave Locations */}

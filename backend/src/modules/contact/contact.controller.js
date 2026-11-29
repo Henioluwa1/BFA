@@ -29,6 +29,8 @@ class ContactController {
       const result = await ContactService.lookupByAccessCode({
         inquiryReference: req.body?.inquiryReference,
         accessCode: req.body?.accessCode,
+        email: req.body?.email,
+        phone: req.body?.phone,
       });
       res.status(200).json({ success: true, data: result });
     } catch (err) {
@@ -85,6 +87,15 @@ class ContactController {
     try {
       const result = await ContactService.assignInquiry(req.params.id, req.body || {}, req.user);
       res.status(200).json({ success: true, data: result });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async claimInquiry(req, res, next) {
+    try {
+      const result = await ContactService.claimInquiry(req.params.id, req.user);
+      res.status(200).json({ success: true, message: 'Enquiry claimed successfully.', data: result });
     } catch (err) {
       next(err);
     }

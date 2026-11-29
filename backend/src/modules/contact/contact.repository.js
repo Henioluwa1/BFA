@@ -269,8 +269,8 @@ class ContactRepository {
         attachment_path, attachment_filename, attachment_mime,
         assigned_receptionist_id, assigned_manager_id, current_assignee_id, current_assignee_role,
         routing_reason, response_sla_minutes, response_sla_deadline_at,
-        status, priority, submitted_ip
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        status, priority, submitted_ip, linked_extension_id, linked_extension_reference
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         data.inquiryReference,
         data.accessCodeHash,
@@ -301,6 +301,8 @@ class ContactRepository {
         data.status || 'ASSIGNED',
         data.priority || 'NORMAL',
         data.submittedIp || null,
+        data.linkedExtensionId || null,
+        data.linkedExtensionReference || null,
       ]
     );
     return result.insertId;
@@ -312,12 +314,14 @@ class ContactRepository {
               p.name AS property_name,
               u_curr.name AS current_assignee_name, u_curr.role AS current_assignee_user_role,
               u_rec.name AS assigned_receptionist_name,
-              u_mgr.name AS assigned_manager_name
+              u_mgr.name AS assigned_manager_name,
+              u_claim.name AS claimed_by_manager_name
        FROM contact_inquiries ci
        LEFT JOIN properties p ON p.id = ci.property_id
        LEFT JOIN users u_curr ON u_curr.id = ci.current_assignee_id
        LEFT JOIN users u_rec ON u_rec.id = ci.assigned_receptionist_id
        LEFT JOIN users u_mgr ON u_mgr.id = ci.assigned_manager_id
+       LEFT JOIN users u_claim ON u_claim.id = ci.claimed_by_manager_id
        WHERE UPPER(ci.inquiry_reference) = ?
        LIMIT 1`,
       [String(inquiryReference || '').trim().toUpperCase()]
@@ -332,12 +336,14 @@ class ContactRepository {
               u_curr.name AS current_assignee_name, u_curr.role AS current_assignee_user_role,
               u_rec.name AS assigned_receptionist_name,
               u_mgr.name AS assigned_manager_name,
+              u_claim.name AS claimed_by_manager_name,
               r.reservation_code, r.check_in_date, r.check_out_date, r.status AS reservation_status
        FROM contact_inquiries ci
        LEFT JOIN properties p ON p.id = ci.property_id
        LEFT JOIN users u_curr ON u_curr.id = ci.current_assignee_id
        LEFT JOIN users u_rec ON u_rec.id = ci.assigned_receptionist_id
        LEFT JOIN users u_mgr ON u_mgr.id = ci.assigned_manager_id
+       LEFT JOIN users u_claim ON u_claim.id = ci.claimed_by_manager_id
        LEFT JOIN reservations r ON r.id = ci.matched_reservation_id
        WHERE ci.id = ?
        LIMIT 1`,
@@ -351,11 +357,13 @@ class ContactRepository {
       SELECT ci.*,
              p.name AS property_name,
              u_curr.name AS current_assignee_name,
-             u_rec.name AS assigned_receptionist_name
+             u_rec.name AS assigned_receptionist_name,
+             u_claim.name AS claimed_by_manager_name
       FROM contact_inquiries ci
       LEFT JOIN properties p ON p.id = ci.property_id
       LEFT JOIN users u_curr ON u_curr.id = ci.current_assignee_id
       LEFT JOIN users u_rec ON u_rec.id = ci.assigned_receptionist_id
+      LEFT JOIN users u_claim ON u_claim.id = ci.claimed_by_manager_id
       WHERE 1 = 1
     `;
     const params = [];
@@ -503,6 +511,25 @@ class ContactRepository {
       ]
     );
     return res.insertId;
+  }
+
+  static async findActiveManagersForProperty(propertyId) {
+    const managers = await pool.query(
+      `SELECT id, name, role, property_id
+       FROM users
+       WHERE status = 'ACTIVE'
+         AND UPPER(role) IN ('MANAGER', 'OPERATIONS_MANAGER')
+         AND (? IS NULL OR property_id IS NULL OR property_id = ?)
+       ORDER BY id ASC`,
+      [propertyId || null, propertyId || null]
+    );
+    if (managers && managers.length > 0) return managers;
+    return pool.query(
+      `SELECT id, name, role, property_id
+       FROM users
+       WHERE status = 'ACTIVE' AND UPPER(role) IN ('ADMIN', 'SUPER_ADMIN')
+       ORDER BY id ASC LIMIT 3`
+    );
   }
 }
 

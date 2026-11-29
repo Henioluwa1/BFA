@@ -28,6 +28,9 @@ export default function InquiriesWorkspaceTab({ activePropertyId, user }) {
   const canManageAssignments = ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'MANAGER', 'OPERATIONS_MANAGER'].includes(
     String(user?.role || '').toUpperCase()
   );
+  const canClaimCase = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'].includes(
+    String(user?.role || '').toUpperCase()
+  );
 
   const fetchInquiries = useCallback(async () => {
     setLoading(true);
@@ -96,6 +99,18 @@ export default function InquiriesWorkspaceTab({ activePropertyId, user }) {
       await fetchInquiries();
     } catch (err) {
       setStatusMsg(err.message || 'Reassignment failed.');
+    }
+  };
+
+  const handleClaim = async () => {
+    if (!selected) return;
+    try {
+      await contactService.claimInquiry(selected.id);
+      setStatusMsg('Case claimed by you successfully.');
+      await openDetail(selected);
+      await fetchInquiries();
+    } catch (err) {
+      setStatusMsg(err?.response?.data?.message || err.message || 'Could not claim case.');
     }
   };
 
@@ -170,12 +185,30 @@ export default function InquiriesWorkspaceTab({ activePropertyId, user }) {
                   {detail.inquiry.booking_reference && ` • Booking #${detail.inquiry.booking_reference}`}
                 </div>
               </div>
-              {canManageAssignments && detail.inquiry.status !== 'CLOSED' && (
-                <button type="button" className="bfa-inq-close-btn" onClick={handleClose}>
-                  <CheckCircle size={14} /> Close Ticket
-                </button>
-              )}
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                {canClaimCase && !detail.inquiry.claimed_by_manager_id && (
+                  <button type="button" className="bfa-inq-close-btn" style={{ background: '#2563eb' }} onClick={handleClaim}>
+                    Claim Case
+                  </button>
+                )}
+                {detail.inquiry.claimed_by_manager_name && (
+                  <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '0.25rem 0.55rem', borderRadius: '6px', background: 'rgba(37, 99, 235, 0.12)', color: '#1d4ed8' }}>
+                    Claimed by {detail.inquiry.claimed_by_manager_name}
+                  </span>
+                )}
+                {canManageAssignments && detail.inquiry.status !== 'CLOSED' && (
+                  <button type="button" className="bfa-inq-close-btn" onClick={handleClose}>
+                    <CheckCircle size={14} /> Close Ticket
+                  </button>
+                )}
+              </div>
             </div>
+
+            {detail.inquiry.linkedExtension && (
+              <div style={{ padding: '0.6rem 0.8rem', borderRadius: '8px', background: 'rgba(185, 154, 112, 0.14)', border: '1px solid rgba(185, 154, 112, 0.4)', fontSize: '0.8rem', marginBottom: '0.6rem' }}>
+                <strong>Linked Stay Extension:</strong> {detail.inquiry.linkedExtension.extension_reference} ({detail.inquiry.linkedExtension.status}) • Checkout {String(detail.inquiry.linkedExtension.original_check_out_date).slice(0, 10)} → {String(detail.inquiry.linkedExtension.requested_check_out_date).slice(0, 10)}
+              </div>
+            )}
 
             {statusMsg && (
               <div className="bfa-inq-banner"><AlertTriangle size={14} /> {statusMsg}</div>

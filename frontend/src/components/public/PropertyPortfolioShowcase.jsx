@@ -169,12 +169,6 @@ export function UnitShowcaseCard({ unit, building, onOpenBookingModal, onViewApa
 
         {/* Top Badges */}
         <div className="bfa-visual-top-bar">
-          <span className="bfa-unit-visual-badge-type">
-            {isApartmentCategory(unit) ? '🏢' : '🔑'} {unit.unit_type}
-          </span>
-          <span className={`bfa-unit-visual-avail-badge ${readiness.badgeClass}`}>
-            {readiness.shortLabel}
-          </span>
           <span className="bfa-unit-vis-pill">Architectural Visualization</span>
         </div>
 

@@ -39,6 +39,7 @@ const automationRoutes = require('./modules/automation/automation.routes');
 const chatRoutes = require('./modules/chat/chat.routes');
 const workforceRoutes = require('./modules/workforce/workforce.routes');
 const contactRoutes = require('./modules/contact/contact.routes');
+const extensionsRoutes = require('./modules/extensions/extensions.routes');
 
 const app = express();
 
@@ -101,6 +102,7 @@ apiV1Router.use('/automation', automationRoutes);
 apiV1Router.use('/chat', chatRoutes);
 apiV1Router.use('/workforce', workforceRoutes);
 apiV1Router.use('/contact', contactRoutes);
+apiV1Router.use('/extensions', extensionsRoutes);
 
 app.use('/api/v1', apiV1Router);
 

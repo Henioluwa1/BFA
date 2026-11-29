@@ -801,7 +801,6 @@ export default function PropertyDetailPage() {
               <div className="bfa-property-card-container">
                 <div className="bfa-section-header-compact">
                   <div>
-                    <span className="bfa-section-tag">Direct Bookable Residences</span>
                     <h2 className="bfa-section-title">Explore Available Suites & Apartments</h2>
                     <p className="bfa-section-sub">
                       Select your room or multi-room apartment below to inspect each internal space, review amenities, and book directly.

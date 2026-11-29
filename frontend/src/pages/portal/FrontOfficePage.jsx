@@ -15,6 +15,7 @@ import ClientSearchModal from '../../components/frontOffice/ClientSearchModal';
 import BookingDetailsModal from '../../components/frontOffice/BookingDetailsModal';
 import ClientBookingDetailsPanel from '../../components/frontOffice/ClientBookingDetailsPanel';
 import InquiriesWorkspaceTab from '../../components/frontOffice/InquiriesWorkspaceTab';
+import StayExtensionsWorkspaceTab from '../../components/frontOffice/StayExtensionsWorkspaceTab';
 
 export default function FrontOfficePage() {
   const navigate = useNavigate();
@@ -844,6 +845,7 @@ export default function FrontOfficePage() {
           { key: 'IN_HOUSE', label: 'Current In-House Guests', count: stats.inHouseGuests },
           { key: 'DEPARTURES', label: "Today's Departures", count: stats.todaysDepartures },
           { key: 'HOUSEKEEPING', label: 'Housekeeping Queue (DIRTY)', count: stats.dirtyUnits },
+          { key: 'EXTENSIONS', label: 'Stay Extensions & Overdue', count: '1-Night' },
           { key: 'INQUIRIES', label: 'Contact Desk Inquiries', count: 'Desk', highlight: true },
         ].map((tab) => (
           <button
@@ -889,6 +891,8 @@ export default function FrontOfficePage() {
             <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
               Loading authoritative front-office records...
             </div>
+          ) : activeTab === 'EXTENSIONS' ? (
+            <StayExtensionsWorkspaceTab activePropertyId={propertyFilter} user={user} />
           ) : activeTab === 'INQUIRIES' ? (
             <InquiriesWorkspaceTab activePropertyId={propertyFilter} user={user} />
           ) : activeTab === 'HOUSEKEEPING' ? (
