@@ -839,7 +839,7 @@ export default function FrontOfficePage() {
       </div>
 
       {/* Main Tabs Navigation */}
-      <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--border-default)', paddingBottom: '0.5rem', overflowX: 'auto' }}>
+      <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--border-default)', paddingBottom: '0.5rem', flexWrap: 'wrap' }}>
         {[
           { key: 'ARRIVALS', label: "Today's Arrivals", count: stats.todaysArrivals },
           { key: 'IN_HOUSE', label: 'Current In-House Guests', count: stats.inHouseGuests },
@@ -884,7 +884,23 @@ export default function FrontOfficePage() {
       </div>
 
       {/* Operational Content Layout: Grid with Live Feed on the side for Managers/Admins */}
-      <div style={{ display: 'grid', gridTemplateColumns: isManagerOrAdmin ? '1fr 320px' : '1fr', gap: '1.25rem', alignItems: 'flex-start' }}>
+      <style>{`
+        .bfa-fo-main-grid {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 1.25rem;
+          align-items: flex-start;
+        }
+        .bfa-fo-main-grid > * {
+          min-width: 0;
+        }
+        @media (min-width: 1024px) {
+          .bfa-fo-main-grid.has-feed {
+            grid-template-columns: minmax(0, 1fr) 320px;
+          }
+        }
+      `}</style>
+      <div className={`bfa-fo-main-grid ${isManagerOrAdmin ? 'has-feed' : ''}`}>
         {/* Main Work Area */}
         <Card>
           {loading ? (

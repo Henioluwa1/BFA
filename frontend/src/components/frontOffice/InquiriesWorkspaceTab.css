@@ -1,8 +1,14 @@
 .bfa-inq-workspace {
   display: grid;
-  grid-template-columns: 340px 1fr;
+  grid-template-columns: 340px minmax(0, 1fr);
   gap: 1rem;
   min-height: 520px;
+}
+
+@media (max-width: 900px) {
+  .bfa-inq-workspace {
+    grid-template-columns: 1fr;
+  }
 }
 
 .bfa-inq-list-panel,
@@ -13,12 +19,15 @@
   padding: 1rem;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .bfa-inq-panel-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   margin-bottom: 0.75rem;
 }
 
