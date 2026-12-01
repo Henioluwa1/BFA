@@ -273,20 +273,6 @@ class ExtensionsService {
       );
     }
 
-    // Prevent duplicate active pending extension for same reservation & date
-    const dupPending = await pool.query(
-      `SELECT id, extension_reference FROM stay_extensions
-       WHERE reservation_id = ? AND requested_check_out_date = ?
-         AND status IN ('PENDING_MANAGER_REVIEW', 'APPROVED_AWAITING_GUEST', 'GUEST_ACCEPTED_AWAITING_PAYMENT')
-       LIMIT 1`,
-      [res.id, targetOut]
-    );
-    if (dupPending.length > 0) {
-      throw new ConflictError(
-        `An active extension request (${dupPending[0].extension_reference}) already exists for this stay.`
-      );
-    }
-
     const approvedRate = Number(res.approved_rate_per_night ?? res.rate_per_night ?? 0);
     if (!approvedRate || approvedRate <= 0) {
       throw new ValidationError('Apartment does not have an approved nightly rate configured.');
@@ -296,43 +282,63 @@ class ExtensionsService {
     const extensionReference = await this.generateUniqueExtensionRef();
     const roleStr = actorUser ? (actorUser.role || 'RECEPTIONIST').toUpperCase() : 'GUEST';
 
-    const inserted = await pool.query(
-      `INSERT INTO stay_extensions (
-         extension_reference, reservation_id, original_reservation_code,
-         property_id, apartment_id, guest_id, guest_name, guest_email, guest_phone,
-         original_check_in_date, original_check_out_date, requested_check_out_date,
-         requested_nights, approved_nightly_rate, extension_total_amount,
-         guest_reason, receptionist_notes, is_overdue_at_request,
-         status, requested_by_role, requested_by_user_id, assigned_receptionist_id,
-         linked_inquiry_id, linked_inquiry_reference
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_MANAGER_REVIEW', ?, ?, ?, ?, ?)
-       RETURNING id`,
-      [
-        extensionReference,
-        res.id,
-        res.reservation_code,
-        res.property_id,
-        res.apartment_id,
-        res.guest_id || null,
-        res.tenant_name,
-        res.tenant_email || guestEmail || null,
-        res.tenant_phone || guestPhone || null,
-        toIsoDate(res.check_in_date),
-        origOut,
-        targetOut,
-        1,
-        approvedRate,
-        approvedRate,
-        reason ? String(reason).trim().slice(0, 1000) : null,
-        receptionistNotes ? String(receptionistNotes).trim().slice(0, 1000) : null,
-        overdue,
-        roleStr,
-        actorUser?.id || null,
-        res.assigned_staff_id || (roleStr === 'RECEPTIONIST' ? actorUser?.id : null),
-        linkedInquiryId,
-        linkedInquiryReference,
-      ]
-    );
+    const inserted = await pool.withTransaction(async (conn) => {
+      // Lock reservation row so concurrent requests for the same stay serialize cleanly
+      await conn.query('SELECT id FROM reservations WHERE id = ? FOR UPDATE', [res.id]);
+
+      const dupRaw = await conn.query(
+        `SELECT id, extension_reference FROM stay_extensions
+         WHERE reservation_id = ? AND requested_check_out_date = ?
+           AND status IN ('PENDING_MANAGER_REVIEW', 'APPROVED_AWAITING_GUEST', 'GUEST_ACCEPTED_AWAITING_PAYMENT')
+         LIMIT 1`,
+        [res.id, targetOut]
+      );
+      const dupPending = Array.isArray(dupRaw?.[0]) ? dupRaw[0] : dupRaw;
+      if (dupPending && dupPending.length > 0) {
+        throw new ConflictError(
+          `An active extension request (${dupPending[0].extension_reference}) already exists for this stay.`
+        );
+      }
+
+      const insRaw = await conn.query(
+        `INSERT INTO stay_extensions (
+           extension_reference, reservation_id, original_reservation_code,
+           property_id, apartment_id, guest_id, guest_name, guest_email, guest_phone,
+           original_check_in_date, original_check_out_date, requested_check_out_date,
+           requested_nights, approved_nightly_rate, extension_total_amount,
+           guest_reason, receptionist_notes, is_overdue_at_request,
+           status, requested_by_role, requested_by_user_id, assigned_receptionist_id,
+           linked_inquiry_id, linked_inquiry_reference
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_MANAGER_REVIEW', ?, ?, ?, ?, ?)
+         RETURNING id`,
+        [
+          extensionReference,
+          res.id,
+          res.reservation_code,
+          res.property_id,
+          res.apartment_id,
+          res.guest_id || null,
+          res.tenant_name,
+          res.tenant_email || guestEmail || null,
+          res.tenant_phone || guestPhone || null,
+          toIsoDate(res.check_in_date),
+          origOut,
+          targetOut,
+          1,
+          approvedRate,
+          approvedRate,
+          reason ? String(reason).trim().slice(0, 1000) : null,
+          receptionistNotes ? String(receptionistNotes).trim().slice(0, 1000) : null,
+          overdue,
+          roleStr,
+          actorUser?.id || null,
+          res.assigned_staff_id || (roleStr === 'RECEPTIONIST' ? actorUser?.id : null),
+          linkedInquiryId,
+          linkedInquiryReference,
+        ]
+      );
+      return Array.isArray(insRaw?.[0]) ? insRaw[0] : insRaw;
+    });
 
     const extId = inserted[0]?.id || inserted.insertId;
     const ext = await this.getById(extId);
@@ -457,7 +463,7 @@ class ExtensionsService {
       throw new ValidationError('Rejection reason is required when rejecting an extension request.');
     }
 
-    return pool.withTransaction(async (conn) => {
+    const txResult = await pool.withTransaction(async (conn) => {
       const lockedRaw = await conn.query(
         'SELECT * FROM stay_extensions WHERE id = ? FOR UPDATE',
         [extensionId]
@@ -477,68 +483,72 @@ class ExtensionsService {
            WHERE id = ?`,
           [user.id, role, String(rejectionReason).trim(), managerNotes || null, extensionId]
         );
-        await this.recordAudit(extensionId, {
-          action: 'MANAGER_REJECTED',
-          actorRole: role,
-          actorUserId: user.id,
-          actorName: user.name,
-          details: { rejectionReason },
-        });
-      } else {
-        // Re-verify no conflicting reservation appeared before approval
-        const conflictsRaw = await conn.query(
-          `SELECT reservation_code FROM reservations
-           WHERE apartment_id = ? AND id != ?
-             AND status IN ('CONFIRMED', 'CHECKED_IN', 'PENDING', 'PENDING_REVIEW', 'CLAIMED', 'AWAITING_ASSIGNMENT')
-             AND check_in_date < ? AND check_out_date > ?
-           LIMIT 1`,
-          [current.apartment_id, current.reservation_id, toIsoDate(current.requested_check_out_date), toIsoDate(current.original_check_out_date)]
-        );
-        const conflicts = Array.isArray(conflictsRaw?.[0]) ? conflictsRaw[0] : conflictsRaw;
-        if (conflicts && conflicts.length > 0) {
-          throw new ConflictError(`Cannot approve: Conflicting reservation #${conflicts[0].reservation_code} exists.`);
-        }
-
-        const extra = Math.max(0, Number(additionalCharges) || 0);
-        const total = Number(current.approved_nightly_rate) * Number(current.requested_nights) + extra;
-
-        await conn.query(
-          `UPDATE stay_extensions
-           SET status = 'APPROVED_AWAITING_GUEST',
-               approved_check_out_date = requested_check_out_date,
-               approved_nights = requested_nights,
-               additional_charges = ?,
-               extension_total_amount = ?,
-               reviewed_by_manager_id = ?,
-               reviewed_by_manager_role = ?,
-               reviewed_at = CURRENT_TIMESTAMP,
-               manager_notes = ?,
-               assigned_receptionist_id = COALESCE(?, assigned_receptionist_id),
-               updated_at = CURRENT_TIMESTAMP
-           WHERE id = ?`,
-          [extra, total, user.id, role, managerNotes || null, assignReceptionistId || null, extensionId]
-        );
-
-        await this.recordAudit(extensionId, {
-          action: 'MANAGER_APPROVED_QUOTATION_ISSUED',
-          actorRole: role,
-          actorUserId: user.id,
-          actorName: user.name,
-          details: { total, additionalCharges: extra, approvedCheckOut: current.requested_check_out_date },
-        });
+        return {
+          current,
+          auditAction: 'MANAGER_REJECTED',
+          auditDetails: { rejectionReason },
+        };
       }
 
-      await AuditService.record({
-        req,
-        actorId: user.id,
-        actorRole: role,
-        action: `STAY_EXTENSION_${normDecision}`,
-        entityType: 'stay_extension',
-        entityId: current.extension_reference,
-      });
+      // Re-verify no conflicting reservation appeared before approval
+      const conflictsRaw = await conn.query(
+        `SELECT reservation_code FROM reservations
+         WHERE apartment_id = ? AND id != ?
+           AND status IN ('CONFIRMED', 'CHECKED_IN', 'PENDING', 'PENDING_REVIEW', 'CLAIMED', 'AWAITING_ASSIGNMENT')
+           AND check_in_date < ? AND check_out_date > ?
+         LIMIT 1`,
+        [current.apartment_id, current.reservation_id, toIsoDate(current.requested_check_out_date), toIsoDate(current.original_check_out_date)]
+      );
+      const conflicts = Array.isArray(conflictsRaw?.[0]) ? conflictsRaw[0] : conflictsRaw;
+      if (conflicts && conflicts.length > 0) {
+        throw new ConflictError(`Cannot approve: Conflicting reservation #${conflicts[0].reservation_code} exists.`);
+      }
 
-      return this.getById(extensionId);
+      const extra = Math.max(0, Number(additionalCharges) || 0);
+      const total = Number(current.approved_nightly_rate) * Number(current.requested_nights) + extra;
+
+      await conn.query(
+        `UPDATE stay_extensions
+         SET status = 'APPROVED_AWAITING_GUEST',
+             approved_check_out_date = requested_check_out_date,
+             approved_nights = requested_nights,
+             additional_charges = ?,
+             extension_total_amount = ?,
+             reviewed_by_manager_id = ?,
+             reviewed_by_manager_role = ?,
+             reviewed_at = CURRENT_TIMESTAMP,
+             manager_notes = ?,
+             assigned_receptionist_id = COALESCE(?, assigned_receptionist_id),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [extra, total, user.id, role, managerNotes || null, assignReceptionistId || null, extensionId]
+      );
+
+      return {
+        current,
+        auditAction: 'MANAGER_APPROVED_QUOTATION_ISSUED',
+        auditDetails: { total, additionalCharges: extra, approvedCheckOut: current.requested_check_out_date },
+      };
     });
+
+    await this.recordAudit(extensionId, {
+      action: txResult.auditAction,
+      actorRole: role,
+      actorUserId: user.id,
+      actorName: user.name,
+      details: txResult.auditDetails,
+    });
+
+    await AuditService.record({
+      req,
+      actorId: user.id,
+      actorRole: role,
+      action: `STAY_EXTENSION_${normDecision}`,
+      entityType: 'stay_extension',
+      entityId: txResult.current.extension_reference,
+    });
+
+    return this.getById(extensionId);
   }
 
   /**
