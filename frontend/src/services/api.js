@@ -224,6 +224,19 @@ export const contactService = {
   reopenInquiry: (id, data) => api.post(`/contact/manage/${id}/reopen`, data),
 };
 
+export const ownerOperationsService = {
+  getDashboard: () => api.get('/owner-operations/dashboard'),
+  listStaff: (params) => api.get('/owner-operations/staff', { params }),
+  createStaff: (data) => api.post('/owner-operations/staff', data),
+  updateStaff: (id, data) => api.put(`/owner-operations/staff/${id}`, data),
+  getOperations: () => api.get('/owner-operations/operations'),
+  previewAssignAll: (id) => api.get(`/owner-operations/staff/${id}/assign-all-preview`),
+  assignAll: (id, data) => api.post(`/owner-operations/staff/${id}/assign-all`, data),
+  assignOperations: (data) => api.post('/owner-operations/assignments', data),
+  unassignOperation: (operationKey, data) => api.delete(`/owner-operations/assignments/${encodeURIComponent(operationKey)}`, { data }),
+  getHistory: (params) => api.get('/owner-operations/history', { params }),
+};
+
 export const extensionService = {
   publicRequest: (data) => api.post('/extensions/public/request', data),
   publicLookup: (data) => api.post('/extensions/public/lookup', data),

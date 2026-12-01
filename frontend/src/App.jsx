@@ -78,6 +78,7 @@ const MaintenancePage = lazy(() => import('./pages/portal/MaintenancePage'));
 const InspectionPage = lazy(() => import('./pages/portal/InspectionPage'));
 const AuditPage = lazy(() => import('./pages/portal/AuditPage'));
 const TeamPage = lazy(() => import('./pages/portal/TeamPage'));
+const OwnerStaffOperationsPage = lazy(() => import('./pages/portal/OwnerStaffOperationsPage'));
 const SettingsPage = lazy(() => import('./pages/portal/SettingsPage'));
 const AccessControlPage = lazy(() => import('./pages/portal/AccessControlPage'));
 
@@ -169,6 +170,7 @@ function App() {
                       <Route path="notifications" element={<NotificationsPage />} />
                       <Route path="announcements" element={<AnnouncementsPage />} />
                       <Route path="team" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN', 'OWNER']}><TeamPage /></ProtectedRoute>} />
+                      <Route path="staff-operations" element={<ProtectedRoute allowedRoles={['OWNER']}><OwnerStaffOperationsPage /></ProtectedRoute>} />
                       <Route path="settings" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN', 'OWNER']}><SettingsPage /></ProtectedRoute>} />
                       <Route path="operations" element={<ChatModalRedirect />} />
                       <Route path="404" element={<NotFoundPage />} />

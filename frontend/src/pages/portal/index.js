@@ -21,6 +21,7 @@ export { default as MaintenancePage } from './MaintenancePage';
 export { default as NotFoundPage } from './NotFoundPage';
 export { default as NotificationsPage } from './NotificationsPage';
 export { default as OperationsPage } from './OperationsPage';
+export { default as OwnerStaffOperationsPage } from './OwnerStaffOperationsPage';
 export { default as PropertiesPage } from './PropertiesPage';
 export { default as ReportsPage } from './ReportsPage';
 export { default as ReservationsPage } from './ReservationsPage';
