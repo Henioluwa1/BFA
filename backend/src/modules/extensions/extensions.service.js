@@ -18,20 +18,31 @@ const {
 const MANAGER_APPROVAL_ROLES = ['MANAGER', 'OPERATIONS_MANAGER', 'ADMIN', 'SUPER_ADMIN'];
 const STAFF_VIEW_ROLES = ['RECEPTIONIST', 'MANAGER', 'OPERATIONS_MANAGER', 'ADMIN', 'OWNER', 'SUPER_ADMIN'];
 
+function toIsoDate(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, '0');
+    const d = String(val.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return String(val).slice(0, 10);
+}
+
 function addDaysIso(dateStr, days) {
-  const d = new Date(String(dateStr).slice(0, 10) + 'T00:00:00Z');
+  const d = new Date(`${toIsoDate(dateStr)}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().split('T')[0];
 }
 
 function diffDays(startStr, endStr) {
-  const a = new Date(String(startStr).slice(0, 10) + 'T00:00:00Z');
-  const b = new Date(String(endStr).slice(0, 10) + 'T00:00:00Z');
+  const a = new Date(`${toIsoDate(startStr)}T00:00:00Z`);
+  const b = new Date(`${toIsoDate(endStr)}T00:00:00Z`);
   return Math.round((b - a) / (1000 * 60 * 60 * 24));
 }
 
 function isPastCheckoutDeadline(checkOutDateStr) {
-  const iso = String(checkOutDateStr).slice(0, 10);
+  const iso = toIsoDate(checkOutDateStr);
   // Check against Africa/Lagos (WAT = UTC+1) 12:00 PM checkout deadline
   const deadlineUtc = new Date(`${iso}T11:00:00Z`); // 12:00 WAT = 11:00 UTC
   return Date.now() > deadlineUtc.getTime();
@@ -232,9 +243,9 @@ class ExtensionsService {
       );
     }
 
-    const origOut = String(res.check_out_date).slice(0, 10);
+    const origOut = toIsoDate(res.check_out_date);
     const targetOut = requestedCheckOutDate
-      ? String(requestedCheckOutDate).slice(0, 10)
+      ? toIsoDate(requestedCheckOutDate)
       : addDaysIso(origOut, 1);
     const nightsDiff = diffDays(origOut, targetOut);
 
@@ -306,7 +317,7 @@ class ExtensionsService {
         res.tenant_name,
         res.tenant_email || guestEmail || null,
         res.tenant_phone || guestPhone || null,
-        String(res.check_in_date).slice(0, 10),
+        toIsoDate(res.check_in_date),
         origOut,
         targetOut,
         1,
@@ -737,7 +748,7 @@ class ExtensionsService {
     return rows
       .filter((row) => isPastCheckoutDeadline(row.check_out_date) && row.extension_status !== 'CONFIRMED')
       .map((row) => {
-        const deadlineMs = new Date(`${String(row.check_out_date).slice(0, 10)}T11:00:00Z`).getTime();
+        const deadlineMs = new Date(`${toIsoDate(row.check_out_date)}T11:00:00Z`).getTime();
         const hoursOverdue = Math.max(1, Math.round((Date.now() - deadlineMs) / (1000 * 60 * 60)));
         return { ...row, hours_overdue: hoursOverdue };
       });
@@ -842,9 +853,9 @@ class ExtensionsService {
         .text(`Guest: ${ext.guest_name} (${ext.guest_email || 'N/A'} / ${ext.guest_phone || 'N/A'})`)
         .text(`Property: ${ext.property_name} (${ext.property_code})`)
         .text(`Apartment Unit: ${ext.unit_name} (#${ext.unit_number})`)
-        .text(`Original Stay: ${String(ext.original_check_in_date).slice(0, 10)} → ${String(ext.original_check_out_date).slice(0, 10)}`)
-        .text(`Requested Checkout: ${String(ext.requested_check_out_date).slice(0, 10)} (${ext.requested_nights} night)`)
-        .text(`Approved Checkout: ${ext.approved_check_out_date ? String(ext.approved_check_out_date).slice(0, 10) : 'Pending'}`);
+        .text(`Original Stay: ${toIsoDate(ext.original_check_in_date)} → ${toIsoDate(ext.original_check_out_date)}`)
+        .text(`Requested Checkout: ${toIsoDate(ext.requested_check_out_date)} (${ext.requested_nights} night)`)
+        .text(`Approved Checkout: ${ext.approved_check_out_date ? toIsoDate(ext.approved_check_out_date) : 'Pending'}`);
       doc.moveDown(0.7);
 
       doc.fontSize(12).fillColor('#0f172a').text('2. Pricing, Approval & Payment Verification');
