@@ -34,8 +34,8 @@
   gap: 0.45rem;
   padding: 0.45rem 0.9rem;
   border-radius: 999px;
-  background: rgba(185, 154, 112, 0.16);
-  border: 1px solid rgba(185, 154, 112, 0.45);
+  background: #0f172a;
+  border: 1px solid #b99a70;
   color: #f3d5a5;
   font-size: 0.78rem;
   font-weight: 700;
@@ -81,8 +81,16 @@
 }
 
 .bfa-oso-kpi-card.warn {
-  border-color: rgba(245, 158, 11, 0.45);
-  background: rgba(120, 53, 15, 0.22);
+  border-color: #f59e0b;
+  background: #451a03;
+}
+
+.bfa-oso-kpi-card.warn .bfa-oso-kpi-label {
+  color: #fde68a;
+}
+
+.bfa-oso-kpi-card.warn .bfa-oso-kpi-sub {
+  color: #fef3c7;
 }
 
 /* Tabs */
@@ -424,8 +432,9 @@
 .bfa-oso-modal {
   width: 100%;
   max-width: 620px;
-  max-height: 88vh;
+  max-height: 82vh;
   overflow-y: auto;
+  margin: auto;
   background: #0f172a;
   border: 1px solid rgba(185, 154, 112, 0.45);
   border-radius: 16px;
