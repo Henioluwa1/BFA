@@ -301,12 +301,15 @@
 }
 
 /* Success State */
-.bfa-chat-success-state {
+.bfa-chat-success-state,
+.bfa-contact-desk-window .bfa-chat-success {
   text-align: center;
-  padding: 1.5rem 0.5rem;
+  padding: 1.25rem 0.75rem;
+  color: #f8fafc;
 }
 
-.bfa-success-icon-badge {
+.bfa-success-icon-badge,
+.bfa-contact-desk-window .bfa-success-icon {
   width: 48px;
   height: 48px;
   border-radius: 50%;
@@ -321,7 +324,8 @@
   margin: 0 auto 0.85rem;
 }
 
-.bfa-success-title {
+.bfa-success-title,
+.bfa-contact-desk-window .bfa-chat-success h4 {
   font-family: var(--font-heading, 'Outfit', sans-serif);
   font-size: 1.2rem;
   font-weight: 800;
@@ -329,11 +333,16 @@
   margin: 0 0 0.4rem;
 }
 
-.bfa-success-text {
+.bfa-success-text,
+.bfa-contact-desk-window .bfa-chat-success p {
   font-size: 0.85rem;
   color: #cbd5e1;
   margin: 0 0 0.85rem;
   line-height: 1.4;
+}
+
+.bfa-contact-desk-window .bfa-chat-success p strong {
+  color: #ffffff;
 }
 
 .bfa-ticket-pill {

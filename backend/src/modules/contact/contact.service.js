@@ -102,7 +102,9 @@ class ContactService {
         if (assigneeRow) recipientMap.set(Number(assigneeRow.id), assigneeRow);
       }
 
-      const senderCandidate = (managers && managers[0]) || { id: assigneeId || 1, role: 'MANAGER', name: 'BFA Contact Desk' };
+      const recipientList = Array.from(recipientMap.values());
+      const recipientIds = recipientList.map((r) => Number(r.id)).filter((id) => id > 0);
+      const senderCandidate = recipientList[0] || { id: assigneeId || 1, role: 'MANAGER', name: 'BFA Contact Desk' };
       const cardLines = [
         `📩 [${category || department}] Guest Enquiry ${inquiryReference}`,
         `Guest: ${clientName}${clientEmail ? ` (${clientEmail})` : ''}${clientPhone ? ` • ${clientPhone}` : ''}`,
@@ -114,35 +116,68 @@ class ContactService {
       ].filter(Boolean);
       const cardBody = cardLines.join('\n');
 
-      for (const recipient of recipientMap.values()) {
-        const senderId = Number(senderCandidate.id) !== Number(recipient.id) ? senderCandidate.id : recipient.id;
-        const senderUser = Number(senderId) === Number(senderCandidate.id) ? senderCandidate : recipient;
-        const thread = await ChatRepository.findOrCreateDirectThread(senderId, recipient.id);
-        if (!thread?.id) continue;
+      const eventMeta = {
+        heading: linkedExtensionReference ? 'STAY EXTENSION & ENQUIRY' : 'NEW GUEST ENQUIRY',
+        actionLabel: 'OPEN ENQUIRY IN FRONT OFFICE',
+        inquiryId,
+        inquiryReference,
+        category: category || department,
+        department,
+        clientName,
+        bookingReference: bookingReference || null,
+        linkedExtensionReference: linkedExtensionReference || null,
+        propertyId: propertyId || null,
+      };
+      const eventType = linkedExtensionReference ? 'STAY_EXTENSION_INQUIRY' : 'CONTACT_INQUIRY_ALERT';
+      const deepLinkUrl = `/app/front-office?tab=INQUIRIES&inquiry=${encodeURIComponent(inquiryReference)}`;
+      const msgPriority = priority === 'CRITICAL' ? 'CRITICAL' : 'HIGH';
 
-        await ChatService.publishSystemEventMessage({
-          threadId: thread.id,
-          actorUser: senderUser,
-          eventType: linkedExtensionReference ? 'STAY_EXTENSION_INQUIRY' : 'CONTACT_INQUIRY_ALERT',
-          eventReferenceId: `INQ:${inquiryReference}:U:${recipient.id}`,
-          content: cardBody,
-          contextEntityType: 'contact_inquiry',
-          contextEntityId: String(inquiryId),
-          deepLinkUrl: `/app/front-office?tab=INQUIRIES&inquiry=${encodeURIComponent(inquiryReference)}`,
-          metadata: {
-            heading: linkedExtensionReference ? 'STAY EXTENSION & ENQUIRY' : 'NEW GUEST ENQUIRY',
-            actionLabel: 'OPEN ENQUIRY IN FRONT OFFICE',
-            inquiryId,
-            inquiryReference,
-            category: category || department,
-            department,
-            clientName,
-            bookingReference: bookingReference || null,
-            linkedExtensionReference: linkedExtensionReference || null,
-            propertyId: propertyId || null,
-          },
-          priority: priority === 'CRITICAL' ? 'CRITICAL' : 'HIGH',
-        });
+      // 1. Always post to Management Group thread so every Manager (including managers[0]) receives it
+      if (recipientIds.length > 0 && senderCandidate?.id) {
+        try {
+          const groupThread = await ChatRepository.findOrCreateManagementGroupThread(senderCandidate, recipientIds);
+          if (groupThread?.id) {
+            await ChatService.publishSystemEventMessage({
+              threadId: groupThread.id,
+              actorUser: senderCandidate,
+              eventType,
+              eventReferenceId: `INQ:${inquiryReference}:MGMT`,
+              content: cardBody,
+              contextEntityType: 'contact_inquiry',
+              contextEntityId: String(inquiryId),
+              deepLinkUrl,
+              metadata: eventMeta,
+              priority: msgPriority,
+            });
+          }
+        } catch {
+          // Non-fatal: continue to direct thread dispatch
+        }
+      }
+
+      // 2. Also dispatch to direct threads when a distinct sender exists
+      for (const recipient of recipientList) {
+        const distinctSender = recipientList.find((r) => Number(r.id) !== Number(recipient.id));
+        if (!distinctSender) continue;
+        try {
+          const thread = await ChatRepository.findOrCreateDirectThread(distinctSender.id, recipient.id);
+          if (!thread?.id) continue;
+
+          await ChatService.publishSystemEventMessage({
+            threadId: thread.id,
+            actorUser: distinctSender,
+            eventType,
+            eventReferenceId: `INQ:${inquiryReference}:U:${recipient.id}`,
+            content: cardBody,
+            contextEntityType: 'contact_inquiry',
+            contextEntityId: String(inquiryId),
+            deepLinkUrl,
+            metadata: eventMeta,
+            priority: msgPriority,
+          });
+        } catch {
+          // Non-fatal per recipient
+        }
       }
 
       await pool.query('UPDATE contact_inquiries SET chat_dispatched_at = NOW() WHERE id = ?', [inquiryId]);

@@ -82,32 +82,64 @@ class ExtensionsService {
          ORDER BY CASE WHEN UPPER(role) IN ('MANAGER', 'OPERATIONS_MANAGER') THEN 0 ELSE 1 END, id ASC`,
         [extension.property_id]
       );
-      const senderCandidate = (managers && managers[0]) || { id: 1, role: 'MANAGER', name: 'BFA Extensions' };
-      for (const mgr of managers || []) {
-        const senderId = Number(senderCandidate.id) !== Number(mgr.id) ? senderCandidate.id : mgr.id;
-        const senderUser = Number(senderId) === Number(senderCandidate.id) ? senderCandidate : mgr;
-        const thread = await ChatRepository.findOrCreateDirectThread(senderId, mgr.id);
-        if (!thread?.id) continue;
+      const managerList = managers || [];
+      const managerIds = managerList.map((m) => Number(m.id)).filter((id) => id > 0);
+      const senderCandidate = managerList[0] || { id: 1, role: 'MANAGER', name: 'BFA Extensions' };
+      const deepLinkUrl = `/app/front-office?tab=EXTENSIONS&ext=${encodeURIComponent(extension.extension_reference)}`;
+      const extMeta = {
+        heading: extension.is_overdue_at_request ? 'OVERDUE STAY EXTENSION' : 'STAY EXTENSION REQUEST',
+        actionLabel: 'OPEN STAY EXTENSIONS',
+        extensionId: extension.id,
+        extensionReference: extension.extension_reference,
+        reservationCode: extension.original_reservation_code,
+        propertyId: extension.property_id,
+      };
+      const extPriority = extension.is_overdue_at_request ? 'CRITICAL' : 'HIGH';
 
-        await ChatService.publishSystemEventMessage({
-          threadId: thread.id,
-          actorUser: senderUser,
-          eventType: 'STAY_EXTENSION_EVENT',
-          eventReferenceId: `EXT:${extension.extension_reference}:U:${mgr.id}`,
-          content: `${eventTitle}\n${messageBody}`,
-          contextEntityType: 'stay_extension',
-          contextEntityId: String(extension.id),
-          deepLinkUrl: `/app/front-office?tab=EXTENSIONS&ext=${encodeURIComponent(extension.extension_reference)}`,
-          metadata: {
-            heading: extension.is_overdue_at_request ? 'OVERDUE STAY EXTENSION' : 'STAY EXTENSION REQUEST',
-            actionLabel: 'OPEN STAY EXTENSIONS',
-            extensionId: extension.id,
-            extensionReference: extension.extension_reference,
-            reservationCode: extension.original_reservation_code,
-            propertyId: extension.property_id,
-          },
-          priority: extension.is_overdue_at_request ? 'CRITICAL' : 'HIGH',
-        }).catch(() => {});
+      if (managerIds.length > 0 && senderCandidate?.id) {
+        try {
+          const groupThread = await ChatRepository.findOrCreateManagementGroupThread(senderCandidate, managerIds);
+          if (groupThread?.id) {
+            await ChatService.publishSystemEventMessage({
+              threadId: groupThread.id,
+              actorUser: senderCandidate,
+              eventType: 'STAY_EXTENSION_EVENT',
+              eventReferenceId: `EXT:${extension.extension_reference}:MGMT`,
+              content: `${eventTitle}\n${messageBody}`,
+              contextEntityType: 'stay_extension',
+              contextEntityId: String(extension.id),
+              deepLinkUrl,
+              metadata: extMeta,
+              priority: extPriority,
+            }).catch(() => {});
+          }
+        } catch {
+          // Non-fatal
+        }
+      }
+
+      for (const mgr of managerList) {
+        const distinctSender = managerList.find((m) => Number(m.id) !== Number(mgr.id));
+        if (!distinctSender) continue;
+        try {
+          const thread = await ChatRepository.findOrCreateDirectThread(distinctSender.id, mgr.id);
+          if (!thread?.id) continue;
+
+          await ChatService.publishSystemEventMessage({
+            threadId: thread.id,
+            actorUser: distinctSender,
+            eventType: 'STAY_EXTENSION_EVENT',
+            eventReferenceId: `EXT:${extension.extension_reference}:U:${mgr.id}`,
+            content: `${eventTitle}\n${messageBody}`,
+            contextEntityType: 'stay_extension',
+            contextEntityId: String(extension.id),
+            deepLinkUrl,
+            metadata: extMeta,
+            priority: extPriority,
+          }).catch(() => {});
+        } catch {
+          // Non-fatal per recipient
+        }
       }
 
       if (extension.assigned_receptionist_id) {
