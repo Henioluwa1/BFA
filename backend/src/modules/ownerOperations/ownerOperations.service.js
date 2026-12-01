@@ -509,17 +509,20 @@ class OwnerOperationsService {
       for (const key of keys) {
         const op = getOperationByKey(key);
         const existingRaw = await conn.query(
-          `SELECT oa.id, oa.assigned_user_id, oa.assignment_status, u.name AS prev_name
-           FROM operational_assignments oa
-           LEFT JOIN users u ON oa.assigned_user_id = u.id
-           WHERE oa.operation_key = ?
+          `SELECT id, assigned_user_id, assignment_status
+           FROM operational_assignments
+           WHERE operation_key = ?
            FOR UPDATE`,
           [key]
         );
         const existingRows = unwrapRows(existingRaw);
         const prev = existingRows?.[0] || null;
         const prevUserId = prev?.assignment_status === 'ASSIGNED' ? prev.assigned_user_id : null;
-        const prevUserName = prev?.assignment_status === 'ASSIGNED' ? prev.prev_name : null;
+        let prevUserName = null;
+        if (prevUserId) {
+          const prevUserRaw = await conn.query('SELECT name FROM users WHERE id = ? LIMIT 1', [prevUserId]);
+          prevUserName = unwrapRows(prevUserRaw)?.[0]?.name || null;
+        }
 
         if (prevUserId && Number(prevUserId) === Number(target.id)) {
           continue; // Already assigned to target
@@ -627,10 +630,9 @@ class OwnerOperationsService {
 
     const result = await pool.withTransaction(async (conn) => {
       const existingRaw = await conn.query(
-        `SELECT oa.id, oa.assigned_user_id, oa.assignment_status, u.name AS prev_name
-         FROM operational_assignments oa
-         LEFT JOIN users u ON oa.assigned_user_id = u.id
-         WHERE oa.operation_key = ?
+        `SELECT id, assigned_user_id, assignment_status
+         FROM operational_assignments
+         WHERE operation_key = ?
          FOR UPDATE`,
         [op.key]
       );
@@ -639,6 +641,8 @@ class OwnerOperationsService {
       if (!prev || prev.assignment_status !== 'ASSIGNED' || !prev.assigned_user_id) {
         return { changed: false };
       }
+      const prevUserRaw = await conn.query('SELECT name FROM users WHERE id = ? LIMIT 1', [prev.assigned_user_id]);
+      const prevUserName = unwrapRows(prevUserRaw)?.[0]?.name || null;
 
       await conn.query(
         `UPDATE operational_assignments
@@ -654,10 +658,10 @@ class OwnerOperationsService {
            new_user_id, new_user_name, action, assignment_method,
            performed_by_user_id, performed_by_name, reason
          ) VALUES (?, ?, ?, ?, NULL, NULL, 'UNASSIGNED', 'UNASSIGN', ?, ?, ?)`,
-        [op.key, op.name, prev.assigned_user_id, prev.prev_name || null, caller.id, caller.name, reason || null]
+        [op.key, op.name, prev.assigned_user_id, prevUserName, caller.id, caller.name, reason || null]
       );
 
-      return { changed: true, previousUserId: prev.assigned_user_id, previousUserName: prev.prev_name };
+      return { changed: true, previousUserId: prev.assigned_user_id, previousUserName: prevUserName };
     });
 
     await auditService.log({
