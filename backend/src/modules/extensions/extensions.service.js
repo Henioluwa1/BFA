@@ -458,11 +458,12 @@ class ExtensionsService {
     }
 
     return pool.withTransaction(async (conn) => {
-      const locked = await conn.query(
+      const lockedRaw = await conn.query(
         'SELECT * FROM stay_extensions WHERE id = ? FOR UPDATE',
         [extensionId]
       );
-      const current = locked[0];
+      const lockedRows = Array.isArray(lockedRaw?.[0]) ? lockedRaw[0] : lockedRaw;
+      const current = lockedRows?.[0];
       if (!current) throw new NotFoundError('Extension request not found.');
       if (current.status !== 'PENDING_MANAGER_REVIEW') {
         throw new ConflictError(`Extension ${current.extension_reference} has already been reviewed (${current.status}).`);
@@ -485,15 +486,16 @@ class ExtensionsService {
         });
       } else {
         // Re-verify no conflicting reservation appeared before approval
-        const conflicts = await conn.query(
+        const conflictsRaw = await conn.query(
           `SELECT reservation_code FROM reservations
            WHERE apartment_id = ? AND id != ?
              AND status IN ('CONFIRMED', 'CHECKED_IN', 'PENDING', 'PENDING_REVIEW', 'CLAIMED', 'AWAITING_ASSIGNMENT')
              AND check_in_date < ? AND check_out_date > ?
            LIMIT 1`,
-          [current.apartment_id, current.reservation_id, current.requested_check_out_date, current.original_check_out_date]
+          [current.apartment_id, current.reservation_id, toIsoDate(current.requested_check_out_date), toIsoDate(current.original_check_out_date)]
         );
-        if (conflicts.length > 0) {
+        const conflicts = Array.isArray(conflictsRaw?.[0]) ? conflictsRaw[0] : conflictsRaw;
+        if (conflicts && conflicts.length > 0) {
           throw new ConflictError(`Cannot approve: Conflicting reservation #${conflicts[0].reservation_code} exists.`);
         }
 

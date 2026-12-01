@@ -16,8 +16,8 @@ class ExtensionsController {
 
   static async publicLookup(req, res, next) {
     try {
-      const { extensionReference, guestEmail, guestPhone } = req.body || {};
-      const ext = await ExtensionsService.publicLookup(extensionReference, { guestEmail, guestPhone });
+      const { extensionReference, accessCode, bookingReference, guestEmail, guestPhone } = req.body || {};
+      const ext = await ExtensionsService.publicLookup(extensionReference, { accessCode, bookingReference, guestEmail, guestPhone });
       res.json({ success: true, data: ext });
     } catch (err) {
       next(err);
