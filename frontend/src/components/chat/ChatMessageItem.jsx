@@ -116,32 +116,113 @@ export default function ChatMessageItem({
     const actionLabel = meta.actionLabel || 'VIEW APARTMENT DETAILS';
     const heading = meta.heading || 'SYSTEM EVENT — REVIEW REQUIRED';
 
+    // Parse structured lines for clean left-aligned key/value presentation
+    const rawLines = String(message.content || '')
+      .split('\n')
+      .map((l) => l.replace(/^📩\s*/, '').trim())
+      .filter(Boolean);
+
+    const parsedFields = [];
+    let titleLine = '';
+    let messageBody = '';
+    let actionHint = '';
+
+    rawLines.forEach((line, i) => {
+      if (i === 0 && !line.includes(':')) {
+        titleLine = line;
+      } else if (/^\[.+\]/.test(line) && i === 0) {
+        titleLine = line;
+      } else if (line.startsWith('Message:')) {
+        messageBody = line.replace(/^Message:\s*/, '').trim();
+      } else if (line.startsWith('Action:')) {
+        actionHint = line.replace(/^Action:\s*/, '').trim();
+      } else if (line.includes(':')) {
+        const idx = line.indexOf(':');
+        parsedFields.push({
+          label: line.slice(0, idx).trim(),
+          value: line.slice(idx + 1).trim(),
+        });
+      } else if (!titleLine) {
+        titleLine = line;
+      } else {
+        messageBody = messageBody ? `${messageBody}\n${line}` : line;
+      }
+    });
+
+    const isStructuredCard = parsedFields.length > 0 || Boolean(messageBody);
+
     return (
-      <div className="chat-msg-row system" style={{ margin: '10px 0', width: '100%' }}>
+      <div className="chat-msg-row system" style={{ margin: '10px 0', width: '100%', textAlign: 'left' }}>
         <div
           style={{
             width: '100%',
             maxWidth: '520px',
-            background: 'linear-gradient(145deg, rgba(20, 27, 42, 0.94), rgba(15, 20, 32, 0.96))',
+            background: 'linear-gradient(145deg, rgba(20, 27, 42, 0.96), rgba(13, 19, 31, 0.98))',
             border: '1px solid rgba(212, 175, 55, 0.42)',
             borderRadius: '14px',
             padding: '14px 16px',
             color: '#f8fafc',
             boxShadow: '0 8px 24px rgba(0,0,0,0.32)',
             boxSizing: 'border-box',
+            textAlign: 'left',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 700, color: '#fbbf24', letterSpacing: '0.04em' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '10px', borderBottom: '1px solid rgba(148, 163, 184, 0.16)', paddingBottom: '8px' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 700, color: '#fbbf24', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
               <Building2 size={14} />
               <span>{heading}</span>
             </span>
-            <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>{formatTime(message.createdAt)}</span>
+            <span style={{ fontSize: '0.68rem', color: '#94a3b8', whiteSpace: 'nowrap' }}>{formatTime(message.createdAt)}</span>
           </div>
 
-          <div style={{ fontSize: '0.84rem', lineHeight: 1.5, color: '#e2e8f0', whiteSpace: 'pre-wrap', wordBreak: 'break-word', marginBottom: '12px' }}>
-            {message.content}
-          </div>
+          {isStructuredCard ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+              {(titleLine || meta.inquiryReference || meta.extensionReference) && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                  {meta.category && (
+                    <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'rgba(251, 191, 36, 0.16)', color: '#fde68a', border: '1px solid rgba(251, 191, 36, 0.35)', letterSpacing: '0.04em' }}>
+                      {meta.category}
+                    </span>
+                  )}
+                  {(meta.inquiryReference || meta.extensionReference) && (
+                    <span style={{ fontSize: '0.74rem', fontWeight: 700, fontFamily: 'monospace', padding: '2px 8px', borderRadius: '6px', background: 'rgba(56, 189, 248, 0.14)', color: '#bae6fd', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
+                      {meta.inquiryReference || meta.extensionReference}
+                    </span>
+                  )}
+                  {!meta.inquiryReference && !meta.extensionReference && titleLine && (
+                    <span style={{ fontSize: '0.86rem', fontWeight: 700, color: '#ffffff' }}>{titleLine}</span>
+                  )}
+                </div>
+              )}
+
+              {parsedFields.length > 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 10px', fontSize: '0.8rem', lineHeight: 1.45 }}>
+                  {parsedFields.map((f, idx) => (
+                    <React.Fragment key={idx}>
+                      <span style={{ color: '#94a3b8', fontWeight: 600, whiteSpace: 'nowrap' }}>{f.label}:</span>
+                      <span style={{ color: '#f1f5f9', wordBreak: 'break-word' }}>{f.value}</span>
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
+
+              {messageBody && (
+                <div style={{ padding: '8px 10px', borderRadius: '8px', background: 'rgba(15, 23, 42, 0.72)', borderLeft: '3px solid #d4af37', fontSize: '0.82rem', lineHeight: 1.5, color: '#e2e8f0', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                  {messageBody}
+                </div>
+              )}
+
+              {actionHint && (
+                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                  {actionHint}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div style={{ fontSize: '0.84rem', lineHeight: 1.5, color: '#e2e8f0', whiteSpace: 'pre-wrap', wordBreak: 'break-word', marginBottom: '12px', textAlign: 'left' }}>
+              {message.content}
+            </div>
+          )}
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
             {deepLink && (
