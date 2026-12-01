@@ -150,8 +150,8 @@ class ContactService {
               priority: msgPriority,
             });
           }
-        } catch {
-          // Non-fatal: continue to direct thread dispatch
+        } catch (err) {
+          console.error('[ContactService.dispatchStaffChatCard] Group dispatch failed:', err?.message || err);
         }
       }
 
@@ -181,8 +181,8 @@ class ContactService {
       }
 
       await pool.query('UPDATE contact_inquiries SET chat_dispatched_at = NOW() WHERE id = ?', [inquiryId]);
-    } catch {
-      // Non-fatal: notification & inquiry record remain authoritative
+    } catch (err) {
+      console.error('[ContactService.dispatchStaffChatCard] Failed:', err?.message || err);
     }
   }
 

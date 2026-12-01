@@ -514,14 +514,16 @@ class ContactRepository {
   }
 
   static async findActiveManagersForProperty(propertyId) {
+    const propFilter = propertyId != null ? 'AND (property_id IS NULL OR property_id = ?)' : '';
+    const params = propertyId != null ? [Number(propertyId)] : [];
     const managers = await pool.query(
       `SELECT id, name, role, property_id
        FROM users
        WHERE status = 'ACTIVE'
          AND UPPER(role) IN ('MANAGER', 'OPERATIONS_MANAGER')
-         AND (? IS NULL OR property_id IS NULL OR property_id = ?)
+         ${propFilter}
        ORDER BY id ASC`,
-      [propertyId || null, propertyId || null]
+      params
     );
     if (managers && managers.length > 0) return managers;
     return pool.query(
