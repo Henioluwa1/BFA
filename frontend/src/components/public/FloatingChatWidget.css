@@ -504,12 +504,110 @@
   max-height: min(590px, calc(100vh - 148px));
 }
 
+.bfa-contact-desk-window .bfa-chat-header {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  color: #ffffff;
+}
+
+.bfa-chat-header-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.bfa-chat-avatar-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 10px;
+  background: rgba(185, 154, 112, 0.22);
+  border: 1px solid rgba(185, 154, 112, 0.65);
+  color: #fde68a !important;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.bfa-status-indicator {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 6px #22c55e;
+}
+
 .bfa-contact-desk-window .bfa-chat-header .bfa-chat-title {
-  color: #f8fafc !important;
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #ffffff !important;
+  line-height: 1.25;
 }
 
 .bfa-contact-desk-window .bfa-chat-header .bfa-chat-subtitle {
+  margin: 0.1rem 0 0;
+  font-size: 0.74rem;
+  font-weight: 500;
   color: #cbd5e1 !important;
+  line-height: 1.25;
+}
+
+.bfa-desk-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.42rem 0.55rem;
+  border-radius: 10px;
+  border: 1px dashed rgba(185, 154, 112, 0.55);
+  background: rgba(15, 23, 42, 0.78);
+}
+
+.bfa-desk-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.36rem 0.72rem;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #c9a875 0%, #b99a70 100%);
+  color: #0f172a !important;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin: 0 !important;
+}
+
+.bfa-desk-upload-btn:hover {
+  filter: brightness(1.06);
+}
+
+.bfa-desk-file-hidden {
+  display: none !important;
+}
+
+.bfa-desk-upload-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.75rem;
+  color: #e2e8f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bfa-desk-upload-clear {
+  background: rgba(255, 255, 255, 0.12);
+  border: none;
+  color: #f8fafc;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 0.7rem;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .bfa-contact-desk-window .bfa-chat-body {

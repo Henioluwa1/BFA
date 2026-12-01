@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
@@ -19,6 +19,7 @@ import StayExtensionsWorkspaceTab from '../../components/frontOffice/StayExtensi
 
 export default function FrontOfficePage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { properties, activePropertyId } = useProperty();
   const { user, hasPermission } = useAuth();
   const { addToast } = useToast();
@@ -28,7 +29,15 @@ export default function FrontOfficePage() {
   const canCheckIn = hasPermission('reservations.checkin') || hasPermission('check_in_out:write') || ['RECEPTIONIST', 'MANAGER', 'OPERATIONS_MANAGER', 'ADMIN', 'SUPER_ADMIN'].includes(user?.role);
   const canCheckOut = hasPermission('reservations.checkout') || hasPermission('check_in_out:write') || ['RECEPTIONIST', 'MANAGER', 'OPERATIONS_MANAGER', 'ADMIN', 'SUPER_ADMIN'].includes(user?.role);
 
-  const [activeTab, setActiveTab] = useState('ARRIVALS'); // 'ARRIVALS' | 'IN_HOUSE' | 'DEPARTURES' | 'HOUSEKEEPING' | 'SUMMARY'
+  const initialTabParam = String(searchParams.get('tab') || '').toUpperCase();
+  const initialInquiryParam = searchParams.get('inquiry') || '';
+  const [activeTab, setActiveTab] = useState(
+    ['ARRIVALS', 'IN_HOUSE', 'DEPARTURES', 'HOUSEKEEPING', 'EXTENSIONS', 'INQUIRIES'].includes(initialTabParam)
+      ? initialTabParam
+      : initialInquiryParam
+        ? 'INQUIRIES'
+        : 'ARRIVALS'
+  );
   const [propertyFilter, setPropertyFilter] = useState(activePropertyId || 'all');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
 
@@ -910,7 +919,7 @@ export default function FrontOfficePage() {
           ) : activeTab === 'EXTENSIONS' ? (
             <StayExtensionsWorkspaceTab activePropertyId={propertyFilter} user={user} />
           ) : activeTab === 'INQUIRIES' ? (
-            <InquiriesWorkspaceTab activePropertyId={propertyFilter} user={user} />
+            <InquiriesWorkspaceTab activePropertyId={propertyFilter} user={user} initialInquiryRef={initialInquiryParam} />
           ) : activeTab === 'HOUSEKEEPING' ? (
             /* Housekeeping Queue Table */
             dirtyApartments.length === 0 ? (

@@ -5,6 +5,8 @@ const PDFDocument = require('pdfkit');
 const pool = require('../../db/pool');
 const AuditService = require('../../core/audit/audit.service');
 const ChatService = require('../chat/chat.service');
+const ChatRepository = require('../chat/chat.repository');
+const NotificationsService = require('../notifications/notifications.service');
 const { validateImageUpload } = require('../../utils/fileSignatureValidator');
 const {
   ValidationError,
@@ -74,26 +76,51 @@ class ExtensionsService {
     try {
       const managers = await pool.query(
         `SELECT id, name, role, property_id FROM users
-         WHERE role IN ('MANAGER', 'OPERATIONS_MANAGER', 'ADMIN')
+         WHERE UPPER(role) IN ('MANAGER', 'OPERATIONS_MANAGER', 'ADMIN', 'SUPER_ADMIN')
            AND status = 'ACTIVE'
-           AND (property_id IS NULL OR property_id = ?)`,
+           AND (property_id IS NULL OR property_id = ?)
+         ORDER BY CASE WHEN UPPER(role) IN ('MANAGER', 'OPERATIONS_MANAGER') THEN 0 ELSE 1 END, id ASC`,
         [extension.property_id]
       );
-      for (const mgr of managers) {
+      const senderCandidate = (managers && managers[0]) || { id: 1, role: 'MANAGER', name: 'BFA Extensions' };
+      for (const mgr of managers || []) {
+        const senderId = Number(senderCandidate.id) !== Number(mgr.id) ? senderCandidate.id : mgr.id;
+        const senderUser = Number(senderId) === Number(senderCandidate.id) ? senderCandidate : mgr;
+        const thread = await ChatRepository.findOrCreateDirectThread(senderId, mgr.id);
+        if (!thread?.id) continue;
+
         await ChatService.publishSystemEventMessage({
-          recipientUserId: mgr.id,
-          senderUserId: mgr.id,
-          title: eventTitle,
-          content: messageBody,
+          threadId: thread.id,
+          actorUser: senderUser,
           eventType: 'STAY_EXTENSION_EVENT',
-          eventReferenceId: `ext-${extension.extension_reference}-${mgr.id}`,
-          deepLinkUrl: `/app/front-office?tab=extensions&ext=${encodeURIComponent(extension.extension_reference)}`,
+          eventReferenceId: `EXT:${extension.extension_reference}:U:${mgr.id}`,
+          content: `${eventTitle}\n${messageBody}`,
+          contextEntityType: 'stay_extension',
+          contextEntityId: String(extension.id),
+          deepLinkUrl: `/app/front-office?tab=EXTENSIONS&ext=${encodeURIComponent(extension.extension_reference)}`,
           metadata: {
+            heading: extension.is_overdue_at_request ? 'OVERDUE STAY EXTENSION' : 'STAY EXTENSION REQUEST',
+            actionLabel: 'OPEN STAY EXTENSIONS',
             extensionId: extension.id,
             extensionReference: extension.extension_reference,
             reservationCode: extension.original_reservation_code,
             propertyId: extension.property_id,
           },
+          priority: extension.is_overdue_at_request ? 'CRITICAL' : 'HIGH',
+        }).catch(() => {});
+      }
+
+      if (extension.assigned_receptionist_id) {
+        await NotificationsService.dispatchNotification({
+          recipientId: extension.assigned_receptionist_id,
+          propertyId: extension.property_id,
+          title: eventTitle,
+          message: messageBody,
+          category: 'RESERVATION',
+          priority: extension.is_overdue_at_request ? 'CRITICAL' : 'HIGH',
+          sourceEntityType: 'stay_extension',
+          sourceEntityId: String(extension.id),
+          linkUrl: `/app/front-office?tab=EXTENSIONS&ext=${encodeURIComponent(extension.extension_reference)}`,
         }).catch(() => {});
       }
     } catch {
@@ -458,7 +485,7 @@ class ExtensionsService {
   /**
    * 3. Guest (or Receptionist on guest's verified behalf) accepts or declines the quotation
    */
-  static async respondToQuotation(extensionReference, { guestEmail, guestPhone, decision, paymentMethod = 'BANK_TRANSFER' }, actorUser = null) {
+  static async respondToQuotation(extensionReference, { accessCode, bookingReference, guestEmail, guestPhone, decision, paymentMethod = 'BANK_TRANSFER' }, actorUser = null) {
     const rows = await pool.query(
       'SELECT * FROM stay_extensions WHERE UPPER(extension_reference) = UPPER(?) LIMIT 1',
       [String(extensionReference).trim()]
@@ -467,13 +494,7 @@ class ExtensionsService {
     const ext = rows[0];
 
     if (!actorUser) {
-      const em = String(guestEmail || '').trim().toLowerCase();
-      const ph = String(guestPhone || '').replace(/\D/g, '');
-      const okEmail = em && ext.guest_email && em === String(ext.guest_email).toLowerCase();
-      const okPhone = ph && ext.guest_phone && String(ext.guest_phone).replace(/\D/g, '').endsWith(ph.slice(-7));
-      if (!okEmail && !okPhone) {
-        throw new ForbiddenError('Identity verification failed for this extension reference.');
-      }
+      await this.verifyGuestIdentity(ext, { accessCode, bookingReference, guestEmail, guestPhone });
     } else {
       this.validatePropertyScope(actorUser, ext.property_id);
     }
@@ -802,17 +823,33 @@ class ExtensionsService {
     });
   }
 
-  static verifyGuestIdentity(ext, { guestEmail, guestPhone }) {
+  static async verifyGuestIdentity(ext, { accessCode, bookingReference, guestEmail, guestPhone }) {
+    const cleanCode = String(accessCode || '').trim();
+    if (cleanCode && ext.linked_inquiry_id) {
+      const bcrypt = require('bcryptjs');
+      const inqRows = await pool.query(
+        'SELECT client_access_code_hash FROM contact_inquiries WHERE id = ? LIMIT 1',
+        [ext.linked_inquiry_id]
+      );
+      if (inqRows[0]?.client_access_code_hash) {
+        const ok = await bcrypt.compare(cleanCode, inqRows[0].client_access_code_hash);
+        if (ok) return;
+      }
+    }
+
+    // Without a valid inquiry access code, require bookingReference + email + phone together
+    const cleanRes = String(bookingReference || '').trim().toUpperCase();
     const em = String(guestEmail || '').trim().toLowerCase();
     const ph = String(guestPhone || '').replace(/\D/g, '');
+    const okRes = cleanRes && ext.original_reservation_code && cleanRes === String(ext.original_reservation_code).toUpperCase();
     const okEmail = em && ext.guest_email && em === String(ext.guest_email).toLowerCase();
     const okPhone = ph && ph.length >= 6 && ext.guest_phone && String(ext.guest_phone).replace(/\D/g, '').endsWith(ph.slice(-7));
-    if (!okEmail && !okPhone) {
-      throw new ForbiddenError('Identity verification failed for this extension reference.');
+    if (!(okRes && okEmail && okPhone)) {
+      throw new ForbiddenError('Identity verification failed. Provide your Access Code or matching Booking Reference, Email, and Phone.');
     }
   }
 
-  static async publicLookup(extensionReference, { guestEmail, guestPhone }) {
+  static async publicLookup(extensionReference, { accessCode, bookingReference, guestEmail, guestPhone }) {
     const rows = await pool.query(
       `SELECT se.*, p.name AS property_name, p.code AS property_code,
               a.unit_number, a.unit_name, a.unit_type
@@ -824,13 +861,13 @@ class ExtensionsService {
     );
     if (!rows || rows.length === 0) throw new NotFoundError('Extension request not found.');
     const ext = rows[0];
-    this.verifyGuestIdentity(ext, { guestEmail, guestPhone });
-    const { internal_notes, ...safeExt } = ext;
+    await this.verifyGuestIdentity(ext, { accessCode, bookingReference, guestEmail, guestPhone });
+    const { internal_notes, receptionist_notes, manager_notes, ...safeExt } = ext;
     return safeExt;
   }
 
-  static async publicSubmitPaymentProof(extensionReference, { guestEmail, guestPhone, paymentMethod, transactionRef, proofBase64, proofFileName, proofMimeType }, req = null) {
-    const ext = await this.publicLookup(extensionReference, { guestEmail, guestPhone });
+  static async publicSubmitPaymentProof(extensionReference, { accessCode, bookingReference, guestEmail, guestPhone, paymentMethod, transactionRef, proofBase64, proofFileName, proofMimeType }, req = null) {
+    const ext = await this.publicLookup(extensionReference, { accessCode, bookingReference, guestEmail, guestPhone });
     return this.processPaymentAndConfirm(
       ext.id,
       {

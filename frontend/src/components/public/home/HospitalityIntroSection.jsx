@@ -50,7 +50,6 @@ export default function HospitalityIntroSection() {
         <div className="bfa-intro-editorial-split">
           {/* Left Column: Editorial Headline + Architectural Photo + Protocol */}
           <div className="bfa-intro-left-col">
-            <span className="bfa-intro-eyebrow">THE BFA STANDARD</span>
             <h2 className="bfa-intro-serif-title">
               Engineered for Reliability, <em>Privacy</em>, and Restful Living
             </h2>
@@ -87,7 +86,6 @@ export default function HospitalityIntroSection() {
             {pillars.map((pillar) => (
               <div key={pillar.num} className="bfa-intro-spec-row">
                 <div className="bfa-spec-num-col">
-                  <span className="bfa-spec-num">{pillar.num}</span>
                   <div className="bfa-spec-icon">{pillar.icon}</div>
                 </div>
                 <div className="bfa-spec-body">

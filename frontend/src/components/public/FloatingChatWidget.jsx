@@ -147,18 +147,11 @@ const FloatingChatWidget = () => {
     const cleanRef = (refVal || '').trim().toUpperCase();
     const cleanVer = (verifierVal || '').trim();
     if (!cleanRef || !cleanVer) {
-      setTrackError('Enter your Reference (BFA-INQ-... or BFA-EXT-...) and your Access Code, Email, or Phone.');
+      setTrackError('Enter your Reference (BFA-INQ-... or BFA-EXT-...) and your Access Code.');
       return;
     }
 
-    const payload = { inquiryReference: cleanRef };
-    if (cleanVer.includes('@')) {
-      payload.email = cleanVer;
-    } else if (/^\+?\d[\d\s-]{5,}$/.test(cleanVer)) {
-      payload.phone = cleanVer;
-    } else {
-      payload.accessCode = cleanVer;
-    }
+    const payload = { inquiryReference: cleanRef, accessCode: cleanVer };
 
     setTrackLoading(true);
     try {
@@ -174,7 +167,7 @@ const FloatingChatWidget = () => {
       setTrackError(
         err?.response?.data?.message ||
           err?.response?.data?.error ||
-          'Could not verify that reference and access code/contact.'
+          'Could not verify that reference and access code.'
       );
     } finally {
       setTrackLoading(false);
@@ -218,6 +211,8 @@ const FloatingChatWidget = () => {
     setExtActionMessage('');
     try {
       await extensionService.publicRespond(ext.extension_reference, {
+        accessCode: trackedSession.verifierValue,
+        bookingReference: trackedSession.inquiry.bookingReference,
         guestEmail: trackedSession.inquiry.clientEmail,
         guestPhone: trackedSession.inquiry.clientPhone,
         decision,
@@ -256,6 +251,8 @@ const FloatingChatWidget = () => {
         };
       }
       await extensionService.publicPaymentProof(ext.extension_reference, {
+        accessCode: trackedSession.verifierValue,
+        bookingReference: trackedSession.inquiry.bookingReference,
         guestEmail: trackedSession.inquiry.clientEmail,
         guestPhone: trackedSession.inquiry.clientPhone,
         paymentMethod: extPaymentMethod,
@@ -483,12 +480,30 @@ const FloatingChatWidget = () => {
 
                   <div className="bfa-form-group-compact">
                     <label>Attachment (Optional — JPG/PNG/PDF, max 10MB)</label>
-                    <input
-                      type="file"
-                      accept=".jpg,.jpeg,.png,.webp,.pdf"
-                      onChange={(e) => setAttachmentFile(e.target.files?.[0] || null)}
-                      className="bfa-desk-file-input"
-                    />
+                    <div className="bfa-desk-upload-row">
+                      <label className="bfa-desk-upload-btn">
+                        <span>📎 {attachmentFile ? 'Change File' : 'Upload File'}</span>
+                        <input
+                          type="file"
+                          accept=".jpg,.jpeg,.png,.webp,.pdf"
+                          onChange={(e) => setAttachmentFile(e.target.files?.[0] || null)}
+                          className="bfa-desk-file-hidden"
+                        />
+                      </label>
+                      <span className="bfa-desk-upload-name">
+                        {attachmentFile ? attachmentFile.name : 'No file selected'}
+                      </span>
+                      {attachmentFile && (
+                        <button
+                          type="button"
+                          className="bfa-desk-upload-clear"
+                          onClick={() => setAttachmentFile(null)}
+                          aria-label="Remove attachment"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {formError && <div className="bfa-desk-error">{formError}</div>}
@@ -503,7 +518,7 @@ const FloatingChatWidget = () => {
                 <div className="bfa-chat-welcome-banner">
                   <span className="bfa-welcome-tag">Track Status & Replies</span>
                   <p className="bfa-welcome-sub">
-                    Enter your Enquiry or Stay Extension reference along with your Access Code, Email, or Phone.
+                    Enter your Enquiry or Stay Extension reference and the Access Code provided when you submitted your request.
                   </p>
                 </div>
                 <div className="bfa-form-group-compact">
@@ -517,10 +532,10 @@ const FloatingChatWidget = () => {
                   />
                 </div>
                 <div className="bfa-form-group-compact">
-                  <label>Access Code, Email, or Phone *</label>
+                  <label>Access Code *</label>
                   <input
                     type="text"
-                    placeholder="Access code OR registered email/phone"
+                    placeholder="Enter your 12-character Access Code"
                     value={trackVerifier}
                     onChange={(e) => setTrackVerifier(e.target.value)}
                     required
@@ -611,12 +626,30 @@ const FloatingChatWidget = () => {
                           value={extTxRef}
                           onChange={(e) => setExtTxRef(e.target.value)}
                         />
-                        <input
-                          type="file"
-                          accept=".jpg,.jpeg,.png,.webp"
-                          onChange={(e) => setExtProofFile(e.target.files?.[0] || null)}
-                          className="bfa-desk-file-input"
-                        />
+                        <div className="bfa-desk-upload-row">
+                          <label className="bfa-desk-upload-btn">
+                            <span>📎 {extProofFile ? 'Change Proof' : 'Upload Receipt'}</span>
+                            <input
+                              type="file"
+                              accept=".jpg,.jpeg,.png,.webp"
+                              onChange={(e) => setExtProofFile(e.target.files?.[0] || null)}
+                              className="bfa-desk-file-hidden"
+                            />
+                          </label>
+                          <span className="bfa-desk-upload-name">
+                            {extProofFile ? extProofFile.name : 'No file selected'}
+                          </span>
+                          {extProofFile && (
+                            <button
+                              type="button"
+                              className="bfa-desk-upload-clear"
+                              onClick={() => setExtProofFile(null)}
+                              aria-label="Remove proof file"
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
                         <button type="submit" disabled={extActionLoading} className="bfa-desk-accept-btn">
                           {extActionLoading ? 'Uploading...' : 'Submit Extension Payment Proof'}
                         </button>

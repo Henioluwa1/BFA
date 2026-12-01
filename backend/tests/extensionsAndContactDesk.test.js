@@ -197,14 +197,17 @@ describe('Stay Extensions & Floating Contact Desk Integration', () => {
     ).rejects.toThrow(/already been claimed/i);
   });
 
-  test('ContactService.lookupByAccessCode verifies registered email and hides internal notes', async () => {
+  test('ContactService.lookupByAccessCode requires cryptographic access code (rejects email-only) and hides internal notes', async () => {
+    const bcrypt = require('bcryptjs');
+    const validHash = bcrypt.hashSync('BFA-KEY-1234', 4);
+
     jest.spyOn(ContactRepository, 'findByReference').mockResolvedValue({
       id: 15,
       inquiry_reference: 'BFA-INQ-2026-00015',
       client_name: 'Guest User',
       client_email: 'guest@example.com',
       client_phone: '+2348030001111',
-      client_access_code_hash: '$2a$10$invalidhashplaceholder00000000000000000000000000',
+      client_access_code_hash: validHash,
       inquiry_department: 'COMPLAINT',
       inquiry_category: 'COMPLAINT',
       inquiry_subject: 'AC Check',
@@ -218,9 +221,17 @@ describe('Stay Extensions & Floating Contact Desk Integration', () => {
     ]);
     pool.query.mockResolvedValue([]);
 
+    // Email alone without accessCode must be rejected
+    await expect(
+      ContactService.lookupByAccessCode({
+        inquiryReference: 'BFA-INQ-2026-00015',
+        email: 'guest@example.com',
+      })
+    ).rejects.toThrow(/Access Code are required/i);
+
     const res = await ContactService.lookupByAccessCode({
       inquiryReference: 'BFA-INQ-2026-00015',
-      email: 'guest@example.com',
+      accessCode: 'BFA-KEY-1234',
     });
 
     expect(res.token).toBeTruthy();

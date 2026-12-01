@@ -54,7 +54,6 @@ export default function SuiteTypesPreviewSection({ apartments = [] }) {
       <div className="bfa-suite-preview-container">
         <div className="bfa-suite-preview-header">
           <div>
-            <span className="bfa-suite-eyebrow">ACCOMMODATION LOOKBOOK</span>
             <h2 className="bfa-suite-preview-title">Tailored for Every Executive Need</h2>
           </div>
           <Link to="/properties" className="bfa-suite-header-link">
@@ -97,7 +96,6 @@ export default function SuiteTypesPreviewSection({ apartments = [] }) {
               </div>
 
               <div className="bfa-lookbook-body">
-                <span className="bfa-lookbook-num">{tier.num} • {tier.enclave}</span>
                 <h3 className="bfa-suite-name">{tier.title}</h3>
                 <span className="bfa-suite-specs">{tier.specs}</span>
                 <p className="bfa-suite-desc">{tier.description}</p>

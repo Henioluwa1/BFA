@@ -33,7 +33,7 @@
   justify-content: space-between;
 }
 
-.bfa-track-card-title {
+.bfa-guest-track-card .bfa-track-card-title {
   font-family: var(--bfa-lux-font-serif, 'Instrument Serif', serif);
   font-size: clamp(1.85rem, 3vw, 2.35rem);
   font-weight: 400;

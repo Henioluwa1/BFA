@@ -128,8 +128,10 @@ class ContactService {
           content: cardBody,
           contextEntityType: 'contact_inquiry',
           contextEntityId: String(inquiryId),
-          deepLinkUrl: `/front-office?inquiry=${inquiryReference}`,
+          deepLinkUrl: `/app/front-office?tab=INQUIRIES&inquiry=${encodeURIComponent(inquiryReference)}`,
           metadata: {
+            heading: linkedExtensionReference ? 'STAY EXTENSION & ENQUIRY' : 'NEW GUEST ENQUIRY',
+            actionLabel: 'OPEN ENQUIRY IN FRONT OFFICE',
             inquiryId,
             inquiryReference,
             category: category || department,
@@ -382,15 +384,14 @@ class ContactService {
   }
 
   /**
-   * Public: Rate-limited access-code or email/phone lookup -> returns short-lived session token
+   * Public: Rate-limited access-code lookup -> returns short-lived session token.
+   * Requires both Inquiry/Extension Reference and the cryptographic Access Code.
    */
-  static async lookupByAccessCode({ inquiryReference, accessCode, email, phone }) {
+  static async lookupByAccessCode({ inquiryReference, accessCode }) {
     const cleanRef = (inquiryReference || '').trim().toUpperCase();
     const cleanCode = (accessCode || '').trim();
-    const cleanEmail = (email || '').trim().toLowerCase();
-    const cleanPhone = (phone || '').replace(/\D/g, '');
-    if (!cleanRef || (!cleanCode && !cleanEmail && !cleanPhone)) {
-      throw new BadRequestError('Reference number and either Access Code or registered Email/Phone are required.');
+    if (!cleanRef || !cleanCode) {
+      throw new BadRequestError('Both Reference Number and Access Code are required.');
     }
 
     let inquiry = await ContactRepository.findByReference(cleanRef);
@@ -404,7 +405,7 @@ class ContactService {
       }
     }
     if (!inquiry) {
-      throw new NotFoundError('No enquiry found matching that reference.');
+      throw new NotFoundError('No enquiry found matching that reference and access code.');
     }
 
     // Rate-limit check per inquiry
@@ -416,23 +417,13 @@ class ContactService {
       throw new BadRequestError('Too many failed lookup attempts. Please wait 15 minutes before trying again.');
     }
 
-    let isMatch = false;
-    if (cleanCode) {
-      isMatch = await bcrypt.compare(cleanCode, inquiry.client_access_code_hash);
-    }
-    if (!isMatch && cleanEmail && inquiry.client_email) {
-      isMatch = cleanEmail === String(inquiry.client_email).trim().toLowerCase();
-    }
-    if (!isMatch && cleanPhone.length >= 6 && inquiry.client_phone) {
-      isMatch = String(inquiry.client_phone).replace(/\D/g, '').endsWith(cleanPhone.slice(-7));
-    }
-
+    const isMatch = await bcrypt.compare(cleanCode, inquiry.client_access_code_hash);
     if (!isMatch) {
       await pool.query(
         'UPDATE contact_inquiries SET lookup_attempt_count = ?, lookup_last_attempt_at = NOW() WHERE id = ?',
         [attemptCount + 1, inquiry.id]
       );
-      throw new UnauthorizedError('Invalid access code or contact verification for this reference.');
+      throw new UnauthorizedError('Invalid access code for this reference.');
     }
 
     // Reset counter & issue 2-hour session token

@@ -165,21 +165,10 @@ export default function HeroSection({
         <div className="bfa-hero-split">
           {/* Left Column: Editorial Headline, Search & Primary Actions */}
           <div className="bfa-hero-left">
-            <div className="bfa-hero-eyebrow-row">
-              <span className="bfa-hero-eyebrow">
-                <MapPin size={12} aria-hidden="true" />
-                Alagbaka GRA • Ijapo Estate • Oba-Ile, Akure
-              </span>
-            </div>
-
             <h1 className="bfa-hero-serif-title">
               Refined Serviced <br className="bfa-hero-br" />
               <em>Living in Akure</em>
             </h1>
-
-            <p className="bfa-hero-editorial-lead">
-              Autonomous luxury residences engineered with 24/7 dual-grid power, dedicated fiber Wi-Fi 6, and front-desk verified stays.
-            </p>
 
             {/* Real-Time Search Bar */}
             <div className="bfa-hero-search-wrap" ref={searchWrapRef}>

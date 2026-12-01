@@ -13,7 +13,7 @@ function formatCountdown(deadline) {
   return hrs > 0 ? `${hrs}h ${rem}m left` : `${rem}m left`;
 }
 
-export default function InquiriesWorkspaceTab({ activePropertyId, user }) {
+export default function InquiriesWorkspaceTab({ activePropertyId, user, initialInquiryRef = '' }) {
   const [inquiries, setInquiries] = useState([]);
   const [selected, setSelected] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -56,7 +56,7 @@ export default function InquiriesWorkspaceTab({ activePropertyId, user }) {
     }
   }, [fetchInquiries, canManageAssignments]);
 
-  const openDetail = async (inq) => {
+  const openDetail = useCallback(async (inq) => {
     setSelected(inq);
     setStatusMsg('');
     try {
@@ -65,7 +65,17 @@ export default function InquiriesWorkspaceTab({ activePropertyId, user }) {
     } catch (err) {
       setStatusMsg(err.message || 'Could not load inquiry details.');
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!initialInquiryRef || inquiries.length === 0) return;
+    const match = inquiries.find(
+      (i) => String(i.inquiry_reference || '').toUpperCase() === String(initialInquiryRef).toUpperCase()
+    );
+    if (match && (!selected || selected.id !== match.id)) {
+      openDetail(match);
+    }
+  }, [initialInquiryRef, inquiries, selected, openDetail]);
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
