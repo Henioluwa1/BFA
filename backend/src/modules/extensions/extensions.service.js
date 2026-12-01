@@ -340,7 +340,7 @@ class ExtensionsService {
       return Array.isArray(insRaw?.[0]) ? insRaw[0] : insRaw;
     });
 
-    const extId = inserted[0]?.id || inserted.insertId;
+    const extId = inserted[0]?.id || inserted[0]?.insertId || inserted.insertId;
     const ext = await this.getById(extId);
 
     await this.recordAudit(extId, {
