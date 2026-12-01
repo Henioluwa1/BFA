@@ -489,6 +489,12 @@
   color: var(--bfa-lux-champagne, #b99a70);
 }
 
+@media (max-width: 1180px) {
+  .bfa-hero-stage {
+    padding-bottom: 68px;
+  }
+}
+
 @media (max-width: 960px) {
   .bfa-hero-split {
     grid-template-columns: minmax(0, 1fr);

@@ -990,6 +990,7 @@ export default function FloatingStaffChatModal() {
                               if (activeThreadId) loadMessages(activeThreadId);
                             }}
                             onImageClick={(att) => setLightboxImage(att)}
+                            onNavigate={() => setIsOpen(false)}
                           />
                         );
                       })}

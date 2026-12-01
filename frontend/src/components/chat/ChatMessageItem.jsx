@@ -70,6 +70,7 @@ export default function ChatMessageItem({
   onOperationUpdated,
   onImageClick,
   onFeedbackSent,
+  onNavigate,
 }) {
   const navigate = useNavigate();
   const [readersOpen, setReadersOpen] = useState(false);
@@ -148,6 +149,7 @@ export default function ChatMessageItem({
                 type="button"
                 onClick={() => {
                   chatService.syncEventReadState({ messageId: message.id, submissionId: subId }).catch(() => {});
+                  onNavigate?.();
                   navigate(deepLink);
                 }}
                 style={{
