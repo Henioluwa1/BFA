@@ -105,6 +105,21 @@ class ContactService {
       const recipientList = Array.from(recipientMap.values());
       const recipientIds = recipientList.map((r) => Number(r.id)).filter((id) => id > 0);
       const senderCandidate = recipientList[0] || { id: assigneeId || 1, role: 'MANAGER', name: 'BFA Contact Desk' };
+
+      // Ensure at least 1 other executive/admin user is available when there is only 1 manager
+      let fallbackExecs = [];
+      if (recipientList.length < 2) {
+        fallbackExecs = await pool.query(
+          `SELECT id, name, role, property_id FROM users
+           WHERE status = 'ACTIVE' AND id != ? AND UPPER(role) IN ('SUPER_ADMIN', 'ADMIN', 'OWNER', 'MANAGER', 'OPERATIONS_MANAGER')
+           ORDER BY CASE WHEN UPPER(role) IN ('ADMIN', 'SUPER_ADMIN') THEN 0 ELSE 1 END, id ASC
+           LIMIT 3`,
+          [senderCandidate.id]
+        );
+      }
+      const groupParticipantIds = Array.from(
+        new Set([...recipientIds, ...fallbackExecs.map((u) => Number(u.id))])
+      ).filter((id) => id > 0);
       const cardLines = [
         `📩 [${category || department}] Guest Enquiry ${inquiryReference}`,
         `Guest: ${clientName}${clientEmail ? ` (${clientEmail})` : ''}${clientPhone ? ` • ${clientPhone}` : ''}`,
@@ -133,9 +148,9 @@ class ContactService {
       const msgPriority = priority === 'CRITICAL' ? 'CRITICAL' : 'HIGH';
 
       // 1. Always post to Management Group thread so every Manager (including managers[0]) receives it
-      if (recipientIds.length > 0 && senderCandidate?.id) {
+      if (groupParticipantIds.length >= 2 && senderCandidate?.id) {
         try {
-          const groupThread = await ChatRepository.findOrCreateManagementGroupThread(senderCandidate, recipientIds);
+          const groupThread = await ChatRepository.findOrCreateManagementGroupThread(senderCandidate, groupParticipantIds);
           if (groupThread?.id) {
             await ChatService.publishSystemEventMessage({
               threadId: groupThread.id,
@@ -155,9 +170,10 @@ class ContactService {
         }
       }
 
-      // 2. Also dispatch to direct threads when a distinct sender exists
+      // 2. Also dispatch to direct threads for every recipient using a distinct executive/staff sender
+      const senderPool = [...recipientList, ...fallbackExecs];
       for (const recipient of recipientList) {
-        const distinctSender = recipientList.find((r) => Number(r.id) !== Number(recipient.id));
+        const distinctSender = senderPool.find((r) => Number(r.id) !== Number(recipient.id));
         if (!distinctSender) continue;
         try {
           const thread = await ChatRepository.findOrCreateDirectThread(distinctSender.id, recipient.id);
@@ -371,7 +387,7 @@ class ContactService {
       priority: priority === 'CRITICAL' ? 'CRITICAL' : 'HIGH',
       sourceEntityType: 'contact_inquiry',
       sourceEntityId: String(inquiryId),
-      linkUrl: `/front-office?inquiry=${inquiryReference}`,
+      linkUrl: `/app/front-office?tab=INQUIRIES&inquiry=${encodeURIComponent(inquiryReference)}`,
     });
 
     // Send Staff Chat card to every active Manager & Assignee

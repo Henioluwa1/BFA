@@ -85,6 +85,19 @@ class ExtensionsService {
       const managerList = managers || [];
       const managerIds = managerList.map((m) => Number(m.id)).filter((id) => id > 0);
       const senderCandidate = managerList[0] || { id: 1, role: 'MANAGER', name: 'BFA Extensions' };
+      let fallbackExecs = [];
+      if (managerList.length < 2) {
+        fallbackExecs = await pool.query(
+          `SELECT id, name, role, property_id FROM users
+           WHERE status = 'ACTIVE' AND id != ? AND UPPER(role) IN ('SUPER_ADMIN', 'ADMIN', 'OWNER', 'MANAGER', 'OPERATIONS_MANAGER')
+           ORDER BY CASE WHEN UPPER(role) IN ('ADMIN', 'SUPER_ADMIN') THEN 0 ELSE 1 END, id ASC
+           LIMIT 3`,
+          [senderCandidate.id]
+        );
+      }
+      const groupParticipantIds = Array.from(
+        new Set([...managerIds, ...fallbackExecs.map((u) => Number(u.id))])
+      ).filter((id) => id > 0);
       const deepLinkUrl = `/app/front-office?tab=EXTENSIONS&ext=${encodeURIComponent(extension.extension_reference)}`;
       const extMeta = {
         heading: extension.is_overdue_at_request ? 'OVERDUE STAY EXTENSION' : 'STAY EXTENSION REQUEST',
@@ -96,9 +109,9 @@ class ExtensionsService {
       };
       const extPriority = extension.is_overdue_at_request ? 'CRITICAL' : 'HIGH';
 
-      if (managerIds.length > 0 && senderCandidate?.id) {
+      if (groupParticipantIds.length >= 2 && senderCandidate?.id) {
         try {
-          const groupThread = await ChatRepository.findOrCreateManagementGroupThread(senderCandidate, managerIds);
+          const groupThread = await ChatRepository.findOrCreateManagementGroupThread(senderCandidate, groupParticipantIds);
           if (groupThread?.id) {
             await ChatService.publishSystemEventMessage({
               threadId: groupThread.id,
@@ -118,8 +131,9 @@ class ExtensionsService {
         }
       }
 
+      const senderPool = [...managerList, ...fallbackExecs];
       for (const mgr of managerList) {
-        const distinctSender = managerList.find((m) => Number(m.id) !== Number(mgr.id));
+        const distinctSender = senderPool.find((m) => Number(m.id) !== Number(mgr.id));
         if (!distinctSender) continue;
         try {
           const thread = await ChatRepository.findOrCreateDirectThread(distinctSender.id, mgr.id);
