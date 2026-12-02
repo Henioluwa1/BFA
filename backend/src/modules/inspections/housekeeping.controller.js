@@ -1,5 +1,7 @@
 const HousekeepingService = require('./housekeeping.service');
-const { success } = require('../../core/responses/apiResponse');
+
+const success = (res, data, message = 'Success', statusCode = 200) =>
+  res.status(statusCode).json({ success: true, message, data });
 
 class HousekeepingController {
   static async listTasks(req, res, next) {
@@ -85,7 +87,63 @@ class HousekeepingController {
 
   static async uploadEvidence(req, res, next) {
     try {
-      const data = await HousekeepingService.uploadEvidence(req.params.taskId, req.file, req.body, req.user);
+      let file = req.file || null;
+      let body = req.body || {};
+
+      // Support JSON base64/dataUrl uploads
+      if (!file && (body.dataUrl || body.base64Data)) {
+        const raw = String(body.dataUrl || body.base64Data);
+        const match = raw.match(/^data:([^;]+);base64,(.+)$/);
+        const b64 = match ? match[2] : raw;
+        file = {
+          buffer: Buffer.from(b64, 'base64'),
+          originalname: body.originalFilename || body.filename || 'evidence.jpg',
+          mimetype: (match && match[1]) || body.mimeType || 'image/jpeg',
+        };
+      }
+
+      // Support zero-dependency multipart/form-data parsing
+      const ct = String(req.headers['content-type'] || '');
+      if (!file && ct.includes('multipart/form-data')) {
+        const boundaryMatch = ct.match(/boundary=([^;]+)/);
+        if (boundaryMatch) {
+          const boundary = `--${boundaryMatch[1].replace(/^"|"$/g, '')}`;
+          const chunks = [];
+          await new Promise((resolve, reject) => {
+            req.on('data', (c) => chunks.push(c));
+            req.on('end', resolve);
+            req.on('error', reject);
+          });
+          const rawBuf = Buffer.concat(chunks);
+          const boundaryBuf = Buffer.from(boundary);
+          let pos = rawBuf.indexOf(boundaryBuf);
+          while (pos !== -1) {
+            const nextPos = rawBuf.indexOf(boundaryBuf, pos + boundaryBuf.length);
+            if (nextPos === -1) break;
+            const part = rawBuf.slice(pos + boundaryBuf.length + 2, nextPos - 2); // trim CRLF
+            const headerEnd = part.indexOf(Buffer.from('\r\n\r\n'));
+            if (headerEnd !== -1) {
+              const headersStr = part.slice(0, headerEnd).toString('utf8');
+              const contentBuf = part.slice(headerEnd + 4);
+              const nameMatch = headersStr.match(/name="([^"]+)"/);
+              const fileMatch = headersStr.match(/filename="([^"]+)"/);
+              const typeMatch = headersStr.match(/Content-Type:\s*([^\r\n]+)/i);
+              if (fileMatch) {
+                file = {
+                  buffer: contentBuf,
+                  originalname: fileMatch[1],
+                  mimetype: typeMatch ? typeMatch[1].trim() : 'application/octet-stream',
+                };
+              } else if (nameMatch) {
+                body[nameMatch[1]] = contentBuf.toString('utf8');
+              }
+            }
+            pos = nextPos;
+          }
+        }
+      }
+
+      const data = await HousekeepingService.uploadEvidence(req.params.taskId, file, body, req.user);
       return success(res, data, 'Evidence uploaded successfully', 201);
     } catch (err) {
       return next(err);

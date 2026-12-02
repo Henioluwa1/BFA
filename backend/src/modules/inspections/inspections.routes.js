@@ -1,14 +1,9 @@
 const express = require('express');
-const multer = require('multer');
 const InspectionsController = require('./inspections.controller');
 const HousekeepingController = require('./housekeeping.controller');
 const { requireAuth, requireRoles } = require('../../core/middleware/authContext');
 
 const router = express.Router();
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
-});
 
 router.use(requireAuth);
 
@@ -34,7 +29,7 @@ router.post('/housekeeping/tasks/:taskId/accept', requireRoles(...allowedRoles),
 router.post('/housekeeping/tasks/:taskId/start', requireRoles(...allowedRoles), HousekeepingController.startCleaning);
 router.patch('/housekeeping/tasks/:taskId/checklist/:itemId', requireRoles(...allowedRoles), HousekeepingController.updateChecklistItem);
 router.post('/housekeeping/tasks/:taskId/progress', requireRoles(...allowedRoles), HousekeepingController.recordProgress);
-router.post('/housekeeping/tasks/:taskId/evidence', requireRoles(...allowedRoles), upload.single('file'), HousekeepingController.uploadEvidence);
+router.post('/housekeeping/tasks/:taskId/evidence', requireRoles(...allowedRoles), HousekeepingController.uploadEvidence);
 router.get('/housekeeping/tasks/:taskId/evidence/:evidenceId/stream', requireRoles(...readAllRoles), HousekeepingController.streamEvidence);
 router.post('/housekeeping/tasks/:taskId/evidence-exemptions', requireRoles(...allowedRoles), HousekeepingController.submitEvidenceExemption);
 router.post('/housekeeping/tasks/:taskId/evidence-exemptions/:exemptionId/review', requireRoles(...supervisorRoles), HousekeepingController.reviewEvidenceExemption);
