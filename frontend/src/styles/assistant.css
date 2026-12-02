@@ -46,8 +46,44 @@
   max-height: 640px;
   padding: 0 !important;
   background: var(--bg-primary);
+  --bg-surface: #ffffff;
+  --bg-card: #ffffff;
+  --border-default: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  color: #0f172a;
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   overflow: hidden;
+}
+
+/* Override dark-glass .modal-content heading/paragraph/button text colors inside light assistant modal */
+.modal-content .assistant-modal-body h1,
+.modal-content .assistant-modal-body h2,
+.modal-content .assistant-modal-body h3,
+.modal-content .assistant-modal-body h4,
+.modal-content .assistant-modal-body strong {
+  color: #0f172a !important;
+}
+
+.modal-content .assistant-modal-body p,
+.modal-content .assistant-modal-body .assistant-bubble-content {
+  color: #1e293b !important;
+}
+
+.modal-content .assistant-modal-body .assistant-welcome-card p {
+  color: #475569 !important;
+}
+
+.modal-content .assistant-modal-body .assistant-suggestion-pill,
+.modal-content .assistant-modal-body .assistant-header-title,
+.modal-content .assistant-modal-body .assistant-header-action {
+  color: #334155 !important;
+}
+
+.modal-content .assistant-modal-body .assistant-input {
+  background: #ffffff !important;
+  color: #0f172a !important;
 }
 
 /* Header Info Bar */

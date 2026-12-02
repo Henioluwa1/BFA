@@ -113,7 +113,7 @@ class OperationsAnalyticsService {
       hkRes,
       alertsRes,
     ] = await Promise.all([
-      pool.query(`SELECT COUNT(*)::int AS total_properties FROM properties WHERE is_active = TRUE ${propId ? 'AND id = ?' : ''}`, pParams),
+      pool.query(`SELECT COUNT(*)::int AS total_properties FROM properties WHERE 1=1 ${propId ? 'AND id = ?' : ''}`, pParams),
       pool.query(
         `SELECT COUNT(*)::int AS total_apartments,
                 SUM(CASE WHEN status = 'OCCUPIED' THEN 1 ELSE 0 END)::int AS occupied,
@@ -215,7 +215,7 @@ class OperationsAnalyticsService {
     const range = resolveDateRange(query);
 
     const propsRes = await pool.query(
-      `SELECT id, name, code FROM properties WHERE is_active = TRUE ${propId ? 'AND id = ?' : ''} ORDER BY name ASC`,
+      `SELECT id, name, code FROM properties WHERE 1=1 ${propId ? 'AND id = ?' : ''} ORDER BY name ASC`,
       propId ? [propId] : []
     );
     const props = extractRows(propsRes);
@@ -422,8 +422,8 @@ class OperationsAnalyticsService {
         `SELECT COUNT(d.id)::int AS total_dispatches,
                 SUM(CASE WHEN d.acceptance_status = 'ACCEPTED' THEN 1 ELSE 0 END)::int AS accepted_dispatches,
                 SUM(CASE WHEN d.acceptance_status = 'REJECTED' THEN 1 ELSE 0 END)::int AS rejected_dispatches,
-                SUM(CASE WHEN d.is_overdue = TRUE THEN 1 ELSE 0 END)::int AS overdue_dispatches,
-                ROUND(AVG(EXTRACT(EPOCH FROM (d.accepted_at - d.assigned_at)) / 60.0) FILTER (WHERE d.accepted_at IS NOT NULL AND d.assigned_at IS NOT NULL), 1) AS avg_acceptance_mins,
+                SUM(CASE WHEN d.acceptance_status = 'PENDING_ACCEPTANCE' AND d.created_at < NOW() - INTERVAL '30 minutes' AND m.status IN ('OPEN', 'IN_PROGRESS') THEN 1 ELSE 0 END)::int AS overdue_dispatches,
+                ROUND(AVG(EXTRACT(EPOCH FROM (d.accepted_at - d.created_at)) / 60.0) FILTER (WHERE d.accepted_at IS NOT NULL AND d.created_at IS NOT NULL), 1) AS avg_acceptance_mins,
                 ROUND(AVG(EXTRACT(EPOCH FROM (d.arrived_at - d.accepted_at)) / 60.0) FILTER (WHERE d.arrived_at IS NOT NULL AND d.accepted_at IS NOT NULL), 1) AS avg_arrival_mins,
                 (SELECT COUNT(*)::int FROM maintenance_geofence_exceptions ge JOIN maintenance_requests mr ON mr.id = ge.maintenance_id WHERE ge.created_at BETWEEN ? AND ? ${propId ? 'AND mr.property_id = ?' : ''}) AS geofence_exceptions_count
          FROM maintenance_dispatches d
@@ -629,7 +629,7 @@ class OperationsAnalyticsService {
                 COALESCE(SUM(e.amount), 0)::numeric(12,2) AS total_expenses
          FROM properties p
          LEFT JOIN expenses e ON e.property_id = p.id AND e.status != 'VOIDED' AND e.expense_date BETWEEN ? AND ?
-         WHERE p.is_active = TRUE ${propId ? 'AND p.id = ?' : ''}
+         WHERE 1=1 ${propId ? 'AND p.id = ?' : ''}
          GROUP BY p.id, p.name ORDER BY total_expenses DESC`,
         dateParams
       ),
@@ -692,7 +692,7 @@ class OperationsAnalyticsService {
       pool.query(
         `SELECT d.id, d.maintenance_id, m.issue_code, m.property_id
          FROM maintenance_dispatches d JOIN maintenance_requests m ON m.id = d.maintenance_id
-         WHERE d.is_overdue = TRUE AND m.status IN ('OPEN', 'IN_PROGRESS') ${propId ? 'AND m.property_id = ?' : ''} LIMIT 10`,
+         WHERE d.acceptance_status = 'PENDING_ACCEPTANCE' AND d.created_at < NOW() - INTERVAL '30 minutes' AND m.status IN ('OPEN', 'IN_PROGRESS') ${propId ? 'AND m.property_id = ?' : ''} LIMIT 10`,
         pParams
       ),
       pool.query(
