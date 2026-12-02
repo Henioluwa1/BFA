@@ -371,7 +371,7 @@ export default function InventoryPage() {
       {/* STORES & TRANSFERS */}
       {activeTab === 'TRANSFERS' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <Card title={`Stores (${stores.length})`} actions={isManager && <Button size="small" variant="primary" onClick={() => setShowTransferModal(true)}>+ New Stock Transfer</Button>}>
+          <Card title={`Stores (${stores.length})`} action={isManager && <Button size="small" variant="primary" onClick={() => setShowTransferModal(true)}>+ New Stock Transfer</Button>}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.65rem' }}>
               {stores.map((s) => (
                 <div key={s.id} style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)' }}>
@@ -439,7 +439,7 @@ export default function InventoryPage() {
 
       {/* SUPPLIERS */}
       {activeTab === 'SUPPLIERS' && (
-        <Card title={`Suppliers Directory (${suppliers.length})`} actions={isManager && <Button size="small" variant="primary" onClick={() => setShowSupplierModal(true)}>+ Add Supplier</Button>}>
+        <Card title={`Suppliers Directory (${suppliers.length})`} action={isManager && <Button size="small" variant="primary" onClick={() => setShowSupplierModal(true)}>+ Add Supplier</Button>}>
           <div style={{ overflowX: 'auto' }}>
             <table className="data-table">
               <thead>
@@ -464,7 +464,7 @@ export default function InventoryPage() {
 
       {/* PURCHASE REQUESTS */}
       {activeTab === 'PRS' && (
-        <Card title={`Purchase Requests (Mgr Limit: ${formatNaira(approvalLimit)})`} actions={isManager && <Button size="small" variant="primary" onClick={() => setShowPrModal(true)}>+ New PR</Button>}>
+        <Card title={`Purchase Requests (Mgr Limit: ${formatNaira(approvalLimit)})`} action={isManager && <Button size="small" variant="primary" onClick={() => setShowPrModal(true)}>+ New PR</Button>}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
             {prs.map((pr) => (
               <div key={pr.id} style={{ padding: '0.85rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -547,7 +547,7 @@ export default function InventoryPage() {
 
       {/* INVOICES & EXPENSES */}
       {activeTab === 'INVOICES' && isFinance && (
-        <Card title={`Supplier Invoices & Expense Linkage (${invoices.length})`} actions={<Button size="small" variant="primary" onClick={() => setShowInvModal(true)}>+ Record Supplier Invoice</Button>}>
+        <Card title={`Supplier Invoices & Expense Linkage (${invoices.length})`} action={<Button size="small" variant="primary" onClick={() => setShowInvModal(true)}>+ Record Supplier Invoice</Button>}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
             {invoices.map((inv) => (
               <div key={inv.id} style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -569,7 +569,7 @@ export default function InventoryPage() {
 
       {/* STOCKTAKING */}
       {activeTab === 'STOCKTAKE' && (
-        <Card title={`Physical Stock Counts & Adjustments (${stockCounts.length})`} actions={isManager && <Button size="small" variant="primary" onClick={() => setShowCountModal(true)}>+ Submit Stock Count</Button>}>
+        <Card title={`Physical Stock Counts & Adjustments (${stockCounts.length})`} action={isManager && <Button size="small" variant="primary" onClick={() => setShowCountModal(true)}>+ Submit Stock Count</Button>}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
             {stockCounts.map((c) => (
               <div key={c.id} style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
