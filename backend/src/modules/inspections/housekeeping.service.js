@@ -520,7 +520,7 @@ class HousekeepingService {
 
     const [attRes, shiftRes, workloadRes] = await Promise.all([
       pool.query(
-        `SELECT employee_id, status, clock_in_time, clock_out_time, requires_review
+        `SELECT employee_id, clock_in_time, clock_out_time, requires_review
          FROM attendance_records
          WHERE work_date = CURRENT_DATE AND clock_out_time IS NULL`
       ),
@@ -726,7 +726,10 @@ class HousekeepingService {
     if (!isSupervisor && Number(task.assigned_user_id) !== Number(user.id)) {
       throw new ForbiddenError('Access denied: Only the assigned attendant or supervisor can start cleaning.');
     }
-    if (!['ASSIGNED', 'ACCEPTED', 'RECLEAN_REQUIRED', 'INSPECTION_FAILED'].includes(task.status)) {
+    const allowedStart = isSupervisor
+      ? ['UNASSIGNED', 'ASSIGNED', 'ACCEPTED', 'RECLEAN_REQUIRED', 'INSPECTION_FAILED']
+      : ['ASSIGNED', 'ACCEPTED', 'RECLEAN_REQUIRED', 'INSPECTION_FAILED'];
+    if (!allowedStart.includes(task.status)) {
       throw new ConflictError(`Cannot start cleaning from '${task.status}' state.`);
     }
 
