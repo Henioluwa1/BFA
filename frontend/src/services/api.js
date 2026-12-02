@@ -534,6 +534,21 @@ export const accountingService = {
   getCashFlow: (params) => api.get('/accounting/reports/cash-flow', { params }),
   getReceivables: (params) => api.get('/accounting/reports/receivables', { params }),
   getRefundsReconciliation: (params) => api.get('/accounting/reports/refunds-reconciliation', { params }),
+  // Stage 3.1 Accounting Operations, Subledger & Historical Reconciliation
+  getStage31Readiness: (params) => api.get('/accounting/stage31/readiness', { params }),
+  scanHistoricalReconciliation: () => api.post('/accounting/stage31/historical-reconciliation/scan'),
+  listHistoricalReconciliation: (params) => api.get('/accounting/stage31/historical-reconciliation', { params }),
+  reviewHistoricalItem: (id, data) => api.post(`/accounting/stage31/historical-reconciliation/${id}/review`, data),
+  listOpeningBalances: (params) => api.get('/accounting/stage31/opening-balances', { params }),
+  createOpeningBalance: (data) => api.post('/accounting/stage31/opening-balances', data),
+  submitOpeningBalance: (id) => api.post(`/accounting/stage31/opening-balances/${id}/submit`),
+  reviewOpeningBalance: (id, data) => api.post(`/accounting/stage31/opening-balances/${id}/review`, data),
+  postOpeningBalance: (id) => api.post(`/accounting/stage31/opening-balances/${id}/post`),
+  runSubledgerReconciliation: (params) => api.post('/accounting/stage31/subledger-reconciliation/run', null, { params }),
+  listPostingRecords: (params) => api.get('/accounting/posting-records', { params }),
+  listPostingExceptions: (params) => api.get('/accounting/posting-exceptions', { params }),
+  listAccountMappings: () => api.get('/accounting/account-mappings'),
+  closePeriod: (id) => api.post(`/accounting/periods/${id}/close`),
 };
 
 export const bookingAuthService = {

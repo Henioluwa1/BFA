@@ -22,6 +22,7 @@ import {
   RefundsReconciliationTab,
 } from '../../components/financial';
 import Stage30ControlCentre from '../../components/financial/Stage30ControlCentre';
+import Stage31AccountingOps from '../../components/financial/Stage31AccountingOps';
 import {
   LineChart,
   BarChart,
@@ -951,6 +952,7 @@ export default function FinancialPage() {
         {[
           { id: 'overview', label: 'Financial Overview & Charts' },
           { id: 'stage30', label: '🏛 Revenue, AP/AR, Budgets & Reports' },
+          { id: 'stage31', label: '📒 Accounting Ops & Recon' },
           { id: 'income-statement', label: 'Profit & Loss (P&L)' },
           { id: 'balance-sheet', label: 'Balance Sheet' },
           { id: 'cash-flow', label: 'Cash Flow' },
@@ -1030,6 +1032,10 @@ export default function FinancialPage() {
           fromDate={fromDate}
           toDate={toDate}
         />
+      )}
+
+      {activeTab === 'stage31' && (
+        <Stage31AccountingOps propertyFilter={propertyFilter} />
       )}
 
       {/* TAB 1: OVERVIEW & CHARTS */}

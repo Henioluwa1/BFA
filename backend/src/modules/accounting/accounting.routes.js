@@ -159,4 +159,22 @@ router.put(
   AccountingController.updateAccountMapping
 );
 
+/* =========================================================================
+ * 6. STAGE 3.1 ACCOUNTING OPERATIONS, OPENING BALANCES & RECONCILIATION
+ * ========================================================================= */
+const stage31ViewRoles = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
+router.get('/stage31/readiness', requireRoles(...stage31ViewRoles), AccountingController.getReadiness);
+router.post('/stage31/historical-reconciliation/scan', requireRoles('ADMIN'), AccountingController.runHistoricalScan);
+router.get('/stage31/historical-reconciliation', requireRoles(...stage31ViewRoles), AccountingController.listHistoricalItems);
+router.post('/stage31/historical-reconciliation/:id/review', requireRoles('ADMIN', 'OWNER'), AccountingController.reviewHistoricalItem);
+router.get('/stage31/opening-balances', requireRoles(...stage31ViewRoles), AccountingController.listOpeningBalances);
+router.post('/stage31/opening-balances', requireRoles('ADMIN'), AccountingController.createOpeningBalance);
+router.post('/stage31/opening-balances/:id/submit', requireRoles('ADMIN'), AccountingController.submitOpeningBalance);
+router.post('/stage31/opening-balances/:id/review', requireRoles('ADMIN', 'OWNER'), AccountingController.reviewOpeningBalance);
+router.post('/stage31/opening-balances/:id/post', requireRoles('ADMIN'), AccountingController.postOpeningBalance);
+router.post('/stage31/subledger-reconciliation/run', requireRoles(...stage31ViewRoles), AccountingController.runSubledgerReconciliation);
+router.post('/stage31/post/supplier-invoice/:id', requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'), AccountingController.postSupplierInvoice);
+router.post('/stage31/post/supplier-payment/:id', requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'), AccountingController.postSupplierPayment);
+router.post('/stage31/post/inventory-consumption/:id', requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'), AccountingController.postInventoryConsumption);
+
 module.exports = router;

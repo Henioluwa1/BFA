@@ -490,6 +490,86 @@ class AccountingController {
       next(err);
     }
   }
+
+  // ── Stage 3.1 Accounting Operations, Opening Balances & Reconciliation ───
+  static async getReadiness(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { data: await Stage31.getAccountingReadiness(req.query, req.user) });
+    } catch (err) { next(err); }
+  }
+  static async runHistoricalScan(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { data: await Stage31.runHistoricalScan(req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async listHistoricalItems(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { data: await Stage31.listHistoricalItems(req.query, req.user) });
+    } catch (err) { next(err); }
+  }
+  static async reviewHistoricalItem(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { data: await Stage31.reviewHistoricalItem(req.params.id, req.body, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async listOpeningBalances(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { data: await Stage31.listOpeningBalances(req.query, req.user) });
+    } catch (err) { next(err); }
+  }
+  static async createOpeningBalance(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { statusCode: 201, data: await Stage31.createOpeningBalanceExercise(req.body, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async submitOpeningBalance(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { data: await Stage31.submitOpeningBalanceExercise(req.params.id, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async reviewOpeningBalance(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { data: await Stage31.reviewOpeningBalanceExercise(req.params.id, req.body, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async postOpeningBalance(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { data: await Stage31.postOpeningBalanceExercise(req.params.id, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async runSubledgerReconciliation(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { data: await Stage31.runSubledgerReconciliation(req.query, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async postSupplierInvoice(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { data: await Stage31.postSupplierInvoice(req.params.id, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async postSupplierPayment(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { data: await Stage31.postSupplierInvoicePayment(req.params.id, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async postInventoryConsumption(req, res, next) {
+    try {
+      const Stage31 = require('./stage31Operations.service');
+      return ApiResponse.success(res, { data: await Stage31.postInventoryConsumption(req.params.id, req.user, req) });
+    } catch (err) { next(err); }
+  }
 }
 
 module.exports = AccountingController;

@@ -772,13 +772,28 @@ class Stage30ControlService {
       data = { revenue: rev.summary, cashFlow: cf, receivablesTotal: ar.totalReceivable, payablesTotal: ap.totalPayable };
     }
 
-    const postedRows = rowsOf(await pool.query(`SELECT COUNT(*)::int AS posted_count FROM journal_entries WHERE status = 'POSTED'`));
-    const postedJournalsCount = Number(postedRows[0]?.posted_count || 0);
-    const isBalancedLedger = data?.isBalanced !== undefined ? Boolean(data.isBalanced) : true;
-    const isStatutoryReady = postedJournalsCount > 0 && isBalancedLedger;
+    const Stage31OperationsService = require('../accounting/stage31Operations.service');
+    let readiness;
+    try {
+      readiness = await Stage31OperationsService.getAccountingReadiness(query, user);
+    } catch {
+      const postedRows = rowsOf(await pool.query(`SELECT COUNT(*)::int AS posted_count FROM journal_entries WHERE status = 'POSTED'`));
+      const postedCount = Number(postedRows[0]?.posted_count || 0);
+      readiness = {
+        postedJournalsCount: postedCount,
+        isBalanced: data?.isBalanced !== undefined ? Boolean(data.isBalanced) : true,
+        openingBalancesReconciled: false,
+        unpostedTransactionCount: 0,
+        unresolvedPostingExceptions: 0,
+        unreconciledSubledgerCount: 0,
+        isStatutoryReady: false,
+      };
+    }
 
-    if (postedJournalsCount === 0) {
+    if (readiness.postedJournalsCount === 0) {
       exclusions = `${exclusions} LIMITATION: Zero posted double-entry journal entries exist yet; general ledger statements are incomplete and not statutory-ready.`;
+    } else if (!readiness.isStatutoryReady) {
+      exclusions = `${exclusions} LIMITATION: Ledger has ${readiness.unreconciledSubledgerCount} unreconciled subledger(s), ${readiness.unresolvedPostingExceptions} exception(s), or unposted opening balances.`;
     }
 
     return {
@@ -789,8 +804,13 @@ class Stage30ControlService {
         currency: 'NGN',
         dataSource,
         exclusions,
-        postedJournalsCount,
-        isStatutoryReady,
+        postedJournalsCount: readiness.postedJournalsCount,
+        isBalanced: readiness.isBalanced,
+        openingBalancesReconciled: readiness.openingBalancesReconciled,
+        unpostedTransactionCount: readiness.unpostedTransactionCount,
+        unresolvedPostingExceptions: readiness.unresolvedPostingExceptions,
+        unreconciledSubledgerCount: readiness.unreconciledSubledgerCount,
+        isStatutoryReady: readiness.isStatutoryReady,
         generatedByRole: role,
         generatedAt: new Date().toISOString(),
       },
