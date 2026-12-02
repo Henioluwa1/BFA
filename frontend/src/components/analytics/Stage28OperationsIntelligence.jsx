@@ -61,6 +61,7 @@ export default function Stage28OperationsIntelligence() {
 
   const loadData = async () => {
     setLoading(true);
+    setData(null);
     try {
       if (isStaff) {
         setData((await analyticsService.getMyPerformance()).data);
@@ -281,7 +282,7 @@ export default function Stage28OperationsIntelligence() {
                   { l: 'Overdue', v: data.summary?.overdue ?? 0 },
                   { l: 'Avg Checkout→Start (m)', v: data.summary?.avg_checkout_to_start_mins ?? '—' },
                   { l: 'Avg Clean Duration (m)', v: data.summary?.avg_cleaning_duration_mins ?? '—' },
-                  { l: 'Inspection Pass %', v: data.summary?.inspection_pass_rate_pct !== null ? `${data.summary.inspection_pass_rate_pct}%` : '—' },
+                  { l: 'Inspection Pass %', v: data.summary?.inspection_pass_rate_pct != null ? `${data.summary.inspection_pass_rate_pct}%` : '—' },
                   { l: 'Re-Cleans', v: data.summary?.reclean_count ?? 0 },
                   { l: 'Supply Shortages', v: data.summary?.supply_shortages ?? 0 },
                 ].map((k) => (
