@@ -569,12 +569,69 @@ class MaintenanceService {
         threshold = settRows.length > 0 ? parseInt(settRows[0].setting_value, 10) : 5;
         if (activeWorkload >= threshold) {
           workloadWarning = `Technician has ${activeWorkload} active work orders (threshold: ${threshold})`;
+          if (data?.requireWarningAck && !data?.acknowledgeWorkloadWarning) {
+            throw new ValidationError(`${workloadWarning}. Please acknowledge the workload warning with a reason to proceed.`);
+          }
         }
 
         // 6. Update maintenance request assignment
         await conn.query(
           'UPDATE maintenance_requests SET assigned_to_id = ?, assigned_to = ? WHERE id = ?',
           [staff.id, staff.name, id]
+        );
+
+        // 7. Persist Stage 2.5B dispatch & history records (safely)
+        await conn.query(
+          `UPDATE maintenance_dispatches
+           SET is_current = FALSE,
+               acceptance_status = CASE WHEN acceptance_status = 'PENDING_ACCEPTANCE' THEN 'REASSIGNED' ELSE acceptance_status END,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE maintenance_id = ? AND is_current = TRUE`,
+          [id]
+        );
+
+        const dispIns = await conn.query(
+          `INSERT INTO maintenance_dispatches (
+             maintenance_id, property_id, technician_user_id, employee_id, dispatched_by_id,
+             dispatch_reason, eligibility_status, workload_at_dispatch,
+             workload_warning_acknowledged, workload_acknowledgement_reason,
+             acceptance_status, execution_stage, is_current
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_ACCEPTANCE', 'DISPATCHED', TRUE)`,
+          [
+            id,
+            record.property_id,
+            staff.id,
+            employee.id,
+            user?.id || staff.id,
+            data?.dispatchReason ? String(data.dispatchReason).trim() : null,
+            attRows.length > 0 ? 'ON_DUTY' : 'SCHEDULED',
+            activeWorkload,
+            Boolean(data?.acknowledgeWorkloadWarning),
+            data?.workloadAcknowledgementReason ? String(data.workloadAcknowledgementReason).trim() : null,
+          ]
+        );
+        const dispatchId = dispIns?.[0]?.insertId || dispIns?.insertId || null;
+
+        await conn.query(
+          `INSERT INTO maintenance_dispatch_history (
+             maintenance_id, dispatch_id, previous_technician_id, new_technician_id,
+             action, actor_user_id, reason, metadata_json
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            id,
+            dispatchId,
+            oldStaffId || null,
+            staff.id,
+            oldStaffId ? 'REASSIGNED' : 'DISPATCHED',
+            user?.id || staff.id,
+            data?.dispatchReason ? String(data.dispatchReason).trim() : (oldStaffId ? 'Reassigned by management' : 'Dispatched by management'),
+            JSON.stringify({
+              activeWorkload,
+              threshold,
+              workloadWarningAcknowledged: Boolean(data?.acknowledgeWorkloadWarning),
+              workloadAcknowledgementReason: data?.workloadAcknowledgementReason || null,
+            }),
+          ]
         );
       });
     });
@@ -1293,14 +1350,37 @@ class MaintenanceService {
       });
     }
 
-    const eligibleCount = results.filter((r) => r.canDispatch).length;
+    let filtered = results;
+    if (query?.availability && String(query.availability).toUpperCase() !== 'ALL') {
+      const av = String(query.availability).toUpperCase();
+      if (av === 'ELIGIBLE') filtered = filtered.filter((r) => r.canDispatch);
+      else filtered = filtered.filter((r) => r.dispatchEligibility === av);
+    }
+    if (query?.category && String(query.category).trim()) {
+      const cat = String(query.category).trim().toLowerCase();
+      filtered = filtered.filter((r) => {
+        const dept = String(r.employee?.department || '').toLowerCase();
+        const title = String(r.employee?.jobTitle || '').toLowerCase();
+        return dept.includes(cat) || title.includes(cat) || dept === 'maintenance' || dept === 'operations' || !dept;
+      });
+    }
+    if (query?.shift === 'WITH_SHIFT') {
+      filtered = filtered.filter((r) => Boolean(r.shiftDetails));
+    }
+    if (query?.workload === 'AVAILABLE') {
+      filtered = filtered.filter((r) => !r.isOverloaded);
+    } else if (query?.workload === 'OVERLOADED') {
+      filtered = filtered.filter((r) => r.isOverloaded);
+    }
+
+    const eligibleCount = filtered.filter((r) => r.canDispatch).length;
 
     return {
       propertyId: targetPropId,
       threshold,
-      totalCandidates: results.length,
+      totalCandidates: filtered.length,
       eligibleCount,
-      technicians: results,
+      technicians: filtered,
     };
   }
 

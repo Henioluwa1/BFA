@@ -18,6 +18,8 @@ export default function AssignTechnicianModal({
   const [threshold, setThreshold] = useState(5);
   const [selectedUserId, setSelectedUserId] = useState('');
   const [assignmentNotes, setAssignmentNotes] = useState('');
+  const [ackWorkload, setAckWorkload] = useState(false);
+  const [ackReason, setAckReason] = useState('');
   const [filterEligibility, setFilterEligibility] = useState('ALL'); // ALL, ELIGIBLE_ONLY, ALL_CANDIDATES
 
   useEffect(() => {
@@ -80,12 +82,20 @@ export default function AssignTechnicianModal({
       return;
     }
 
+    if (selectedTechnician?.isOverloaded && !ackWorkload) {
+      addToast('Please acknowledge the technician workload warning before dispatching.', 'error');
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await maintenanceService.assign(workOrder.id, {
         staffId: parseInt(selectedUserId, 10),
         assigned_to_id: parseInt(selectedUserId, 10),
         notes: assignmentNotes.trim() || undefined,
+        dispatchReason: assignmentNotes.trim() || undefined,
+        acknowledgeWorkloadWarning: Boolean(selectedTechnician?.isOverloaded && ackWorkload),
+        workloadAcknowledgementReason: ackReason.trim() || undefined,
       });
 
       const updated = res.data || {};
@@ -457,7 +467,7 @@ export default function AssignTechnicianModal({
               </div>
             )}
 
-            {/* DEC-2.5B-03: Advisory Workload Warning Callout */}
+            {/* DEC-2.5B-03: Advisory Workload Warning Callout + Explicit Acknowledgement */}
             {selectedTechnician.canDispatch && selectedTechnician.isOverloaded && (
               <div
                 style={{
@@ -468,10 +478,28 @@ export default function AssignTechnicianModal({
                   color: 'var(--text-secondary)',
                   lineHeight: 1.4,
                   fontSize: '0.78rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.45rem',
                 }}
               >
-                ℹ️ <strong>Advisory Workload Notice (DEC-2.5B-03 Option B):</strong> Technician currently has{' '}
-                <strong>{selectedTechnician.activeWorkload}</strong> active work orders (threshold: {threshold}). This warning is advisory and does not restrict dispatch.
+                <div>
+                  ℹ️ <strong>Advisory Workload Notice (DEC-2.5B-03 Option B):</strong> Technician currently has{' '}
+                  <strong>{selectedTechnician.activeWorkload}</strong> active work orders (threshold: {threshold}).
+                </div>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--text-primary)' }}>
+                  <input type="checkbox" checked={ackWorkload} onChange={(e) => setAckWorkload(e.target.checked)} />
+                  I acknowledge this active workload and approve dispatch
+                </label>
+                {ackWorkload && (
+                  <input
+                    type="text"
+                    placeholder="Reason for dispatching despite workload warning..."
+                    value={ackReason}
+                    onChange={(e) => setAckReason(e.target.value)}
+                    style={{ width: '100%', padding: '0.4rem 0.6rem', borderRadius: 6, border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', boxSizing: 'border-box' }}
+                  />
+                )}
               </div>
             )}
           </div>

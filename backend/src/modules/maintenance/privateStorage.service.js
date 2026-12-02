@@ -681,6 +681,48 @@ class PrivateStorageService {
       message: 'Evidence attachment purged successfully',
     };
   }
+
+  /**
+   * Reconcile and clean up expired temporary & quarantined files safely
+   */
+  static async reconcileAndCleanup({ maxTempAgeHours = 24, maxQuarantineAgeDays = 30 } = {}) {
+    const dirs = this.ensureDirectories();
+    const now = Date.now();
+    const tempCutoff = now - Math.max(1, Number(maxTempAgeHours)) * 3600 * 1000;
+    const quarantineCutoff = now - Math.max(1, Number(maxQuarantineAgeDays)) * 86400 * 1000;
+
+    let tempCleaned = 0;
+    let quarantineCleaned = 0;
+
+    for (const file of fs.readdirSync(dirs.temp)) {
+      const fp = path.join(dirs.temp, file);
+      try {
+        const stat = fs.statSync(fp);
+        if (stat.isFile() && stat.mtimeMs < tempCutoff) {
+          fs.unlinkSync(fp);
+          tempCleaned += 1;
+        }
+      } catch (_) {}
+    }
+
+    for (const file of fs.readdirSync(dirs.quarantine)) {
+      const fp = path.join(dirs.quarantine, file);
+      try {
+        const stat = fs.statSync(fp);
+        if (stat.isFile() && stat.mtimeMs < quarantineCutoff) {
+          fs.unlinkSync(fp);
+          quarantineCleaned += 1;
+        }
+      } catch (_) {}
+    }
+
+    return {
+      tempCleaned,
+      quarantineCleaned,
+      tempRemaining: fs.readdirSync(dirs.temp).length,
+      quarantineRemaining: fs.readdirSync(dirs.quarantine).length,
+    };
+  }
 }
 
 module.exports = PrivateStorageService;

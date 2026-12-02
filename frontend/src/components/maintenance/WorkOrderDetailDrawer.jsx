@@ -4,6 +4,7 @@ import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 import AuthenticatedImage from './AuthenticatedImage';
 import { maintenanceService } from '../../services/api';
+import Stage25BFieldAndReviewPanel from './Stage25BFieldAndReviewPanel';
 import { useToast } from '../../context/ToastContext';
 import { formatNaira } from '../../utils/currency';
 import { useNavigate } from 'react-router-dom';
@@ -850,6 +851,14 @@ export default function WorkOrderDetailDrawer({
               </div>
             </div>
           )}
+
+          {/* Stage 2.5B Dispatch, Field Execution, Exemptions & Timeline */}
+          <Stage25BFieldAndReviewPanel
+            workOrder={workOrder}
+            onUpdated={() => {
+              if (onWorkOrderDeleted) onWorkOrderDeleted();
+            }}
+          />
 
           {/* Related Workflows */}
           <div

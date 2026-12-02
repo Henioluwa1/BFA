@@ -18,6 +18,7 @@ import CancelTicketModal from '../../components/maintenance/CancelTicketModal';
 import WorkOrderDetailDrawer from '../../components/maintenance/WorkOrderDetailDrawer';
 import TechnicianExecutionCard from '../../components/maintenance/TechnicianExecutionCard';
 import EditWorkOrderModal from '../../components/maintenance/EditWorkOrderModal';
+import IdentityMappingModal from '../../components/maintenance/IdentityMappingModal';
 
 const CATEGORIES = [
   'ALL',
@@ -87,6 +88,11 @@ export default function MaintenancePage() {
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false);
+  const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
+  const [myFieldAssignments, setMyFieldAssignments] = useState([]);
+  const [overdueDispatches, setOverdueDispatches] = useState([]);
+
+  const isIdentityAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(String(user?.role || '').toUpperCase());
 
   // Target Work Order for Modals
   const [targetWorkOrder, setTargetWorkOrder] = useState(null);
@@ -103,6 +109,13 @@ export default function MaintenancePage() {
       setPropertyFilter(activePropertyId);
     }
   }, [activePropertyId, isPropertyScoped, user?.propertyId]);
+
+  useEffect(() => {
+    maintenanceService.getMyAssignments().then((r) => setMyFieldAssignments(r?.data?.data || r?.data || [])).catch(() => {});
+    if (isManagerOrAdmin) {
+      maintenanceService.getOverdueDispatches().then((r) => setOverdueDispatches(r?.data?.data || r?.data || [])).catch(() => {});
+    }
+  }, [isManagerOrAdmin, records.length]);
 
   // Deep-linking via URL query params
   useEffect(() => {
@@ -369,6 +382,12 @@ export default function MaintenancePage() {
             🔄 Refresh
           </Button>
 
+          {isIdentityAdmin && (
+            <Button variant="outline" size="small" onClick={() => setIsIdentityModalOpen(true)}>
+              Identity Mappings
+            </Button>
+          )}
+
           {isManagerOrAdmin && (
             <Button variant="primary" onClick={() => setIsCreateModalOpen(true)}>
               + Report Work Order
@@ -457,6 +476,52 @@ export default function MaintenancePage() {
           </div>
         </Card>
       </div>
+
+      {/* Overdue Dispatches & Escalation Strip (Managers/Admins) */}
+      {isManagerOrAdmin && overdueDispatches.length > 0 && (
+        <Card>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <strong style={{ color: '#ef4444', fontSize: '0.9rem' }}>
+              Overdue Dispatches Requiring Attention ({overdueDispatches.length})
+            </strong>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+              {overdueDispatches.slice(0, 4).map((ov) => (
+                <button
+                  key={ov.dispatch_id}
+                  type="button"
+                  onClick={() => handleOpenDetail(ov)}
+                  style={{ padding: '0.32rem 0.65rem', borderRadius: 8, border: '1px solid rgba(239,68,68,0.4)', background: 'rgba(239,68,68,0.12)', color: 'var(--text-primary)', fontSize: '0.76rem', cursor: 'pointer' }}
+                >
+                  {ov.issue_code} • {ov.technician_name} ({ov.overdueType})
+                </button>
+              ))}
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Technician My Field Queue */}
+      {myFieldAssignments.length > 0 && (
+        <Card>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <strong style={{ fontSize: '0.9rem', color: 'var(--accent-gold, #c8a951)' }}>
+              My Assigned Field Queue ({myFieldAssignments.length})
+            </strong>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              {myFieldAssignments.map((job) => (
+                <button
+                  key={job.dispatch_id}
+                  type="button"
+                  onClick={() => handleOpenDetail(job)}
+                  style={{ padding: '0.45rem 0.75rem', borderRadius: 10, border: '1px solid rgba(185,154,112,0.4)', background: 'rgba(15,23,42,0.55)', color: '#f8fafc', fontSize: '0.78rem', cursor: 'pointer', textAlign: 'left' }}
+                >
+                  <strong>{job.issue_code}</strong> — {job.issue_title} ({job.acceptance_status} / {job.execution_stage})
+                </button>
+              ))}
+            </div>
+          </div>
+        </Card>
+      )}
 
       {/* Filter Bar Card */}
       <Card>
@@ -981,6 +1046,15 @@ export default function MaintenancePage() {
         }}
         actionLoading={actionLoading}
       />
+
+      {isIdentityModalOpen && (
+        <IdentityMappingModal
+          onClose={() => setIsIdentityModalOpen(false)}
+          onSuccess={() => {
+            fetchWorkOrders();
+          }}
+        />
+      )}
     </div>
   );
 }

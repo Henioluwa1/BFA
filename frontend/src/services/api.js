@@ -392,6 +392,23 @@ export const maintenanceService = {
     api.delete(`/maintenance/${id}/evidence/${evidenceId}`, { data }),
   documentExemption: (id, data) =>
     api.post(`/maintenance/${id}/evidence`, { isExemption: true, ...data }),
+  // Stage 2.5B Dispatch & Field Execution
+  getIdentityCandidates: () => api.get('/maintenance/identity-mappings/candidates'),
+  confirmIdentityMapping: (data) => api.post('/maintenance/identity-mappings/confirm', data),
+  unlinkIdentityMapping: (data) => api.post('/maintenance/identity-mappings/unlink', data),
+  getMyAssignments: () => api.get('/maintenance/my-assignments'),
+  getOverdueDispatches: (params) => api.get('/maintenance/overdue', { params }),
+  getExecutionTimeline: (id) => api.get(`/maintenance/${id}/execution-timeline`),
+  acceptDispatch: (id) => api.post(`/maintenance/${id}/dispatch/accept`),
+  rejectDispatch: (id, data) => api.post(`/maintenance/${id}/dispatch/reject`, data),
+  recordArrival: (id, data) => api.post(`/maintenance/${id}/arrival`, data),
+  submitGeofenceException: (id, data) => api.post(`/maintenance/${id}/geofence-exceptions`, data),
+  reviewGeofenceException: (id, exId, data) => api.post(`/maintenance/${id}/geofence-exceptions/${exId}/review`, data),
+  recordProgress: (id, data) => api.post(`/maintenance/${id}/progress`, data),
+  submitEvidenceExemption: (id, data) => api.post(`/maintenance/${id}/evidence-exemptions`, data),
+  reviewEvidenceExemption: (id, exId, data) => api.post(`/maintenance/${id}/evidence-exemptions/${exId}/review`, data),
+  submitCompletionReport: (id, data) => api.post(`/maintenance/${id}/completion-submit`, data),
+  escalateDispatch: (id, data) => api.post(`/maintenance/${id}/escalate`, data),
 };
 
 export const expenseService = {
