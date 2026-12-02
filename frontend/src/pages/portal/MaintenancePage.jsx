@@ -976,6 +976,23 @@ export default function MaintenancePage() {
       </Card>
 
       {/* Modals & Drawers */}
+      <WorkOrderDetailDrawer
+        isOpen={isDetailDrawerOpen}
+        onClose={() => setIsDetailDrawerOpen(false)}
+        workOrder={targetWorkOrder}
+        user={user}
+        onStartWork={handleStartWork}
+        onOpenAssign={handleOpenAssign}
+        onOpenResolve={handleOpenResolve}
+        onOpenCancel={handleOpenCancel}
+        onOpenEdit={handleOpenEdit}
+        onWorkOrderDeleted={() => {
+          fetchWorkOrders();
+          fetchStatsAndUnits();
+        }}
+        actionLoading={actionLoading}
+      />
+
       {isCreateModalOpen && (
         <CreateTicketModal
           isOpen={isCreateModalOpen}
@@ -1028,23 +1045,6 @@ export default function MaintenancePage() {
           fetchWorkOrders();
           fetchStatsAndUnits();
         }}
-      />
-
-      <WorkOrderDetailDrawer
-        isOpen={isDetailDrawerOpen}
-        onClose={() => setIsDetailDrawerOpen(false)}
-        workOrder={targetWorkOrder}
-        user={user}
-        onStartWork={handleStartWork}
-        onOpenAssign={handleOpenAssign}
-        onOpenResolve={handleOpenResolve}
-        onOpenCancel={handleOpenCancel}
-        onOpenEdit={handleOpenEdit}
-        onWorkOrderDeleted={() => {
-          fetchWorkOrders();
-          fetchStatsAndUnits();
-        }}
-        actionLoading={actionLoading}
       />
 
       {isIdentityModalOpen && (

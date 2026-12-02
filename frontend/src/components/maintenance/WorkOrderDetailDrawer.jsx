@@ -353,10 +353,10 @@ export default function WorkOrderDetailDrawer({
           {/* Header Summary Card */}
           <div
             style={{
-              background: 'var(--bg-surface)',
+              background: 'rgba(255, 255, 255, 0.06)',
               padding: '1rem',
               borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--border-default)',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'flex-start',
@@ -365,10 +365,10 @@ export default function WorkOrderDetailDrawer({
             }}
           >
             <div>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-gold)', letterSpacing: '0.04em' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#fbbf24', letterSpacing: '0.04em' }}>
                 {workOrder.issue_code}
               </div>
-              <h3 style={{ margin: '0.2rem 0 0 0', fontSize: '1.15rem', color: 'var(--text-primary)' }}>
+              <h3 style={{ margin: '0.2rem 0 0 0', fontSize: '1.15rem', color: '#f8fafc' }}>
                 {workOrder.issue_title}
               </h3>
               <div style={{ fontSize: '0.85rem', marginTop: '0.35rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -410,21 +410,21 @@ export default function WorkOrderDetailDrawer({
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
               gap: '0.75rem',
-              background: 'var(--bg-card-hover)',
+              background: 'rgba(255, 255, 255, 0.05)',
               padding: '0.85rem',
               borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--border-default)',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
             }}
           >
             <div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>
+              <div style={{ fontSize: '0.72rem', color: '#cbd5e1', textTransform: 'uppercase', fontWeight: 600 }}>
                 Work Order State
               </div>
               <div style={{ marginTop: '0.25rem' }}>{getWorkOrderStatusBadge(workOrder.status)}</div>
             </div>
 
             <div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>
+              <div style={{ fontSize: '0.72rem', color: '#cbd5e1', textTransform: 'uppercase', fontWeight: 600 }}>
                 Apartment Operational State
               </div>
               <div style={{ marginTop: '0.25rem' }}>
@@ -433,10 +433,10 @@ export default function WorkOrderDetailDrawer({
             </div>
 
             <div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>
+              <div style={{ fontSize: '0.72rem', color: '#cbd5e1', textTransform: 'uppercase', fontWeight: 600 }}>
                 Reservation Booking Restriction
               </div>
-              <div style={{ marginTop: '0.25rem', fontWeight: 700, fontSize: '0.85rem', color: workOrder.blocking_unit ? '#ef4444' : '#10b981' }}>
+              <div style={{ marginTop: '0.25rem', fontWeight: 700, fontSize: '0.85rem', color: workOrder.blocking_unit ? '#f87171' : '#34d399' }}>
                 {workOrder.blocking_unit ? '🔒 BLOCKED (MAINTENANCE)' : '🟢 UNRESTRICTED'}
               </div>
             </div>
@@ -444,19 +444,19 @@ export default function WorkOrderDetailDrawer({
 
           {/* Description Section */}
           <div>
-            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
+            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#cbd5e1', textTransform: 'uppercase' }}>
               Issue Description & Location
             </div>
             <div
               style={{
                 marginTop: '0.35rem',
                 padding: '0.85rem',
-                background: 'var(--bg-surface)',
+                background: 'rgba(255, 255, 255, 0.05)',
                 borderRadius: 'var(--radius-sm)',
-                border: '1px solid var(--border-default)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
                 fontSize: '0.88rem',
                 lineHeight: 1.5,
-                color: 'var(--text-primary)',
+                color: '#f8fafc',
               }}
             >
               {workOrder.description || 'No detailed description provided.'}

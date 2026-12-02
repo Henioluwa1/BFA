@@ -467,9 +467,9 @@ export default function CreateTicketModal({
         <div
           style={{
             padding: '0.75rem',
-            background: 'var(--bg-surface)',
+            background: 'rgba(255, 255, 255, 0.06)',
             borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--border-default)',
+            border: '1px solid rgba(255, 255, 255, 0.16)',
           }}
         >
           <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.85rem' }}>
@@ -479,11 +479,11 @@ export default function CreateTicketModal({
               disabled={form.priority === 'CRITICAL'}
               onChange={(e) => setForm({ ...form, blocking_unit: e.target.checked })}
             />
-            <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+            <span style={{ fontWeight: 600, color: '#f8fafc' }}>
               Block Unit Availability (Place in MAINTENANCE Status)
             </span>
           </label>
-          <p style={{ margin: '0.35rem 0 0 1.5rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+          <p style={{ margin: '0.35rem 0 0 1.5rem', fontSize: '0.75rem', color: '#cbd5e1' }}>
             When enabled, the backend automatically transitions the apartment to <code>MAINTENANCE</code>. The reservation
             engine enforces this block server-side to prevent new guest bookings until all blocking work orders are resolved.
           </p>
@@ -492,12 +492,12 @@ export default function CreateTicketModal({
         {/* Repair Evidence Readiness Notice */}
         <div
           style={{
-            background: 'rgba(200, 169, 81, 0.08)',
-            border: '1px solid rgba(200, 169, 81, 0.25)',
+            background: 'rgba(200, 169, 81, 0.12)',
+            border: '1px solid rgba(200, 169, 81, 0.35)',
             padding: '0.65rem 0.85rem',
             borderRadius: 'var(--radius-md)',
             fontSize: '0.75rem',
-            color: 'var(--text-secondary)',
+            color: '#f1f5f9',
             lineHeight: 1.4,
           }}
         >
