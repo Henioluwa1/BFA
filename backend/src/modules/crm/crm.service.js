@@ -704,20 +704,21 @@ class CrmService {
       const hkCode = makeCode('HK-SR');
       const hkRes = rowsOf(
         await pool.query(
-          `INSERT INTO housekeeping_tasks (task_code, property_id, apartment_id, reservation_id, task_type, priority, status, notes, created_by_id)
-           VALUES (?, ?, ?, ?, 'STAYOVER', ?, 'PENDING', ?, ?) RETURNING id`,
-          [hkCode, propId, data.apartmentId, data.reservationId || null, prio === 'URGENT' ? 'URGENT' : 'NORMAL', `[CRM ${code}] ${data.description}`, user.id]
+          `INSERT INTO housekeeping_tasks (task_code, property_id, apartment_id, reservation_id, guest_id, category, priority, status, instructions, created_by_id)
+           VALUES (?, ?, ?, ?, ?, 'STAYOVER_SERVICE', ?, 'UNASSIGNED', ?, ?) RETURNING id`,
+          [hkCode, propId, data.apartmentId, data.reservationId || null, data.guestId, prio, `[CRM ${code}] ${data.description}`, user.id]
         )
       );
       linkedHkId = hkRes[0]?.id || null;
     } else if (['MAINTENANCE_ASSISTANCE', 'INTERNET_CONNECTIVITY', 'APPLIANCE_ISSUE'].includes(cat) && data.apartmentId) {
       dept = dept || 'MAINTENANCE';
       const mCode = makeCode('MNT-SR');
+      const maintPrio = prio === 'URGENT' ? 'CRITICAL' : prio === 'NORMAL' ? 'MEDIUM' : prio;
       const mRes = rowsOf(
         await pool.query(
-          `INSERT INTO maintenance_requests (issue_code, property_id, apartment_id, reservation_id, category, issue_title, description, priority, status, reported_by_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?) RETURNING id`,
-          [mCode, propId, data.apartmentId, data.reservationId || null, cat === 'INTERNET_CONNECTIVITY' ? 'ELECTRICAL' : 'GENERAL', `[CRM ${code}] ${cat}`, data.description, prio === 'URGENT' ? 'HIGH' : prio, user.id]
+          `INSERT INTO maintenance_requests (issue_code, property_id, apartment_id, issue_title, description, priority, status)
+           VALUES (?, ?, ?, ?, ?, ?, 'OPEN') RETURNING id`,
+          [mCode, propId, data.apartmentId, `[CRM ${code}] ${cat}`, data.description, maintPrio]
         )
       );
       linkedMaintId = mRes[0]?.id || null;
