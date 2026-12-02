@@ -68,24 +68,24 @@ export default function Stage30ControlCentre({ propertyFilter, fromDate, toDate 
     setLoading(true);
     try {
       if (sub === 'revenue') {
-        setRevenue((await financialService.getStage30Revenue(params)).data?.data || null);
+        setRevenue((await financialService.getStage30Revenue(params)).data || null);
       } else if (sub === 'reconciliation') {
-        setRecons((await financialService.listStage30Reconciliations(params)).data?.data?.reconciliations || []);
+        setRecons((await financialService.listStage30Reconciliations(params)).data?.reconciliations || []);
       } else if (sub === 'receivables') {
-        setArData((await financialService.getStage30Receivables(params)).data?.data || null);
+        setArData((await financialService.getStage30Receivables(params)).data || null);
       } else if (sub === 'payables') {
-        setApData((await financialService.listStage30Payables(params)).data?.data || null);
+        setApData((await financialService.listStage30Payables(params)).data || null);
       } else if (sub === 'cash_pnl') {
         const [cfRes, pnlRes] = await Promise.all([
           financialService.getStage30CashFlow(params),
           financialService.getStage30PropertyPnL(params),
         ]);
-        setCashFlow(cfRes.data?.data || null);
-        setPnl(pnlRes.data?.data || null);
+        setCashFlow(cfRes.data || null);
+        setPnl(pnlRes.data || null);
       } else if (sub === 'budgets') {
-        setBudgets((await financialService.listStage30Budgets(params)).data?.data?.budgets || []);
+        setBudgets((await financialService.listStage30Budgets(params)).data?.budgets || []);
       } else if (sub === 'reports') {
-        setReportData((await financialService.getStage30Report({ ...params, reportType })).data?.data || null);
+        setReportData((await financialService.getStage30Report({ ...params, reportType })).data || null);
       }
     } catch (err) {
       addToast(err.message || 'Failed to load Stage 3.0 financial data', 'error');
