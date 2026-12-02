@@ -76,6 +76,7 @@ const AnalyticsPage = lazy(() => import('./pages/portal/AnalyticsPage'));
 const AgentsPage = lazy(() => import('./pages/portal/AgentsPage'));
 const MaintenancePage = lazy(() => import('./pages/portal/MaintenancePage'));
 const InspectionPage = lazy(() => import('./pages/portal/InspectionPage'));
+const InventoryPage = lazy(() => import('./pages/portal/InventoryPage'));
 const AuditPage = lazy(() => import('./pages/portal/AuditPage'));
 const TeamPage = lazy(() => import('./pages/portal/TeamPage'));
 const OwnerStaffOperationsPage = lazy(() => import('./pages/portal/OwnerStaffOperationsPage'));
@@ -162,6 +163,7 @@ function App() {
                         <Route path="maintenance" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF']}><MaintenancePage /></ProtectedRoute>} />
                       <Route path="inspection" element={<ProtectedRoute allowedRoles={['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'STAFF']}><InspectionPage /></ProtectedRoute>} />
                       <Route path="inspections" element={<ProtectedRoute allowedRoles={['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'STAFF']}><InspectionPage /></ProtectedRoute>} />
+                      <Route path="inventory" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF']}><InventoryPage /></ProtectedRoute>} />
                       <Route path="audit" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN']}><AuditPage /></ProtectedRoute>} />
                       <Route path="access-control" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN']}><AccessControlPage /></ProtectedRoute>} />
                       <Route path="communications" element={<CommunicationsPage />} />

@@ -27,6 +27,7 @@ const frontOfficeRoutes = require('./modules/frontOffice/frontOffice.routes');
 const guestsRoutes = require('./modules/guests/guests.routes');
 const inspectionsRoutes = require('./modules/inspections/inspections.routes');
 const maintenanceRoutes = require('./modules/maintenance/maintenance.routes');
+const inventoryRoutes = require('./modules/inventory/inventory.routes');
 const expensesRoutes = require('./modules/expenses/expenses.routes');
 const financialRoutes = require('./modules/financial/financial.routes');
 const accountingRoutes = require('./modules/accounting/accounting.routes');
@@ -91,6 +92,7 @@ apiV1Router.use('/guests', guestsRoutes);
 apiV1Router.use('/tenants', guestsRoutes); // Backward-compatible alias
 apiV1Router.use('/inspections', inspectionsRoutes);
 apiV1Router.use('/maintenance', maintenanceRoutes);
+apiV1Router.use('/inventory', inventoryRoutes);
 apiV1Router.use('/expenses', expensesRoutes);
 apiV1Router.use('/financial', financialRoutes);
 apiV1Router.use('/accounting', accountingRoutes);

@@ -5,6 +5,7 @@ import Badge from '../ui/Badge';
 import AuthenticatedImage from './AuthenticatedImage';
 import { maintenanceService } from '../../services/api';
 import Stage25BFieldAndReviewPanel from './Stage25BFieldAndReviewPanel';
+import MaterialAllocationPanel from '../inventory/MaterialAllocationPanel';
 import { useToast } from '../../context/ToastContext';
 import { formatNaira } from '../../utils/currency';
 import { useNavigate } from 'react-router-dom';
@@ -851,6 +852,9 @@ export default function WorkOrderDetailDrawer({
               </div>
             </div>
           )}
+
+          {/* Stage 2.7 Maintenance Materials & Stock Consumption */}
+          <MaterialAllocationPanel sourceModule="MAINTENANCE" maintenanceId={workOrder.id} user={user} />
 
           {/* Stage 2.5B Dispatch, Field Execution, Exemptions & Timeline */}
           <Stage25BFieldAndReviewPanel

@@ -4,6 +4,7 @@ import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 import { housekeepingService } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
+import MaterialAllocationPanel from '../inventory/MaterialAllocationPanel';
 
 const SUPERVISOR_ROLES = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
 
@@ -492,6 +493,9 @@ export default function HousekeepingTaskDrawer({ isOpen, onClose, taskId, user, 
               </div>
             </div>
           )}
+
+          {/* Cleaning Supplies & Linen (Stage 2.7 Integration) */}
+          <MaterialAllocationPanel sourceModule="HOUSEKEEPING" housekeepingTaskId={task.id} user={user} />
 
           {/* Activity Timeline */}
           <div style={{ padding: '0.85rem', background: 'var(--bg-surface)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-md)' }}>
