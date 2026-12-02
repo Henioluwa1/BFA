@@ -6,8 +6,8 @@ const router = express.Router();
 
 router.use(requireAuth);
 
-const viewRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER'];
-const manageRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER'];
+const viewRoles = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
+const manageRoles = ['OWNER', 'ADMIN', 'MANAGER'];
 
 router.get('/stats', requireRoles(...viewRoles), ExpensesController.getStats);
 router.get('/', requireRoles(...viewRoles), ExpensesController.getAll);

@@ -6,7 +6,9 @@ const router = express.Router();
 
 router.use(requireAuth);
 
-const allowedRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER'];
+const allowedRoles = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
+const writeRoles = ['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
+const approveRoles = ['ADMIN', 'OWNER'];
 
 // Overview & High-level KPIs
 router.get('/overview', requireRoles(...allowedRoles), FinancialController.getOverview);
@@ -20,5 +22,22 @@ router.get('/balance-sheet', requireRoles(...allowedRoles), FinancialController.
 router.get('/cash-flow', requireRoles(...allowedRoles), FinancialController.getCashFlowStatement);
 router.get('/receivables', requireRoles(...allowedRoles), FinancialController.getReceivables);
 router.get('/refunds-reconciliation', requireRoles(...allowedRoles), FinancialController.getRefundsReconciliation);
+
+// Stage 3.0 Financial Control, Revenue, Reconciliation, AP/AR, Budgets & Reports
+router.get('/stage30/revenue', requireRoles(...allowedRoles), FinancialController.getStage30Revenue);
+router.get('/stage30/reconciliations', requireRoles(...allowedRoles), FinancialController.listStage30Reconciliations);
+router.post('/stage30/reconciliations/:paymentId/reconcile', requireRoles(...writeRoles), FinancialController.reconcileStage30Payment);
+router.post('/stage30/reconciliations/:paymentId/resolve', requireRoles(...writeRoles), FinancialController.resolveStage30Discrepancy);
+router.get('/stage30/receivables', requireRoles(...allowedRoles), FinancialController.getStage30Receivables);
+router.get('/stage30/payables', requireRoles(...allowedRoles), FinancialController.listStage30Payables);
+router.post('/stage30/payables/:invoiceId/pay', requireRoles(...writeRoles), FinancialController.payStage30Invoice);
+router.get('/stage30/cash-flow', requireRoles(...allowedRoles), FinancialController.getStage30CashFlow);
+router.get('/stage30/property-pnl', requireRoles(...allowedRoles), FinancialController.getStage30PropertyPnL);
+router.get('/stage30/budgets', requireRoles(...allowedRoles), FinancialController.listStage30Budgets);
+router.post('/stage30/budgets', requireRoles(...writeRoles), FinancialController.createStage30Budget);
+router.post('/stage30/budgets/:budgetId/review', requireRoles(...approveRoles), FinancialController.reviewStage30Budget);
+router.post('/stage30/budgets/:budgetId/revise', requireRoles('ADMIN'), FinancialController.reviseStage30Budget);
+router.get('/stage30/reports', requireRoles(...allowedRoles), FinancialController.getStage30Report);
+router.get('/stage30/reports/export', requireRoles(...allowedRoles), FinancialController.exportStage30Report);
 
 module.exports = router;

@@ -7,14 +7,14 @@ const router = express.Router();
 
 router.use(requireAuth);
 
-const viewRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER'];
-const postingViewRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'STAFF'];
-const coaManageRoles = ['SUPER_ADMIN', 'ADMIN'];
-const periodManageRoles = ['SUPER_ADMIN', 'ADMIN'];
-const journalCreateRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER'];
-const journalApprovalRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN'];
-const journalPostingRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN'];
-const journalReversalRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN'];
+const viewRoles = ['OWNER', 'ADMIN', 'MANAGER'];
+const postingViewRoles = ['OWNER', 'ADMIN', 'MANAGER', 'STAFF'];
+const coaManageRoles = ['ADMIN'];
+const periodManageRoles = ['ADMIN'];
+const journalCreateRoles = ['OWNER', 'ADMIN', 'MANAGER'];
+const journalApprovalRoles = ['OWNER', 'ADMIN'];
+const journalPostingRoles = ['OWNER', 'ADMIN'];
+const journalReversalRoles = ['OWNER', 'ADMIN'];
 
 /* =========================================================================
  * 1. CHART OF ACCOUNTS
@@ -122,7 +122,7 @@ router.get('/reports/refunds-reconciliation', requireRoles(...viewRoles), Accoun
  * ========================================================================= */
 router.post(
   '/night-audit',
-  requireRoles('SUPER_ADMIN', 'ADMIN'),
+  requireRoles('ADMIN'),
   requireCapability('ACCOUNTING_SUBLEDGER_POST'),
   AccountingController.runNightAudit
 );
@@ -130,7 +130,7 @@ router.post(
 router.get('/posting-records', requireRoles(...postingViewRoles), AccountingController.listPostingRecords);
 router.post(
   '/posting-records/:id/retry',
-  requireRoles('SUPER_ADMIN', 'ADMIN'),
+  requireRoles('ADMIN'),
   requireCapability('ACCOUNTING_SUBLEDGER_POST'),
   AccountingController.retryPostingRecord
 );
@@ -138,7 +138,7 @@ router.post(
 router.get('/posting-exceptions', requireRoles(...postingViewRoles), AccountingController.listPostingExceptions);
 router.post(
   '/posting-exceptions/:id/resolve',
-  requireRoles('SUPER_ADMIN', 'ADMIN'),
+  requireRoles('ADMIN'),
   requireCapability('ACCOUNTING_EXCEPTION_RESOLVE'),
   AccountingController.resolvePostingException
 );
@@ -146,7 +146,7 @@ router.post(
 router.get('/reconcile', requireRoles(...viewRoles), AccountingController.reconcileSubledger);
 router.post(
   '/sync-expenses',
-  requireRoles('SUPER_ADMIN', 'ADMIN'),
+  requireRoles('ADMIN'),
   requireCapability('ACCOUNTING_SUBLEDGER_POST'),
   AccountingController.syncUnpostedExpenses
 );
@@ -154,7 +154,7 @@ router.post(
 router.get('/account-mappings', requireRoles(...viewRoles), AccountingController.listAccountMappings);
 router.put(
   '/account-mappings/:key',
-  requireRoles('SUPER_ADMIN', 'ADMIN'),
+  requireRoles('ADMIN'),
   requireCapability('ACCOUNTING_COA_MANAGE'),
   AccountingController.updateAccountMapping
 );

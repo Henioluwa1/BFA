@@ -8,16 +8,16 @@ const router = express.Router();
 router.get('/gateways', PaymentsController.getGateways);
 
 // Process payment (Direct recording restricted strictly to corporate administrators)
-router.post('/process', requireAuth, requireRoles('SUPER_ADMIN', 'ADMIN'), PaymentsController.processPayment);
+router.post('/process', requireAuth, requireRoles('ADMIN'), PaymentsController.processPayment);
 
 // Get single payment transaction by ID
-router.get('/:id', requireAuth, requireRoles('ADMIN', 'MANAGER', 'OWNER', 'SUPER_ADMIN'), PaymentsController.getById);
+router.get('/:id', requireAuth, requireRoles('ADMIN', 'MANAGER', 'OWNER'), PaymentsController.getById);
 
-// List payment transactions (Manager, Admin, Owner, Super Admin)
+// List payment transactions (Manager, Admin, Owner)
 router.get(
   '/',
   requireAuth,
-  requireRoles('ADMIN', 'MANAGER', 'OWNER', 'SUPER_ADMIN'),
+  requireRoles('ADMIN', 'MANAGER', 'OWNER'),
   PaymentsController.getPayments
 );
 

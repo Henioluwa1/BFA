@@ -1,5 +1,6 @@
 const FinancialService = require('./financial.service');
 const AccountingService = require('../accounting/accounting.service');
+const Stage30ControlService = require('./stage30Control.service');
 const ApiResponse = require('../../utils/apiResponse');
 
 class FinancialController {
@@ -100,6 +101,60 @@ class FinancialController {
       });
     } catch (err) {
       next(err);
+    }
+  }
+
+  // ── Stage 3.0 Financial Management, Accounting & Revenue Control ─────────
+  static async getStage30Revenue(req, res, next) {
+    try { return ApiResponse.success(res, { data: await Stage30ControlService.getRevenueControl(req.query, req.user) }); } catch (e) { next(e); }
+  }
+  static async listStage30Reconciliations(req, res, next) {
+    try { return ApiResponse.success(res, { data: await Stage30ControlService.listReconciliations(req.query, req.user) }); } catch (e) { next(e); }
+  }
+  static async reconcileStage30Payment(req, res, next) {
+    try { return ApiResponse.success(res, { data: await Stage30ControlService.reconcilePayment(req.params.paymentId, req.body, req.user, req) }); } catch (e) { next(e); }
+  }
+  static async resolveStage30Discrepancy(req, res, next) {
+    try { return ApiResponse.success(res, { data: await Stage30ControlService.resolveDiscrepancy(req.params.paymentId, req.body, req.user, req) }); } catch (e) { next(e); }
+  }
+  static async getStage30Receivables(req, res, next) {
+    try { return ApiResponse.success(res, { data: await Stage30ControlService.getReceivablesAgeing(req.query, req.user) }); } catch (e) { next(e); }
+  }
+  static async listStage30Payables(req, res, next) {
+    try { return ApiResponse.success(res, { data: await Stage30ControlService.listPayables(req.query, req.user) }); } catch (e) { next(e); }
+  }
+  static async payStage30Invoice(req, res, next) {
+    try { return ApiResponse.success(res, { statusCode: 201, data: await Stage30ControlService.recordInvoicePayment(req.params.invoiceId, req.body, req.user, req) }); } catch (e) { next(e); }
+  }
+  static async getStage30CashFlow(req, res, next) {
+    try { return ApiResponse.success(res, { data: await Stage30ControlService.getCashFlowStatement(req.query, req.user) }); } catch (e) { next(e); }
+  }
+  static async getStage30PropertyPnL(req, res, next) {
+    try { return ApiResponse.success(res, { data: await Stage30ControlService.getPropertyPnL(req.query, req.user) }); } catch (e) { next(e); }
+  }
+  static async listStage30Budgets(req, res, next) {
+    try { return ApiResponse.success(res, { data: await Stage30ControlService.listBudgets(req.query, req.user) }); } catch (e) { next(e); }
+  }
+  static async createStage30Budget(req, res, next) {
+    try { return ApiResponse.success(res, { statusCode: 201, data: await Stage30ControlService.createBudget(req.body, req.user, req) }); } catch (e) { next(e); }
+  }
+  static async reviewStage30Budget(req, res, next) {
+    try { return ApiResponse.success(res, { data: await Stage30ControlService.reviewBudget(req.params.budgetId, req.body, req.user, req) }); } catch (e) { next(e); }
+  }
+  static async reviseStage30Budget(req, res, next) {
+    try { return ApiResponse.success(res, { data: await Stage30ControlService.reviseBudget(req.params.budgetId, req.body, req.user, req) }); } catch (e) { next(e); }
+  }
+  static async getStage30Report(req, res, next) {
+    try { return ApiResponse.success(res, { data: await Stage30ControlService.generateFinancialReport(req.query, req.user) }); } catch (e) { next(e); }
+  }
+  static async exportStage30Report(req, res, next) {
+    try {
+      const out = await Stage30ControlService.exportFinancialReport(req.query, req.user, req);
+      res.setHeader('Content-Type', out.contentType);
+      res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+      return res.status(200).send(out.buffer);
+    } catch (e) {
+      next(e);
     }
   }
 }

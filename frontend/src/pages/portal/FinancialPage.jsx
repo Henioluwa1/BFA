@@ -21,6 +21,7 @@ import {
   ReceivablesTab,
   RefundsReconciliationTab,
 } from '../../components/financial';
+import Stage30ControlCentre from '../../components/financial/Stage30ControlCentre';
 import {
   LineChart,
   BarChart,
@@ -949,6 +950,7 @@ export default function FinancialPage() {
       <div style={{ display: 'flex', borderBottom: '1px solid var(--border-default)', marginBottom: '1.5rem', gap: '0.5rem', overflowX: 'auto' }}>
         {[
           { id: 'overview', label: 'Financial Overview & Charts' },
+          { id: 'stage30', label: '🏛 Revenue, AP/AR, Budgets & Reports' },
           { id: 'income-statement', label: 'Profit & Loss (P&L)' },
           { id: 'balance-sheet', label: 'Balance Sheet' },
           { id: 'cash-flow', label: 'Cash Flow' },
@@ -1019,6 +1021,14 @@ export default function FinancialPage() {
           data={refundsReconciliation}
           loading={refundsReconciliationLoading}
           onRefresh={fetchRefundsReconciliation}
+        />
+      )}
+
+      {activeTab === 'stage30' && (
+        <Stage30ControlCentre
+          propertyFilter={propertyFilter}
+          fromDate={fromDate}
+          toDate={toDate}
         />
       )}
 

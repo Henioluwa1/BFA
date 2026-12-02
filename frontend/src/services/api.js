@@ -505,6 +505,22 @@ export const financialService = {
   getCashFlow: (params) => api.get('/financial/cash-flow', { params }),
   getReceivables: (params) => api.get('/financial/receivables', { params }),
   getRefundsReconciliation: (params) => api.get('/financial/refunds-reconciliation', { params }),
+  // Stage 3.0 Financial Control, Revenue, Reconciliation, AP/AR, Budgets & Reports
+  getStage30Revenue: (params) => api.get('/financial/stage30/revenue', { params }),
+  listStage30Reconciliations: (params) => api.get('/financial/stage30/reconciliations', { params }),
+  reconcileStage30Payment: (paymentId, data) => api.post(`/financial/stage30/reconciliations/${paymentId}/reconcile`, data),
+  resolveStage30Discrepancy: (paymentId, data) => api.post(`/financial/stage30/reconciliations/${paymentId}/resolve`, data),
+  getStage30Receivables: (params) => api.get('/financial/stage30/receivables', { params }),
+  listStage30Payables: (params) => api.get('/financial/stage30/payables', { params }),
+  payStage30Invoice: (invoiceId, data) => api.post(`/financial/stage30/payables/${invoiceId}/pay`, data),
+  getStage30CashFlow: (params) => api.get('/financial/stage30/cash-flow', { params }),
+  getStage30PropertyPnL: (params) => api.get('/financial/stage30/property-pnl', { params }),
+  listStage30Budgets: (params) => api.get('/financial/stage30/budgets', { params }),
+  createStage30Budget: (data) => api.post('/financial/stage30/budgets', data),
+  reviewStage30Budget: (budgetId, data) => api.post(`/financial/stage30/budgets/${budgetId}/review`, data),
+  reviseStage30Budget: (budgetId, data) => api.post(`/financial/stage30/budgets/${budgetId}/revise`, data),
+  getStage30Report: (params) => api.get('/financial/stage30/reports', { params }),
+  exportStage30ReportBlob: (params) => api.get('/financial/stage30/reports/export', { params, responseType: 'blob' }),
 };
 
 export const accountingService = {
