@@ -104,9 +104,9 @@ class Stage30ControlService {
         params
       ),
       pool.query(
-        `SELECT COALESCE(SUM(CASE WHEN pt.status IN ('COMPLETED', 'PARTIALLY_REFUNDED') AND pt.amount > 0 THEN pt.amount ELSE 0 END), 0)::numeric(14,2) AS gross_collected,
-                COALESCE(SUM(COALESCE(pt.refund_amount, 0)), 0)::numeric(14,2) AS total_refunds,
-                COALESCE(SUM(CASE WHEN pt.status IN ('COMPLETED', 'PARTIALLY_REFUNDED') AND pt.amount > 0 THEN pt.amount - COALESCE(pt.refund_amount, 0) ELSE 0 END), 0)::numeric(14,2) AS net_collected
+        `SELECT COALESCE(SUM(CASE WHEN pt.status IN ('SUCCESS', 'PARTIALLY_REFUNDED', 'REFUNDED') AND pt.amount > 0 THEN pt.amount ELSE 0 END), 0)::numeric(14,2) AS gross_collected,
+                COALESCE(SUM(CASE WHEN pt.status IN ('SUCCESS', 'PARTIALLY_REFUNDED', 'REFUNDED') THEN COALESCE(pt.refund_amount, CASE WHEN pt.status = 'REFUNDED' THEN pt.amount ELSE 0 END) ELSE 0 END), 0)::numeric(14,2) AS total_refunds,
+                COALESCE(SUM(CASE WHEN pt.status IN ('SUCCESS', 'PARTIALLY_REFUNDED') AND pt.amount > 0 THEN GREATEST(0, pt.amount - COALESCE(pt.refund_amount, 0)) ELSE 0 END), 0)::numeric(14,2) AS net_collected
          FROM payment_transactions pt
          JOIN reservations r ON r.id = pt.reservation_id
          WHERE pt.created_at BETWEEN ? AND ? ${pFilter}`,
@@ -122,10 +122,10 @@ class Stage30ControlService {
       ),
       pool.query(
         `SELECT pt.payment_method, COUNT(*)::int AS tx_count,
-                COALESCE(SUM(pt.amount - COALESCE(pt.refund_amount, 0)), 0)::numeric(14,2) AS net_amount
+                COALESCE(SUM(GREATEST(0, pt.amount - COALESCE(pt.refund_amount, 0))), 0)::numeric(14,2) AS net_amount
          FROM payment_transactions pt
          JOIN reservations r ON r.id = pt.reservation_id
-         WHERE pt.status IN ('COMPLETED', 'PARTIALLY_REFUNDED') AND pt.created_at BETWEEN ? AND ? ${pFilter}
+         WHERE pt.status IN ('SUCCESS', 'PARTIALLY_REFUNDED') AND pt.created_at BETWEEN ? AND ? ${pFilter}
          GROUP BY pt.payment_method ORDER BY net_amount DESC`,
         params
       ),
@@ -378,38 +378,51 @@ class Stage30ControlService {
       throw new ValidationError('A unique paymentReference is required.');
     }
 
-    const invRows = rowsOf(
-      await pool.query(
+    const cleanRef = String(paymentReference).trim();
+    const conn = typeof pool.getConnection === 'function' ? await pool.getConnection() : null;
+    const run = async (sql, params = []) => (conn ? (await conn.query(sql, params))[0] : rowsOf(await pool.query(sql, params)));
+
+    let payment;
+    try {
+      if (conn) await conn.beginTransaction();
+
+      const invRows = await run(
         `SELECT si.*, COALESCE((SELECT SUM(sip.amount) FROM supplier_invoice_payments sip WHERE sip.invoice_id = si.id), 0) AS paid_so_far
-         FROM procurement_supplier_invoices si WHERE si.id = ?`,
+         FROM procurement_supplier_invoices si WHERE si.id = ? ${conn ? 'FOR UPDATE' : ''}`,
         [invoiceId]
-      )
-    );
-    if (!invRows.length) throw new NotFoundError(`Supplier invoice #${invoiceId} not found.`);
-    const inv = invRows[0];
-    if (propId && Number(inv.property_id) !== propId) {
-      throw new ForbiddenError('Access denied: Invoice belongs to another property.');
-    }
+      );
+      if (!invRows.length) throw new NotFoundError(`Supplier invoice #${invoiceId} not found.`);
+      const inv = invRows[0];
+      if (propId && Number(inv.property_id) !== propId) {
+        throw new ForbiddenError('Access denied: Invoice belongs to another property.');
+      }
 
-    const remaining = Number((Number(inv.invoiced_amount) - Number(inv.paid_so_far || 0)).toFixed(2));
-    if (amt > remaining) {
-      throw new ValidationError(`Payment amount (${amt}) exceeds remaining payable (${remaining}).`);
-    }
+      const remaining = Number((Number(inv.invoiced_amount) - Number(inv.paid_so_far || 0)).toFixed(2));
+      if (amt > remaining) {
+        throw new ValidationError(`Payment amount (${amt}) exceeds remaining payable (${remaining}).`);
+      }
 
-    const dupRef = rowsOf(await pool.query('SELECT id FROM supplier_invoice_payments WHERE payment_reference = ?', [String(paymentReference).trim()]));
-    if (dupRef.length) throw new ConflictError(`Duplicate paymentReference '${paymentReference}'.`);
+      const dupRef = await run('SELECT id FROM supplier_invoice_payments WHERE payment_reference = ?', [cleanRef]);
+      if (dupRef.length) throw new ConflictError(`Duplicate paymentReference '${paymentReference}'.`);
 
-    const payment = rowsOf(
-      await pool.query(
+      const insRows = await run(
         `INSERT INTO supplier_invoice_payments (invoice_id, supplier_id, property_id, amount, payment_method, payment_reference, recorded_by_id, notes)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-        [invoiceId, inv.supplier_id, inv.property_id, amt, String(paymentMethod).toUpperCase(), String(paymentReference).trim(), user.id, notes || null]
-      )
-    )[0];
+        [invoiceId, inv.supplier_id, inv.property_id, amt, String(paymentMethod).toUpperCase(), cleanRef, user.id, notes || null]
+      );
+      payment = insRows[0];
 
-    const newPaid = Number(inv.paid_so_far || 0) + amt;
-    if (newPaid >= Number(inv.invoiced_amount)) {
-      await pool.query(`UPDATE procurement_supplier_invoices SET status = 'PAID', updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [invoiceId]);
+      const newPaid = Number(inv.paid_so_far || 0) + amt;
+      if (newPaid >= Number(inv.invoiced_amount)) {
+        await run(`UPDATE procurement_supplier_invoices SET status = 'PAID', updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [invoiceId]);
+      }
+
+      if (conn) await conn.commit();
+    } catch (err) {
+      if (conn) await conn.rollback().catch(() => {});
+      throw err;
+    } finally {
+      if (conn) conn.release();
     }
 
     await AuditService.record({
@@ -420,7 +433,7 @@ class Stage30ControlService {
       action: 'SUPPLIER_INVOICE_PAID',
       entityType: 'supplier_invoice_payment',
       entityId: payment.id,
-      newValues: { invoiceId, amount: amt, paymentReference },
+      newValues: { invoiceId, amount: amt, paymentReference: cleanRef },
     }).catch(() => {});
 
     return payment;
@@ -435,14 +448,17 @@ class Stage30ControlService {
 
     const [inflowRes, expOutRes, supOutRes, arRes, apRes] = await Promise.all([
       pool.query(
-        `SELECT COALESCE(SUM(pt.amount - COALESCE(pt.refund_amount, 0)), 0)::numeric(14,2) AS cash_inflows
+        `SELECT COALESCE(SUM(GREATEST(0, pt.amount - COALESCE(pt.refund_amount, 0))), 0)::numeric(14,2) AS cash_inflows
          FROM payment_transactions pt JOIN reservations r ON r.id = pt.reservation_id
-         WHERE pt.status IN ('COMPLETED', 'PARTIALLY_REFUNDED') AND pt.created_at BETWEEN ? AND ? ${propId ? 'AND r.property_id = ?' : ''}`,
+         WHERE pt.status IN ('SUCCESS', 'PARTIALLY_REFUNDED') AND pt.created_at BETWEEN ? AND ? ${propId ? 'AND r.property_id = ?' : ''}`,
         propId ? [range.fromTs, range.toTs, propId] : [range.fromTs, range.toTs]
       ),
       pool.query(
         `SELECT COALESCE(SUM(amount), 0)::numeric(14,2) AS paid_expenses_outflow
-         FROM expenses WHERE status = 'APPROVED' AND payment_status = 'PAID' AND expense_date BETWEEN ? AND ? ${pFilter}`,
+         FROM expenses
+         WHERE status = 'APPROVED' AND payment_status = 'PAID'
+           AND NOT EXISTS (SELECT 1 FROM procurement_supplier_invoices si WHERE si.expense_id = expenses.id)
+           AND expense_date BETWEEN ? AND ? ${pFilter}`,
         propId ? [range.fromDate, range.toDate, propId] : [range.fromDate, range.toDate]
       ),
       pool.query(
@@ -470,7 +486,7 @@ class Stage30ControlService {
         outstandingReceivables: arRes.totalReceivable,
         outstandingPayables: apRes.totalPayable,
       },
-      methodologyNote: 'Cash flow reflects actual settled receipts and actual paid disbursements only. Unpaid supplier invoices and uncollected receivables are reported separately.',
+      methodologyNote: 'Cash flow reflects actual settled receipts and actual paid disbursements only. Invoice-linked expenses are excluded from paidExpenses so supplier_invoice_payments are never double-counted.',
     };
   }
 
@@ -493,7 +509,11 @@ class Stage30ControlService {
       ),
       pool.query(
         `SELECT property_id, category, COALESCE(SUM(amount), 0)::numeric(14,2) AS amount
-         FROM expenses WHERE property_id = ANY(?) AND status = 'APPROVED' AND expense_date BETWEEN ? AND ?
+         FROM expenses
+         WHERE property_id = ANY(?) AND status = 'APPROVED'
+           AND NOT EXISTS (SELECT 1 FROM procurement_supplier_invoices si WHERE si.expense_id = expenses.id)
+           AND category NOT IN ('INVENTORY', 'PROCUREMENT_STOCK')
+           AND expense_date BETWEEN ? AND ?
          GROUP BY property_id, category`,
         [propIds, range.fromDate, range.toDate]
       ),
@@ -546,8 +566,13 @@ class Stage30ControlService {
 
     return {
       period: { fromDate: range.fromDate, toDate: range.toDate },
-      includedCostCategories: ['APPROVED_EXPENSES_BY_CATEGORY', 'INVENTORY_CONSUMPTION_COST'],
-      excludedCostCategories: ['UNAPPROVED_EXPENSES', 'OPEN_PURCHASE_ORDERS', 'DEPRECIATION_TAX_FINANCING'],
+      includedCostCategories: ['APPROVED_DIRECT_OPERATING_EXPENSES', 'INVENTORY_CONSUMPTION_COST'],
+      excludedCostCategories: [
+        'UNAPPROVED_EXPENSES',
+        'OPEN_PURCHASE_ORDERS',
+        'INVOICE_LINKED_AND_INVENTORY_PURCHASE_EXPENSES_EXCLUDED_TO_PREVENT_DOUBLE_COUNTING',
+        'DEPRECIATION_TAX_FINANCING',
+      ],
       properties,
     };
   }
@@ -747,6 +772,15 @@ class Stage30ControlService {
       data = { revenue: rev.summary, cashFlow: cf, receivablesTotal: ar.totalReceivable, payablesTotal: ap.totalPayable };
     }
 
+    const postedRows = rowsOf(await pool.query(`SELECT COUNT(*)::int AS posted_count FROM journal_entries WHERE status = 'POSTED'`));
+    const postedJournalsCount = Number(postedRows[0]?.posted_count || 0);
+    const isBalancedLedger = data?.isBalanced !== undefined ? Boolean(data.isBalanced) : true;
+    const isStatutoryReady = postedJournalsCount > 0 && isBalancedLedger;
+
+    if (postedJournalsCount === 0) {
+      exclusions = `${exclusions} LIMITATION: Zero posted double-entry journal entries exist yet; general ledger statements are incomplete and not statutory-ready.`;
+    }
+
     return {
       metadata: {
         reportType: type,
@@ -755,6 +789,8 @@ class Stage30ControlService {
         currency: 'NGN',
         dataSource,
         exclusions,
+        postedJournalsCount,
+        isStatutoryReady,
         generatedByRole: role,
         generatedAt: new Date().toISOString(),
       },

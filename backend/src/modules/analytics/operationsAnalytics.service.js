@@ -138,7 +138,7 @@ class OperationsAnalyticsService {
       isSuperAdmin
         ? Promise.resolve([])
         : pool.query(
-            `SELECT COALESCE(SUM(CASE WHEN pt.status = 'COMPLETED' AND pt.amount > 0 THEN pt.amount - COALESCE(pt.refund_amount, 0) ELSE 0 END), 0)::numeric(12,2) AS actual_revenue_collected,
+            `SELECT COALESCE(SUM(CASE WHEN pt.status IN ('SUCCESS', 'PARTIALLY_REFUNDED') AND pt.amount > 0 THEN GREATEST(0, pt.amount - COALESCE(pt.refund_amount, 0)) ELSE 0 END), 0)::numeric(12,2) AS actual_revenue_collected,
                     COALESCE(SUM(CASE WHEN pt.status = 'PENDING' THEN pt.amount ELSE 0 END), 0)::numeric(12,2) AS pending_payments
              FROM payment_transactions pt
              JOIN reservations r ON r.id = pt.reservation_id
@@ -256,9 +256,9 @@ class OperationsAnalyticsService {
         ? Promise.resolve([])
         : pool.query(
             `SELECT r.property_id,
-                    COALESCE(SUM(pt.amount - COALESCE(pt.refund_amount, 0)), 0)::numeric(12,2) AS revenue
+                    COALESCE(SUM(GREATEST(0, pt.amount - COALESCE(pt.refund_amount, 0))), 0)::numeric(12,2) AS revenue
              FROM payment_transactions pt JOIN reservations r ON r.id = pt.reservation_id
-             WHERE r.property_id = ANY(?) AND pt.status = 'COMPLETED' AND pt.amount > 0 AND pt.created_at BETWEEN ? AND ?
+             WHERE r.property_id = ANY(?) AND pt.status IN ('SUCCESS', 'PARTIALLY_REFUNDED') AND pt.amount > 0 AND pt.created_at BETWEEN ? AND ?
              GROUP BY r.property_id`,
             [propIds, range.fromTs, range.toTs]
           ),
@@ -665,7 +665,7 @@ class OperationsAnalyticsService {
 
     const [revRes, expRes, expByPropRes, poCommitRes, invLiabRes, unitCountsRes] = await Promise.all([
       pool.query(
-        `SELECT COALESCE(SUM(CASE WHEN pt.status = 'COMPLETED' AND pt.amount > 0 THEN pt.amount - COALESCE(pt.refund_amount, 0) ELSE 0 END), 0)::numeric(12,2) AS cash_revenue_collected
+        `SELECT COALESCE(SUM(CASE WHEN pt.status IN ('SUCCESS', 'PARTIALLY_REFUNDED') AND pt.amount > 0 THEN GREATEST(0, pt.amount - COALESCE(pt.refund_amount, 0)) ELSE 0 END), 0)::numeric(12,2) AS cash_revenue_collected
          FROM payment_transactions pt JOIN reservations r ON r.id = pt.reservation_id
          WHERE pt.created_at BETWEEN ? AND ? ${propId ? 'AND r.property_id = ?' : ''}`,
         rangeParams
