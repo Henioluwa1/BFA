@@ -25,6 +25,12 @@ function rowsOf(res) {
   return [];
 }
 
+function toIsoDate(val) {
+  if (!val) return null;
+  if (val instanceof Date && !Number.isNaN(val.getTime())) return val.toISOString().slice(0, 10);
+  return String(val).slice(0, 10);
+}
+
 class Stage31OperationsService {
   static enforceRole(user, allowed = VIEW_ROLES, label = 'access accounting operations') {
     const role = String(user?.role || '').toUpperCase();
@@ -71,7 +77,7 @@ class Stage31OperationsService {
 
     // 1. Idempotency check
     const existing = rowsOf(
-      await pool.query('SELECT * FROM subledger_posting_records WHERE idempotency_key = ?', [idempotencyKey])
+      await pool.query('SELECT * FROM accounting_subledger_posting_records WHERE idempotency_key = ?', [idempotencyKey])
     );
     if (existing.length && existing[0].status === 'POSTED') {
       return { deduplicated: true, record: existing[0] };
@@ -140,11 +146,12 @@ class Stage31OperationsService {
       }
 
       const recRows = await run(
-        `INSERT INTO subledger_posting_records (idempotency_key, source_type, source_id, journal_entry_id, status, posted_at)
-         VALUES (?, ?, ?, ?, 'POSTED', CURRENT_TIMESTAMP)
-         ON CONFLICT (idempotency_key) DO UPDATE SET journal_entry_id = EXCLUDED.journal_entry_id, status = 'POSTED', posted_at = CURRENT_TIMESTAMP
+        `INSERT INTO accounting_subledger_posting_records
+          (source_module, source_entity_type, source_entity_id, source_event_type, idempotency_key, journal_entry_id, accounting_period_id, property_id, status, amount, service_date, reconciled_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'POSTED', ?, ?, CURRENT_TIMESTAMP)
+         ON CONFLICT (idempotency_key) DO UPDATE SET journal_entry_id = EXCLUDED.journal_entry_id, status = 'POSTED', reconciled_at = CURRENT_TIMESTAMP
          RETURNING *`,
-        [idempotencyKey, sourceType, sourceId, je.id]
+        [sourceModule, sourceType, String(sourceId), sourceType, idempotencyKey, je.id, period.id, propertyId || null, totalAmount, cleanDate]
       );
       rec = recRows[0];
 
@@ -315,7 +322,7 @@ class Stage31OperationsService {
       pool.query('SELECT id, reservation_id, transaction_reference, amount, status, payment_method, created_at FROM payment_transactions ORDER BY id'),
       pool.query('SELECT id, expense_code, property_id, category, amount, status, payment_status, expense_date FROM expenses ORDER BY id'),
       pool.query('SELECT id, period_name, start_date, end_date, status FROM accounting_periods'),
-      pool.query(`SELECT source_type, source_id, journal_entry_id FROM subledger_posting_records WHERE status = 'POSTED'`),
+      pool.query(`SELECT source_entity_type AS source_type, source_entity_id AS source_id, journal_entry_id FROM accounting_subledger_posting_records WHERE status = 'POSTED'`),
     ]);
 
     const periods = rowsOf(periodRows);
@@ -327,11 +334,11 @@ class Stage31OperationsService {
       payByRes.set(Number(p.reservation_id), list);
     }
 
-    const findPeriod = (dateStr) => {
-      const d = String(dateStr).slice(0, 10);
+    const findPeriod = (dateVal) => {
+      const d = toIsoDate(dateVal);
       return periods.find((p) => {
-        const s = String(p.start_date).slice(0, 10);
-        const e = String(p.end_date).slice(0, 10);
+        const s = toIsoDate(p.start_date);
+        const e = toIsoDate(p.end_date);
         return d >= s && d <= e;
       });
     };
@@ -364,7 +371,7 @@ class Stage31OperationsService {
         sourceId: r.id,
         sourceReference: r.reservation_code,
         propertyId: r.property_id,
-        transactionDate: String(r.created_at).slice(0, 10),
+        transactionDate: toIsoDate(r.created_at),
         amount: Number(r.total_amount || 0),
         classification,
         evidence,
@@ -389,7 +396,7 @@ class Stage31OperationsService {
         sourceId: p.id,
         sourceReference: p.transaction_reference,
         propertyId: null,
-        transactionDate: String(p.created_at).slice(0, 10),
+        transactionDate: toIsoDate(p.created_at),
         amount: Number(p.amount || 0),
         classification,
         evidence,
@@ -400,7 +407,7 @@ class Stage31OperationsService {
     // Classify Expenses
     for (const e of rowsOf(expRows)) {
       const key = `EXPENSE:${e.id}`;
-      const expDate = String(e.expense_date).slice(0, 10);
+      const expDate = toIsoDate(e.expense_date);
       const period = findPeriod(expDate);
       let classification = 'ELIGIBLE_FOR_POSTING';
       let evidence = `Approved expense ${e.expense_code} (${e.category}, payment_status=${e.payment_status}).`;
@@ -712,10 +719,10 @@ class Stage31OperationsService {
     const [jeRes, obRes, excRes, expUnpostedRes, tb, recon] = await Promise.all([
       pool.query(`SELECT COUNT(*)::int AS cnt FROM journal_entries WHERE status = 'POSTED'`),
       pool.query(`SELECT COUNT(*)::int AS cnt FROM opening_balance_exercises WHERE status = 'POSTED'`),
-      pool.query(`SELECT COUNT(*)::int AS cnt FROM subledger_posting_exceptions WHERE status = 'OPEN'`),
+      pool.query(`SELECT COUNT(*)::int AS cnt FROM accounting_posting_exceptions WHERE status = 'OPEN'`),
       pool.query(
         `SELECT COUNT(*)::int AS cnt FROM expenses e
-         WHERE e.status = 'APPROVED' AND NOT EXISTS (SELECT 1 FROM subledger_posting_records spr WHERE spr.source_type = 'EXPENSE' AND spr.source_id = e.id AND spr.status = 'POSTED')`
+         WHERE e.status = 'APPROVED' AND NOT EXISTS (SELECT 1 FROM accounting_subledger_posting_records spr WHERE spr.source_entity_type = 'EXPENSE' AND spr.source_entity_id = e.id::text AND spr.status = 'POSTED')`
       ),
       AccountingRepository.getTrialBalanceSummary({ propertyId: propId }),
       this.runSubledgerReconciliation({ propertyId: propId }, user),
