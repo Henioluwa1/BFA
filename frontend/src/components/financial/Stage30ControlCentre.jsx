@@ -208,7 +208,7 @@ export default function Stage30ControlCentre({ propertyFilter, fromDate, toDate 
                       <tr><td colSpan="7" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>No payment records in scope.</td></tr>
                     ) : recons.map((r) => (
                       <tr key={r.payment_id}>
-                        <td><code>{r.transaction_ref || `#${r.payment_id}`}</code> {r.isDuplicateReference && <Badge variant="danger">DUP</Badge>}</td>
+                        <td><code>{r.transaction_reference || `#${r.payment_id}`}</code> {r.isDuplicateReference && <Badge variant="danger">DUP</Badge>}</td>
                         <td>{r.reservation_code} • {r.tenant_name}</td>
                         <td>{r.property_name} ({r.unit_number})</td>
                         <td>{r.payment_method}</td>

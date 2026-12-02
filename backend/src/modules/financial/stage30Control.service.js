@@ -165,12 +165,12 @@ class Stage30ControlService {
 
     const rows = rowsOf(
       await pool.query(
-        `SELECT pt.id AS payment_id, pt.transaction_ref, pt.payment_method, pt.amount, pt.refund_amount,
+        `SELECT pt.id AS payment_id, pt.transaction_reference, pt.payment_method, pt.amount, pt.refund_amount,
                 pt.status AS payment_status, pt.created_at AS payment_date,
                 r.id AS reservation_id, r.reservation_code, r.tenant_name, r.property_id, p.name AS property_name, a.unit_number,
                 COALESCE(pr.reconciliation_status, 'UNRECONCILED') AS reconciliation_status,
                 pr.discrepancy_amount, pr.discrepancy_reason, pr.resolution_notes, pr.reconciled_at, pr.resolved_at,
-                (SELECT COUNT(*)::int FROM payment_transactions pt2 WHERE pt2.transaction_ref = pt.transaction_ref AND pt2.transaction_ref IS NOT NULL) AS ref_occurrences
+                (SELECT COUNT(*)::int FROM payment_transactions pt2 WHERE pt2.transaction_reference = pt.transaction_reference AND pt2.transaction_reference IS NOT NULL) AS ref_occurrences
          FROM payment_transactions pt
          JOIN reservations r ON r.id = pt.reservation_id
          JOIN properties p ON p.id = r.property_id
@@ -234,7 +234,7 @@ class Stage30ControlService {
            reconciled_at = CURRENT_TIMESTAMP,
            updated_at = CURRENT_TIMESTAMP
          RETURNING *`,
-        [paymentId, nextStatus, providerReference || pay.transaction_ref || null, expected, matched, discAmt, discrepancyReason || null, user.id]
+        [paymentId, nextStatus, providerReference || pay.transaction_reference || null, expected, matched, discAmt, discrepancyReason || null, user.id]
       )
     )[0];
 
