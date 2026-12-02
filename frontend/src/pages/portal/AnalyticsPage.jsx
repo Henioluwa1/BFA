@@ -20,7 +20,7 @@ export default function AnalyticsPage() {
   const [activeTab, setActiveTab] = useState('overview');
   const [loading, setLoading] = useState(false);
   const role = String(user?.role || '').toUpperCase();
-  const canViewLegacy = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'].includes(role);
+  const canViewLegacy = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'].includes(role);
 
   // Filters
   const [propertyFilter, setPropertyFilter] = useState(activePropertyId || 'all');

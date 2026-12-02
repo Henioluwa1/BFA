@@ -31,13 +31,20 @@ router.post('/operational/finalize', requireAuth, requireRoles(...MANAGEMENT_ROL
 router.post('/operational/requests', requireAuth, requireRoles(...MANAGEMENT_ROLES), ReportsController.requestOperationalReport);
 router.get('/operational/requests', requireAuth, requireRoles(...ALL_OPERATIONAL_ROLES), ReportsController.listOperationalReportRequests);
 
+const FINANCIAL_REPORT_ROLES = [
+  'OWNER',
+  'ADMIN',
+  'OPERATIONS_MANAGER',
+  'MANAGER',
+];
+
 // ─── Existing Module Reports (Preserved with backward compatibility) ───
 router.get('/reservations', requireAuth, requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF', 'AGENT'), ReportsController.getReservations);
-router.get('/financial', requireAuth, requireRoles(...MANAGEMENT_ROLES), ReportsController.getFinancial);
-router.get('/payments', requireAuth, requireRoles(...MANAGEMENT_ROLES), ReportsController.getPayments);
-router.get('/expenses', requireAuth, requireRoles(...MANAGEMENT_ROLES), ReportsController.getExpenses);
+router.get('/financial', requireAuth, requireRoles(...FINANCIAL_REPORT_ROLES), ReportsController.getFinancial);
+router.get('/payments', requireAuth, requireRoles(...FINANCIAL_REPORT_ROLES), ReportsController.getPayments);
+router.get('/expenses', requireAuth, requireRoles(...FINANCIAL_REPORT_ROLES), ReportsController.getExpenses);
 router.get('/agents', requireAuth, requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'AGENT'), ReportsController.getAgents);
-router.get('/commissions', requireAuth, requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'AGENT'), ReportsController.getCommissions);
+router.get('/commissions', requireAuth, requireRoles(...FINANCIAL_REPORT_ROLES, 'AGENT'), ReportsController.getCommissions);
 router.get('/maintenance', requireAuth, requireRoles(...MANAGEMENT_ROLES), ReportsController.getMaintenance);
 router.get('/inspections', requireAuth, requireRoles(...MANAGEMENT_ROLES), ReportsController.getInspections);
 router.get('/stage28/export', requireAuth, requireRoles(...MANAGEMENT_ROLES), AnalyticsController.exportManagementReport);

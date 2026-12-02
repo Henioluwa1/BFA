@@ -4,6 +4,7 @@ const AuditService = require('../../core/audit/audit.service');
 const { ForbiddenError, ValidationError } = require('../../core/errors/apiError');
 
 const MANAGEMENT_ROLES = ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'MANAGER', 'OPERATIONS_MANAGER'];
+const FINANCIAL_MANAGEMENT_ROLES = ['ADMIN', 'OWNER', 'MANAGER', 'OPERATIONS_MANAGER'];
 const FRONT_OFFICE_ROLES = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST'];
 const GLOBAL_ROLES = ['SUPER_ADMIN', 'ADMIN', 'OWNER'];
 
@@ -93,7 +94,8 @@ class OperationsAnalyticsService {
   }
 
   static async getExecutiveDashboard(query, user) {
-    this.enforceRole(user, MANAGEMENT_ROLES, 'view the management executive dashboard');
+    const role = this.enforceRole(user, MANAGEMENT_ROLES, 'view the management executive dashboard');
+    const isSuperAdmin = role === 'SUPER_ADMIN';
     const propId = this.resolveAuthorizedPropertyId(user, query.propertyId);
     const range = resolveDateRange(query);
 
@@ -127,33 +129,39 @@ class OperationsAnalyticsService {
       pool.query(
         `SELECT COUNT(*)::int AS reservation_volume,
                 SUM(CASE WHEN status IN ('CHECKED_IN', 'COMPLETED') THEN 1 ELSE 0 END)::int AS check_in_volume,
-                SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)::int AS check_out_volume,
-                COALESCE(SUM(CASE WHEN status != 'CANCELLED' THEN GREATEST(0, total_amount - paid_amount) ELSE 0 END), 0)::numeric(12,2) AS outstanding_balances
+                SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)::int AS check_out_volume${isSuperAdmin ? '' : `,
+                COALESCE(SUM(CASE WHEN status != 'CANCELLED' THEN GREATEST(0, total_amount - paid_amount) ELSE 0 END), 0)::numeric(12,2) AS outstanding_balances`}
          FROM reservations
          WHERE created_at BETWEEN ? AND ? ${pFilter}`,
         rangeParams
       ),
-      pool.query(
-        `SELECT COALESCE(SUM(CASE WHEN pt.status = 'COMPLETED' AND pt.amount > 0 THEN pt.amount - COALESCE(pt.refund_amount, 0) ELSE 0 END), 0)::numeric(12,2) AS actual_revenue_collected,
-                COALESCE(SUM(CASE WHEN pt.status = 'PENDING' THEN pt.amount ELSE 0 END), 0)::numeric(12,2) AS pending_payments
-         FROM payment_transactions pt
-         JOIN reservations r ON r.id = pt.reservation_id
-         WHERE pt.created_at BETWEEN ? AND ? ${propId ? 'AND r.property_id = ?' : ''}`,
-        rangeParams
-      ),
-      pool.query(
-        `SELECT COALESCE(SUM(CASE WHEN status = 'APPROVED' THEN amount ELSE 0 END), 0)::numeric(12,2) AS approved_expenses,
-                COALESCE(SUM(CASE WHEN status IN ('DRAFT', 'RECORDED') THEN amount ELSE 0 END), 0)::numeric(12,2) AS unapproved_expenses
-         FROM expenses
-         WHERE expense_date BETWEEN ? AND ? AND status != 'VOIDED' ${pFilter}`,
-        dateRangeParams
-      ),
-      pool.query(
-        `SELECT COALESCE(SUM(CASE WHEN status IN ('APPROVED', 'SENT_TO_SUPPLIER', 'PARTIALLY_RECEIVED') THEN total_amount ELSE 0 END), 0)::numeric(12,2) AS open_commitments
-         FROM purchase_orders
-         WHERE created_at BETWEEN ? AND ? ${pFilter}`,
-        rangeParams
-      ),
+      isSuperAdmin
+        ? Promise.resolve([])
+        : pool.query(
+            `SELECT COALESCE(SUM(CASE WHEN pt.status = 'COMPLETED' AND pt.amount > 0 THEN pt.amount - COALESCE(pt.refund_amount, 0) ELSE 0 END), 0)::numeric(12,2) AS actual_revenue_collected,
+                    COALESCE(SUM(CASE WHEN pt.status = 'PENDING' THEN pt.amount ELSE 0 END), 0)::numeric(12,2) AS pending_payments
+             FROM payment_transactions pt
+             JOIN reservations r ON r.id = pt.reservation_id
+             WHERE pt.created_at BETWEEN ? AND ? ${propId ? 'AND r.property_id = ?' : ''}`,
+            rangeParams
+          ),
+      isSuperAdmin
+        ? Promise.resolve([])
+        : pool.query(
+            `SELECT COALESCE(SUM(CASE WHEN status = 'APPROVED' THEN amount ELSE 0 END), 0)::numeric(12,2) AS approved_expenses,
+                    COALESCE(SUM(CASE WHEN status IN ('DRAFT', 'RECORDED') THEN amount ELSE 0 END), 0)::numeric(12,2) AS unapproved_expenses
+             FROM expenses
+             WHERE expense_date BETWEEN ? AND ? AND status != 'VOIDED' ${pFilter}`,
+            dateRangeParams
+          ),
+      isSuperAdmin
+        ? Promise.resolve([])
+        : pool.query(
+            `SELECT COALESCE(SUM(CASE WHEN status IN ('APPROVED', 'SENT_TO_SUPPLIER', 'PARTIALLY_RECEIVED') THEN total_amount ELSE 0 END), 0)::numeric(12,2) AS open_commitments
+             FROM purchase_orders
+             WHERE created_at BETWEEN ? AND ? ${pFilter}`,
+            rangeParams
+          ),
       pool.query(
         `SELECT SUM(CASE WHEN status IN ('OPEN', 'IN_PROGRESS') THEN 1 ELSE 0 END)::int AS open_work_orders,
                 COUNT(*)::int AS total_work_orders
@@ -195,12 +203,16 @@ class OperationsAnalyticsService {
         occupancyRatePct,
       },
       reservations: extractRows(resRes)[0] || {},
-      financials: {
-        ...(extractRows(payRes)[0] || {}),
-        ...(extractRows(expRes)[0] || {}),
-        ...(extractRows(poRes)[0] || {}),
-        note: 'Actual revenue reflects completed payment_transactions; procurement commitments reflect open approved POs separately from approved expenses.',
-      },
+      ...(isSuperAdmin
+        ? {}
+        : {
+            financials: {
+              ...(extractRows(payRes)[0] || {}),
+              ...(extractRows(expRes)[0] || {}),
+              ...(extractRows(poRes)[0] || {}),
+              note: 'Actual revenue reflects completed payment_transactions; procurement commitments reflect open approved POs separately from approved expenses.',
+            },
+          }),
       operations: {
         ...(extractRows(maintRes)[0] || {}),
         ...(extractRows(hkRes)[0] || {}),
@@ -210,7 +222,8 @@ class OperationsAnalyticsService {
   }
 
   static async getPropertyComparison(query, user) {
-    this.enforceRole(user, MANAGEMENT_ROLES, 'view property performance comparison');
+    const role = this.enforceRole(user, MANAGEMENT_ROLES, 'view property performance comparison');
+    const isSuperAdmin = role === 'SUPER_ADMIN';
     const propId = this.resolveAuthorizedPropertyId(user, query.propertyId);
     const range = resolveDateRange(query);
 
@@ -239,19 +252,23 @@ class OperationsAnalyticsService {
          FROM reservations WHERE property_id = ANY(?) AND created_at BETWEEN ? AND ? GROUP BY property_id`,
         [propIds, range.fromTs, range.toTs]
       ),
-      pool.query(
-        `SELECT r.property_id,
-                COALESCE(SUM(pt.amount - COALESCE(pt.refund_amount, 0)), 0)::numeric(12,2) AS revenue
-         FROM payment_transactions pt JOIN reservations r ON r.id = pt.reservation_id
-         WHERE r.property_id = ANY(?) AND pt.status = 'COMPLETED' AND pt.amount > 0 AND pt.created_at BETWEEN ? AND ?
-         GROUP BY r.property_id`,
-        [propIds, range.fromTs, range.toTs]
-      ),
-      pool.query(
-        `SELECT property_id, COALESCE(SUM(amount), 0)::numeric(12,2) AS expenses
-         FROM expenses WHERE property_id = ANY(?) AND status != 'VOIDED' AND expense_date BETWEEN ? AND ? GROUP BY property_id`,
-        [propIds, range.fromDate, range.toDate]
-      ),
+      isSuperAdmin
+        ? Promise.resolve([])
+        : pool.query(
+            `SELECT r.property_id,
+                    COALESCE(SUM(pt.amount - COALESCE(pt.refund_amount, 0)), 0)::numeric(12,2) AS revenue
+             FROM payment_transactions pt JOIN reservations r ON r.id = pt.reservation_id
+             WHERE r.property_id = ANY(?) AND pt.status = 'COMPLETED' AND pt.amount > 0 AND pt.created_at BETWEEN ? AND ?
+             GROUP BY r.property_id`,
+            [propIds, range.fromTs, range.toTs]
+          ),
+      isSuperAdmin
+        ? Promise.resolve([])
+        : pool.query(
+            `SELECT property_id, COALESCE(SUM(amount), 0)::numeric(12,2) AS expenses
+             FROM expenses WHERE property_id = ANY(?) AND status != 'VOIDED' AND expense_date BETWEEN ? AND ? GROUP BY property_id`,
+            [propIds, range.fromDate, range.toDate]
+          ),
       pool.query(
         `SELECT property_id, COUNT(*)::int AS hk_tasks,
                 SUM(CASE WHEN reclean_count > 0 THEN 1 ELSE 0 END)::int AS failed_or_reclean,
@@ -265,13 +282,15 @@ class OperationsAnalyticsService {
          FROM maintenance_requests WHERE property_id = ANY(?) AND created_at BETWEEN ? AND ? GROUP BY property_id`,
         [propIds, range.fromTs, range.toTs]
       ),
-      pool.query(
-        `SELECT s.property_id, COALESCE(SUM(ABS(m.quantity_delta) * m.unit_cost), 0)::numeric(12,2) AS consumption_cost
-         FROM inventory_ledger_movements m JOIN inventory_stores s ON s.id = m.store_id
-         WHERE s.property_id = ANY(?) AND m.movement_type IN ('HOUSEKEEPING_CONSUMPTION', 'MAINTENANCE_CONSUMPTION') AND m.created_at BETWEEN ? AND ?
-         GROUP BY s.property_id`,
-        [propIds, range.fromTs, range.toTs]
-      ),
+      isSuperAdmin
+        ? Promise.resolve([])
+        : pool.query(
+            `SELECT s.property_id, COALESCE(SUM(ABS(m.quantity_delta) * m.unit_cost), 0)::numeric(12,2) AS consumption_cost
+             FROM inventory_ledger_movements m JOIN inventory_stores s ON s.id = m.store_id
+             WHERE s.property_id = ANY(?) AND m.movement_type IN ('HOUSEKEEPING_CONSUMPTION', 'MAINTENANCE_CONSUMPTION') AND m.created_at BETWEEN ? AND ?
+             GROUP BY s.property_id`,
+            [propIds, range.fromTs, range.toTs]
+          ),
     ]);
 
     const byProp = (rows) => new Map(extractRows(rows).map((r) => [Number(r.property_id), r]));
@@ -308,10 +327,14 @@ class OperationsAnalyticsService {
           checkInVolume: Number(r.checkins || 0),
           checkOutVolume: Number(r.checkouts || 0),
           avgStayNights: r.avg_stay_nights || null,
-          revenue: rev,
-          avgBookingValue: resCount > 0 ? Number((rev / resCount).toFixed(2)) : 0,
-          expenses: Number(mExp.get(Number(p.id))?.expenses || 0),
-          inventoryConsumptionCost: Number(mInv.get(Number(p.id))?.consumption_cost || 0),
+          ...(isSuperAdmin
+            ? {}
+            : {
+                revenue: rev,
+                avgBookingValue: resCount > 0 ? Number((rev / resCount).toFixed(2)) : 0,
+                expenses: Number(mExp.get(Number(p.id))?.expenses || 0),
+                inventoryConsumptionCost: Number(mInv.get(Number(p.id))?.consumption_cost || 0),
+              }),
           hkTasks: hkCount,
           avgHkTurnaroundMins: hk.avg_turnaround_mins || null,
           inspectionFailureRatePct: hkCount > 0 ? Number(((Number(hk.failed_or_reclean || 0) / hkCount) * 100).toFixed(1)) : 0,
@@ -442,10 +465,19 @@ class OperationsAnalyticsService {
       ),
     ]);
 
+    const isSuperAdmin = role === 'SUPER_ADMIN';
+    const summaryRow = { ...(extractRows(summaryRes)[0] || {}) };
+    const categoryRows = extractRows(catRes).map((c) => {
+      if (!isSuperAdmin) return c;
+      const { cost, ...rest } = c;
+      return rest;
+    });
+    if (isSuperAdmin) delete summaryRow.total_maintenance_cost;
+
     return {
       period: { fromDate: range.fromDate, toDate: range.toDate },
-      summary: extractRows(summaryRes)[0] || {},
-      byCategory: extractRows(catRes),
+      summary: summaryRow,
+      byCategory: categoryRows,
       dispatchMetrics: extractRows(dispRes)[0] || {},
       technicianWorkload: extractRows(techRes).map((t) => (role === 'OWNER' ? { name: 'Technician (Aggregated)', assigned_count: t.assigned_count, resolved_count: t.resolved_count } : t)),
     };
@@ -528,7 +560,8 @@ class OperationsAnalyticsService {
   }
 
   static async getInventoryProcurementAnalytics(query, user) {
-    this.enforceRole(user, MANAGEMENT_ROLES, 'view inventory and procurement analytics');
+    const role = this.enforceRole(user, MANAGEMENT_ROLES, 'view inventory and procurement analytics');
+    const isSuperAdmin = role === 'SUPER_ADMIN';
     const propId = this.resolveAuthorizedPropertyId(user, query.propertyId);
     const range = resolveDateRange(query);
 
@@ -588,20 +621,41 @@ class OperationsAnalyticsService {
       ),
     ]);
 
+    const valRow = extractRows(valRes)[0] || { stocked_skus: 0, stock_valuation: 0 };
+    const grnRow = extractRows(grnRes)[0] || {};
+    const movements = extractRows(consRes);
+    const prs = extractRows(prRes);
+    const pos = extractRows(poRes);
+
+    if (isSuperAdmin) {
+      return {
+        period: { fromDate: range.fromDate, toDate: range.toDate },
+        valuation: { stocked_skus: valRow.stocked_skus ?? 0 },
+        movementsByType: movements.map(({ total_value, ...rest }) => rest),
+        activeAlerts: extractRows(alertRes),
+        purchaseRequests: prs.map(({ total, ...rest }) => rest),
+        purchaseOrders: pos.map(({ total, ...rest }) => rest),
+        goodsReceipts: {
+          grn_count: grnRow.grn_count ?? 0,
+          partial_deliveries: grnRow.partial_deliveries ?? 0,
+        },
+      };
+    }
+
     return {
       period: { fromDate: range.fromDate, toDate: range.toDate },
-      valuation: extractRows(valRes)[0] || { stocked_skus: 0, stock_valuation: 0 },
-      movementsByType: extractRows(consRes),
+      valuation: valRow,
+      movementsByType: movements,
       activeAlerts: extractRows(alertRes),
-      purchaseRequests: extractRows(prRes),
-      purchaseOrders: extractRows(poRes),
-      goodsReceipts: extractRows(grnRes)[0] || {},
+      purchaseRequests: prs,
+      purchaseOrders: pos,
+      goodsReceipts: grnRow,
       invoices: extractRows(invRes)[0] || {},
     };
   }
 
   static async getFinancialCostAnalytics(query, user) {
-    this.enforceRole(user, MANAGEMENT_ROLES, 'view financial and operational cost analytics');
+    this.enforceRole(user, FINANCIAL_MANAGEMENT_ROLES, 'view financial and operational cost analytics');
     const propId = this.resolveAuthorizedPropertyId(user, query.propertyId);
     const range = resolveDateRange(query);
 
@@ -809,9 +863,12 @@ class OperationsAnalyticsService {
   }
 
   static async exportManagementReport({ reportType = 'executive', format = 'pdf', propertyId, preset, fromDate, toDate }, user, req = null) {
-    this.enforceRole(user, MANAGEMENT_ROLES, 'export management reports');
+    const role = this.enforceRole(user, MANAGEMENT_ROLES, 'export management reports');
     const propId = this.resolveAuthorizedPropertyId(user, propertyId);
     const type = String(reportType || 'executive').toLowerCase();
+    if (role === 'SUPER_ADMIN' && type === 'financial') {
+      throw new ForbiddenError("Access denied: Role 'SUPER_ADMIN' is not authorized to export financial reports.");
+    }
     const fmt = String(format || 'pdf').toLowerCase();
     if (!['pdf', 'csv'].includes(fmt)) throw new ValidationError('format must be pdf or csv.');
 

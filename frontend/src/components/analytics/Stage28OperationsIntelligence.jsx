@@ -41,9 +41,11 @@ export default function Stage28OperationsIntelligence() {
   const { addToast } = useToast();
 
   const role = String(user?.role || '').toUpperCase();
+  const isSuperAdmin = role === 'SUPER_ADMIN';
   const isMgmt = MGMT_ROLES.includes(role);
   const isReceptionist = role === 'RECEPTIONIST';
   const isStaff = role === 'STAFF';
+  const visibleSubTabs = isSuperAdmin ? SUBTABS.filter((t) => t.key !== 'financial') : SUBTABS;
 
   const [subTab, setSubTab] = useState('executive');
   const [preset, setPreset] = useState('this_month');
@@ -206,7 +208,7 @@ export default function Stage28OperationsIntelligence() {
           )}
 
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-            {SUBTABS.map((t) => (
+            {visibleSubTabs.map((t) => (
               <Button key={t.key} size="small" variant={subTab === t.key ? 'primary' : 'outline'} onClick={() => setSubTab(t.key)}>
                 {t.label}
               </Button>
@@ -229,9 +231,13 @@ export default function Stage28OperationsIntelligence() {
                   { l: 'Occupancy Rate', v: `${data.apartments?.occupancyRatePct ?? 0}% (${data.apartments?.occupied ?? 0})` },
                   { l: 'Available / Cleaning / Maint', v: `${data.apartments?.available ?? 0} / ${data.apartments?.awaitingCleaning ?? 0} / ${data.apartments?.underMaintenance ?? 0}` },
                   { l: 'Reservations (In / Out)', v: `${data.reservations?.reservation_volume ?? 0} (${data.reservations?.check_in_volume ?? 0} / ${data.reservations?.check_out_volume ?? 0})` },
-                  { l: 'Actual Revenue Collected', v: formatNaira(data.financials?.actual_revenue_collected || 0) },
-                  { l: 'Approved Expenses', v: formatNaira(data.financials?.approved_expenses || 0) },
-                  { l: 'Open PO Commitments', v: formatNaira(data.financials?.open_commitments || 0) },
+                  ...(!isSuperAdmin
+                    ? [
+                        { l: 'Actual Revenue Collected', v: formatNaira(data.financials?.actual_revenue_collected || 0) },
+                        { l: 'Approved Expenses', v: formatNaira(data.financials?.approved_expenses || 0) },
+                        { l: 'Open PO Commitments', v: formatNaira(data.financials?.open_commitments || 0) },
+                      ]
+                    : []),
                   { l: 'Open Work Orders / HK', v: `${data.operations?.open_work_orders ?? 0} / ${data.operations?.active_hk_tasks ?? 0}` },
                 ].map((k) => (
                   <Card key={k.l}>
@@ -251,7 +257,11 @@ export default function Stage28OperationsIntelligence() {
               <div style={{ overflowX: 'auto' }}>
                 <table className="data-table">
                   <thead>
-                    <tr><th>Property</th><th>Units</th><th>Occ %</th><th>Ready %</th><th>Res</th><th>Revenue</th><th>Expenses</th><th>HK Mins</th><th>Open Maint</th></tr>
+                    <tr>
+                      <th>Property</th><th>Units</th><th>Occ %</th><th>Ready %</th><th>Res</th>
+                      {!isSuperAdmin && <><th>Revenue</th><th>Expenses</th></>}
+                      <th>HK Mins</th><th>Open Maint</th>
+                    </tr>
                   </thead>
                   <tbody>
                     {(data.properties || []).map((p) => (
@@ -261,8 +271,7 @@ export default function Stage28OperationsIntelligence() {
                         <td>{p.occupancyRatePct}%</td>
                         <td>{p.readinessRatePct}%</td>
                         <td>{p.reservationVolume}</td>
-                        <td>{formatNaira(p.revenue)}</td>
-                        <td>{formatNaira(p.expenses)}</td>
+                        {!isSuperAdmin && <><td>{formatNaira(p.revenue)}</td><td>{formatNaira(p.expenses)}</td></>}
                         <td>{p.avgHkTurnaroundMins ?? '—'}</td>
                         <td>{p.openWorkOrders}</td>
                       </tr>
@@ -306,7 +315,7 @@ export default function Stage28OperationsIntelligence() {
                   { l: 'Avg Resolution (hrs)', v: data.summary?.avg_resolution_hours ?? '—' },
                   { l: 'Avg Dispatch Accept (m)', v: data.dispatchMetrics?.avg_acceptance_mins ?? '—' },
                   { l: 'Geofence Exceptions', v: data.dispatchMetrics?.geofence_exceptions_count ?? 0 },
-                  { l: 'Maintenance Cost', v: formatNaira(data.summary?.total_maintenance_cost || 0) },
+                  ...(!isSuperAdmin ? [{ l: 'Maintenance Cost', v: formatNaira(data.summary?.total_maintenance_cost || 0) }] : []),
                 ].map((k) => (
                   <div key={k.l} style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)' }}>
                     <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>{k.l}</div>
@@ -346,22 +355,38 @@ export default function Stage28OperationsIntelligence() {
             <Card title="Inventory & Procurement Analytics (Stage 2.7)">
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '0.75rem' }}>
                 <div style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)' }}>
-                  <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>Stock Valuation ({data.valuation?.stocked_skus ?? 0} SKUs)</div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>{formatNaira(data.valuation?.stock_valuation || 0)}</div>
+                  <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
+                    {isSuperAdmin ? 'Stocked SKUs' : `Stock Valuation (${data.valuation?.stocked_skus ?? 0} SKUs)`}
+                  </div>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
+                    {isSuperAdmin ? (data.valuation?.stocked_skus ?? 0) : formatNaira(data.valuation?.stock_valuation || 0)}
+                  </div>
                 </div>
                 <div style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)' }}>
                   <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>GRNs Received ({data.goodsReceipts?.grn_count ?? 0})</div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>{formatNaira(data.goodsReceipts?.total_received_value || 0)}</div>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
+                    {isSuperAdmin ? `${data.goodsReceipts?.partial_deliveries ?? 0} Partial` : formatNaira(data.goodsReceipts?.total_received_value || 0)}
+                  </div>
                 </div>
-                <div style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)' }}>
-                  <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>Supplier Invoices ({data.invoices?.invoice_count ?? 0})</div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>{formatNaira(data.invoices?.invoiced_total || 0)}</div>
-                </div>
+                {!isSuperAdmin && (
+                  <div style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)' }}>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>Supplier Invoices ({data.invoices?.invoice_count ?? 0})</div>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>{formatNaira(data.invoices?.invoiced_total || 0)}</div>
+                  </div>
+                )}
+                {isSuperAdmin && (
+                  <div style={{ padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)' }}>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>Active Stock Alerts</div>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
+                      {(data.activeAlerts || []).reduce((acc, a) => acc + Number(a.count || 0), 0)}
+                    </div>
+                  </div>
+                )}
               </div>
             </Card>
           )}
 
-          {subTab === 'financial' && (
+          {subTab === 'financial' && !isSuperAdmin && (
             <Card title="Financial & Operational Cost Analytics">
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '0.75rem' }}>
                 {[

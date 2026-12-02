@@ -20,7 +20,7 @@ router.get('/stage28/housekeeping', requireRoles(...mgmt28), AnalyticsController
 router.get('/stage28/maintenance', requireRoles(...mgmt28), AnalyticsController.getMaintenance);
 router.get('/stage28/workforce', requireRoles(...mgmt28), AnalyticsController.getWorkforce);
 router.get('/stage28/inventory-procurement', requireRoles(...mgmt28), AnalyticsController.getInventoryProcurement);
-router.get('/stage28/financial', requireRoles(...mgmt28), AnalyticsController.getFinancialCost);
+router.get('/stage28/financial', requireRoles('OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'), AnalyticsController.getFinancialCost);
 router.get('/stage28/bottlenecks', requireRoles(...mgmt28), AnalyticsController.getBottlenecks);
 router.get('/stage28/front-office', requireRoles(...mgmt28, 'RECEPTIONIST'), AnalyticsController.getFrontOffice);
 router.get('/stage28/my-performance', requireRoles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'STAFF'), AnalyticsController.getMyPerformance);
