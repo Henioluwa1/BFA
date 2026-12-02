@@ -552,10 +552,11 @@ class ProcurementService {
 
       const grnIns = await conn.query(
         `INSERT INTO goods_receipts (grn_code, idempotency_key, purchase_order_id, supplier_id, property_id, store_id, received_by_id, delivery_status, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'PARTIAL', ?) RETURNING *`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'PARTIAL', ?) RETURNING id, grn_code`,
         [grnCode, idempotencyKey, po.id, po.supplier_id, po.property_id, po.store_id, user.id, notes]
       );
-      const createdGrn = extractRows(grnIns)[0];
+      const grnId = extractInsertId(grnIns);
+      const createdGrn = { id: grnId, grn_code: grnCode, purchase_order_id: po.id, supplier_id: po.supplier_id, property_id: po.property_id, store_id: po.store_id };
 
       for (const rec of items) {
         const poItem = poItemMap.get(Number(rec.po_item_id));

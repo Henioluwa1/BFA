@@ -8,7 +8,7 @@ router.use(requireAuth);
 const allOperational = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'STAFF'];
 const readAll = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF'];
 const managementRoles = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
-const financeRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER'];
+const financeRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
 
 // Catalogue, Stores, Balances & Ledger
 router.get('/categories', requireRoles(...readAll), InventoryController.listCategories);

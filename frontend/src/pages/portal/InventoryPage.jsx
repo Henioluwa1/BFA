@@ -10,7 +10,7 @@ import { useToast } from '../../context/ToastContext';
 import { formatNaira } from '../../utils/currency';
 
 const MANAGER_ROLES = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
-const FINANCE_ROLES = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER'];
+const FINANCE_ROLES = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
 const UOMS = ['PIECES', 'PACKS', 'BOTTLES', 'LITRES', 'MILLILITRES', 'KILOGRAMS', 'GRAMS', 'ROLLS', 'BOXES', 'SETS', 'METRES'];
 
 const TABS = [
