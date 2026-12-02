@@ -282,6 +282,39 @@ export const inspectionService = {
   complete: (id, data) => api.post(`/inspections/${id}/complete`, data),
 };
 
+export const housekeepingService = {
+  listTasks: (params) => api.get('/inspections/housekeeping/tasks', { params }),
+  getTaskDetail: (taskId) => api.get(`/inspections/housekeeping/tasks/${taskId}`),
+  createTask: (data) => api.post('/inspections/housekeeping/tasks', data),
+  getEligibleAttendants: (propertyId) => api.get('/inspections/housekeeping/eligible-attendants', { params: { propertyId } }),
+  assignTask: (taskId, data) => api.post(`/inspections/housekeeping/tasks/${taskId}/assign`, data),
+  acceptTask: (taskId) => api.post(`/inspections/housekeeping/tasks/${taskId}/accept`),
+  startCleaning: (taskId) => api.post(`/inspections/housekeeping/tasks/${taskId}/start`),
+  updateChecklistItem: (taskId, itemId, isCompleted) =>
+    api.patch(`/inspections/housekeeping/tasks/${taskId}/checklist/${itemId}`, { isCompleted }),
+  recordProgress: (taskId, data) => api.post(`/inspections/housekeeping/tasks/${taskId}/progress`, data),
+  uploadEvidence: (taskId, formData) =>
+    api.post(`/inspections/housekeeping/tasks/${taskId}/evidence`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  getEvidenceBlob: (taskId, evidenceId) =>
+    api.get(`/inspections/housekeeping/tasks/${taskId}/evidence/${evidenceId}/stream`, { responseType: 'blob' }),
+  submitEvidenceExemption: (taskId, reason) =>
+    api.post(`/inspections/housekeeping/tasks/${taskId}/evidence-exemptions`, { reason }),
+  reviewEvidenceExemption: (taskId, exemptionId, data) =>
+    api.post(`/inspections/housekeeping/tasks/${taskId}/evidence-exemptions/${exemptionId}/review`, data),
+  submitForInspection: (taskId, notes) =>
+    api.post(`/inspections/housekeeping/tasks/${taskId}/submit-inspection`, { notes }),
+  inspectTask: (taskId, data) => api.post(`/inspections/housekeeping/tasks/${taskId}/inspect`, data),
+  reportDefect: (taskId, data) => api.post(`/inspections/housekeeping/tasks/${taskId}/report-defect`, data),
+  listTemplates: (params) => api.get('/inspections/housekeeping/templates', { params }),
+  createTemplate: (data) => api.post('/inspections/housekeeping/templates', data),
+  deleteTemplate: (templateId) => api.delete(`/inspections/housekeeping/templates/${templateId}`),
+  escalateOverdue: () => api.post('/inspections/housekeeping/escalate-overdue'),
+  getReadinessSummary: (params) => api.get('/inspections/housekeeping/readiness-summary', { params }),
+  getMetrics: (params) => api.get('/inspections/housekeeping/metrics', { params }),
+};
+
 export const reportService = {
   getReservations: (params) => api.get('/reports/reservations', { params }),
   getFinancial: (params) => api.get('/reports/financial', { params }),

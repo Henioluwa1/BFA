@@ -940,6 +940,27 @@ class MaintenanceService {
                   }
                 }
               }
+
+              // Stage 2.6: Release MAINTENANCE_BLOCKED housekeeping tasks back to cleaning/inspection (never directly READY)
+              const [blockedHkRows] = await conn.query(
+                `SELECT id, task_code, submitted_for_inspection_at FROM housekeeping_tasks
+                 WHERE apartment_id = ? AND status = 'MAINTENANCE_BLOCKED'`,
+                [apt.id]
+              );
+              for (const hk of (blockedHkRows || [])) {
+                const nextHkStatus = hk.submitted_for_inspection_at ? 'AWAITING_INSPECTION' : 'RECLEAN_REQUIRED';
+                await conn.query('UPDATE housekeeping_tasks SET status = ?, updated_at = NOW() WHERE id = ?', [nextHkStatus, hk.id]);
+                await conn.query(
+                  `INSERT INTO housekeeping_task_events (task_id, actor_user_id, actor_role, event_type, summary)
+                   VALUES (?, ?, ?, 'MAINTENANCE_CLEARED_RETURNED_TO_HOUSEKEEPING', ?)`,
+                  [
+                    hk.id,
+                    user?.id || null,
+                    user?.role || 'SYSTEM',
+                    `Maintenance work order #${record.issue_code} resolved. Task returned to ${nextHkStatus} (must pass cleaning/inspection before READY).`,
+                  ]
+                );
+              }
             }
           }
         }
@@ -1073,6 +1094,27 @@ class MaintenanceService {
                     );
                   }
                 }
+              }
+
+              // Stage 2.6: Release MAINTENANCE_BLOCKED housekeeping tasks back to cleaning/inspection (never directly READY)
+              const [blockedHkRows] = await conn.query(
+                `SELECT id, task_code, submitted_for_inspection_at FROM housekeeping_tasks
+                 WHERE apartment_id = ? AND status = 'MAINTENANCE_BLOCKED'`,
+                [apt.id]
+              );
+              for (const hk of (blockedHkRows || [])) {
+                const nextHkStatus = hk.submitted_for_inspection_at ? 'AWAITING_INSPECTION' : 'RECLEAN_REQUIRED';
+                await conn.query('UPDATE housekeeping_tasks SET status = ?, updated_at = NOW() WHERE id = ?', [nextHkStatus, hk.id]);
+                await conn.query(
+                  `INSERT INTO housekeeping_task_events (task_id, actor_user_id, actor_role, event_type, summary)
+                   VALUES (?, ?, ?, 'MAINTENANCE_CLEARED_RETURNED_TO_HOUSEKEEPING', ?)`,
+                  [
+                    hk.id,
+                    user?.id || null,
+                    user?.role || 'SYSTEM',
+                    `Maintenance work order #${record.issue_code} resolved. Task returned to ${nextHkStatus} (must pass cleaning/inspection before READY).`,
+                  ]
+                );
               }
             }
           }

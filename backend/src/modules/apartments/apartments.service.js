@@ -598,9 +598,30 @@ class ApartmentsService {
         throw new ConflictError(`Cannot set status to AVAILABLE: Unit is blocked (${activeBlock[0].reason}).`);
       }
 
-      // 4. Operational state progression: cannot skip from MAINTENANCE or DIRTY directly to AVAILABLE
-      if (['MAINTENANCE', 'DIRTY'].includes(unit.status)) {
-        throw new ConflictError(`Unit in '${unit.status}' state cannot bypass cleaning. It must transition through CLEANING and READY before becoming AVAILABLE.`);
+      // 4. Operational state progression: cannot skip from MAINTENANCE, DIRTY, or CLEANING directly to AVAILABLE/READY
+      if (['MAINTENANCE', 'DIRTY', 'CLEANING'].includes(unit.status)) {
+        if (unit.housekeeping_status !== 'INSPECTED_READY' || unit.maintenance_status !== 'OPERATIONAL') {
+          throw new ConflictError(`Unit in '${unit.status}' state cannot become ${normalizedStatus}: housekeeping_status is '${unit.housekeeping_status}' and maintenance_status is '${unit.maintenance_status}'.`);
+        }
+      }
+
+      // 5. Check for active incomplete housekeeping tasks or blocking maintenance requests
+      const activeHk = await pool.query(
+        `SELECT id, task_code, status FROM housekeeping_tasks
+         WHERE apartment_id = ? AND status NOT IN ('COMPLETED', 'CANCELLED') LIMIT 1`,
+        [id]
+      );
+      if (activeHk && activeHk.length > 0) {
+        throw new ConflictError(`Cannot mark unit ${normalizedStatus}: Housekeeping task #${activeHk[0].task_code} is still ${activeHk[0].status}.`);
+      }
+
+      const activeMaint = await pool.query(
+        `SELECT id, issue_code FROM maintenance_requests
+         WHERE apartment_id = ? AND status IN ('OPEN', 'IN_PROGRESS') AND (blocking_unit = 1 OR priority = 'CRITICAL') LIMIT 1`,
+        [id]
+      );
+      if (activeMaint && activeMaint.length > 0) {
+        throw new ConflictError(`Cannot mark unit ${normalizedStatus}: Blocking maintenance work order #${activeMaint[0].issue_code} is still open.`);
       }
     }
 
@@ -904,6 +925,33 @@ class ApartmentsService {
 
     const normHk = housekeepingStatus ? String(housekeepingStatus).toUpperCase() : null;
     const normMaint = maintenanceStatus ? String(maintenanceStatus).toUpperCase() : null;
+    const actorRole = String(user?.role || '').toUpperCase();
+
+    if (normHk === 'INSPECTED_READY') {
+      if (['STAFF', 'RECEPTIONIST'].includes(actorRole)) {
+        throw new ForbiddenError('Access denied: Attendants and receptionists cannot approve final INSPECTED_READY status.');
+      }
+      const effectiveMaint = normMaint || unit.maintenance_status;
+      if (effectiveMaint !== 'OPERATIONAL') {
+        throw new ConflictError(`Cannot approve INSPECTED_READY while unit maintenance_status is '${effectiveMaint}'.`);
+      }
+      const openMaint = await pool.query(
+        `SELECT id, issue_code FROM maintenance_requests
+         WHERE apartment_id = ? AND status IN ('OPEN', 'IN_PROGRESS') AND (blocking_unit = 1 OR priority = 'CRITICAL') LIMIT 1`,
+        [id]
+      );
+      if (openMaint && openMaint.length > 0) {
+        throw new ConflictError(`Cannot approve INSPECTED_READY: Blocking maintenance work order #${openMaint[0].issue_code} is unresolved.`);
+      }
+      const openHk = await pool.query(
+        `SELECT id, task_code, status FROM housekeeping_tasks
+         WHERE apartment_id = ? AND status NOT IN ('COMPLETED', 'CANCELLED') LIMIT 1`,
+        [id]
+      );
+      if (openHk && openHk.length > 0) {
+        throw new ConflictError(`Cannot approve INSPECTED_READY: Active housekeeping task #${openHk[0].task_code} (${openHk[0].status}) must be completed through inspection.`);
+      }
+    }
 
     await ApartmentsRepository.updateReadiness(id, { housekeepingStatus: normHk, maintenanceStatus: normMaint }, user?.id || null);
     const updated = await ApartmentsRepository.findById(id);

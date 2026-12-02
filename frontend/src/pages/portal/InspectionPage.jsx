@@ -10,6 +10,7 @@ import { useProperty } from '../../context/PropertyContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { formatNaira } from '../../utils/currency';
+import HousekeepingWorkspace from '../../components/inspections/HousekeepingWorkspace';
 
 export default function InspectionPage() {
   const navigate = useNavigate();
@@ -23,6 +24,7 @@ export default function InspectionPage() {
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [workspaceTab, setWorkspaceTab] = useState('QUEUE');
 
   // Filters
   const [propertyFilter, setPropertyFilter] = useState(activePropertyId || 'all');
@@ -373,22 +375,43 @@ export default function InspectionPage() {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
             <h1 className="page-title" style={{ margin: 0 }}>
-              Apartment Inspections
+              Housekeeping &amp; Unit Inspections
             </h1>
-            <Badge status="available">PHASE 6 LIFECYCLE</Badge>
+            <Badge status="available">STAGE 2.6 TURNOVER</Badge>
           </div>
           <p className="page-subtitle" style={{ marginTop: '0.35rem' }}>
-            Pre-arrival checks, post-checkout unit assessments, structured damage itemization, and maintenance follow-up.
+            Automated checkout turnover, cleaning execution, 11-area checklists, supervisor quality inspections, and maintenance coordination.
           </p>
         </div>
 
-        {hasPermission('inspections.create') && (
-          <Button variant="primary" size="sm" onClick={handleOpenCreate}>
-            + Schedule Inspection
-          </Button>
-        )}
+        <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+          {[
+            { key: 'QUEUE', label: '🧹 Turnover & Cleaning' },
+            { key: 'TEMPLATES', label: '📋 Checklist Templates' },
+            { key: 'METRICS', label: '📊 Turnover Metrics' },
+            { key: 'INSPECTIONS', label: '🔍 Inspection Records' },
+          ].map((tab) => (
+            <Button
+              key={tab.key}
+              size="small"
+              variant={workspaceTab === tab.key ? 'primary' : 'outline'}
+              onClick={() => setWorkspaceTab(tab.key)}
+            >
+              {tab.label}
+            </Button>
+          ))}
+          {workspaceTab === 'INSPECTIONS' && hasPermission('inspections.create') && (
+            <Button variant="primary" size="small" onClick={handleOpenCreate}>
+              + Schedule Inspection
+            </Button>
+          )}
+        </div>
       </div>
 
+      {workspaceTab !== 'INSPECTIONS' ? (
+        <HousekeepingWorkspace activeTab={workspaceTab} />
+      ) : (
+        <>
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '1rem' }}>
         <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-md)', padding: '1rem' }}>
@@ -490,6 +513,8 @@ export default function InspectionPage() {
           <Table columns={columns} data={inspections} emptyMessage="No inspections found." />
         )}
       </Card>
+        </>
+      )}
 
       {/* Create Inspection Modal */}
       <Modal

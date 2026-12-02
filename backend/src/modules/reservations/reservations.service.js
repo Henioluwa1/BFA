@@ -858,6 +858,7 @@ class ReservationsService {
           userId: req?.user?.id || null,
           userRole: req?.user?.role || 'STAFF',
           userEmail: req?.user?.email || null,
+          turnoverCreated: turnoverResult?.created ? turnoverResult.task : null,
         };
       });
     });
@@ -1236,6 +1237,17 @@ class ReservationsService {
           );
         }
 
+        // 2b. Idempotent automatic turnover cleaning task creation (Stage 2.6)
+        let turnoverResult = null;
+        if (apt) {
+          const HousekeepingService = require('../inspections/housekeeping.service');
+          turnoverResult = await HousekeepingService.createTurnoverTaskOnCheckout(conn, {
+            reservation,
+            apartment: apt,
+            actor: req?.user || null,
+          });
+        }
+
         // 3. Status history
         await ReservationsRepository.recordStatusHistory(
           {
@@ -1259,6 +1271,7 @@ class ReservationsService {
           userId: req?.user?.id || null,
           userRole: req?.user?.role || 'STAFF',
           userEmail: req?.user?.email || null,
+          turnoverCreated: turnoverResult?.created ? turnoverResult.task : null,
         };
       });
     });
@@ -1291,6 +1304,22 @@ class ReservationsService {
         }).catch((err) => logger.warn('Check-out employee activity record failed:', { error: err.message }));
 
         ReceptionistMonitorService.recordCheckOut(postCommitData.userId, postCommitData.propertyId).catch(() => {});
+      }
+
+      if (postCommitData.turnoverCreated) {
+        const HousekeepingService = require('../inspections/housekeeping.service');
+        HousekeepingService.notifyPropertyTeam({
+          propertyId: postCommitData.propertyId,
+          title: `Turnover Cleaning Required: Unit ${postCommitData.turnoverCreated.unit_number || postCommitData.apartmentId}`,
+          message: `Guest checked out (#${postCommitData.reservationCode}). Turnover task ${postCommitData.turnoverCreated.task_code} is ready for assignment.`,
+          eventType: 'TURNOVER_CREATED',
+          metadata: {
+            taskId: postCommitData.turnoverCreated.id,
+            taskCode: postCommitData.turnoverCreated.task_code,
+            apartmentId: postCommitData.apartmentId,
+            reservationId: postCommitData.id,
+          },
+        }).catch(() => {});
       }
     }
 

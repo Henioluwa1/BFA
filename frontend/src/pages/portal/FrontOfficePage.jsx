@@ -16,6 +16,7 @@ import BookingDetailsModal from '../../components/frontOffice/BookingDetailsModa
 import ClientBookingDetailsPanel from '../../components/frontOffice/ClientBookingDetailsPanel';
 import InquiriesWorkspaceTab from '../../components/frontOffice/InquiriesWorkspaceTab';
 import StayExtensionsWorkspaceTab from '../../components/frontOffice/StayExtensionsWorkspaceTab';
+import FrontOfficeReadinessTab from '../../components/frontOffice/FrontOfficeReadinessTab';
 
 export default function FrontOfficePage() {
   const navigate = useNavigate();
@@ -921,76 +922,10 @@ export default function FrontOfficePage() {
           ) : activeTab === 'INQUIRIES' ? (
             <InquiriesWorkspaceTab activePropertyId={propertyFilter} user={user} initialInquiryRef={initialInquiryParam} />
           ) : activeTab === 'HOUSEKEEPING' ? (
-            /* Housekeeping Queue Table */
-            dirtyApartments.length === 0 ? (
-              <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-                No dirty units in housekeeping queue! All units are ready or occupied.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                {dirtyApartments.map((apt) => (
-                  <div
-                    key={apt.id}
-                    style={{
-                      padding: '0.85rem',
-                      background: 'var(--bg-card)',
-                      border: '1px solid var(--border-default)',
-                      borderRadius: 'var(--radius-md)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: '0.5rem',
-                    }}
-                  >
-                    <div>
-                      <div
-                        style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--brand-accent)', cursor: 'pointer' }}
-                        onClick={() => navigate(`/app/apartments?unitId=${apt.id}&propertyId=${apt.property_id}`)}
-                        title="View unit details and status"
-                      >
-                        Unit {apt.unit_number} — {apt.unit_name} ↗
-                      </div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-                        <span
-                          style={{ cursor: 'pointer', color: 'var(--brand-accent)' }}
-                          onClick={() => navigate(`/app/properties?search=${encodeURIComponent(apt.property_name || '')}`)}
-                        >
-                          🏢 {apt.property_name} ↗
-                        </span>
-                        {' • '}Floor: {apt.floor || 1} • Type: {apt.unit_type}
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <span className="badge badge-dirty">DIRTY</span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigate(`/app/inspections?openNew=true&apartmentId=${apt.id}&propertyId=${apt.property_id}`)}
-                      >
-                        📋 Inspect
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigate(`/app/maintenance?openNew=true&apartmentId=${apt.id}&propertyId=${apt.property_id}`)}
-                      >
-                        🔧 Defect
-                      </Button>
-                      {hasPermission('apartments.edit') && (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => setReadinessApartment(apt)}
-                        >
-                          🧽 Room Readiness Desk
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )
+            <FrontOfficeReadinessTab
+              activePropertyId={propertyFilter}
+              onOpenReadiness={hasPermission('apartments.edit') ? (u) => setReadinessApartment(u) : null}
+            />
           ) : dataList.length === 0 ? (
             <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
               No records found for {activeTab.replace('_', ' ')} on {selectedDate}.
