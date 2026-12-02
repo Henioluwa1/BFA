@@ -1564,7 +1564,7 @@ class MaintenanceService {
 
       // 2. Ensure work_order_reference is populated on all attachments before deletion
       await conn.query(
-        'UPDATE operational_evidence_attachments SET work_order_reference = ? WHERE maintenance_id = ? AND (work_order_reference IS NULL OR work_order_reference = "")',
+        "UPDATE operational_evidence_attachments SET work_order_reference = ? WHERE maintenance_id = ? AND (work_order_reference IS NULL OR work_order_reference = '')",
         [record.issue_code, id]
       );
 
