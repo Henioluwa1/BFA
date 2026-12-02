@@ -964,5 +964,32 @@ export const automationService = {
   chat: (data) => api.post('/automation/assistant/chat', data),
 };
 
+export const crmService = {
+  getDashboard: (params) => api.get('/crm/dashboard', { params }),
+  listGuests: (params) => api.get('/crm/guests', { params }),
+  getGuestProfile: (id) => api.get(`/crm/guests/${id}`),
+  updateGuestCrm: (id, data) => api.patch(`/crm/guests/${id}/crm`, data),
+  findDuplicates: (id) => api.get(`/crm/guests/${id}/duplicates`),
+  mergeGuests: (data) => api.post('/crm/guests/merge', data),
+  getGuestJourney: (id) => api.get(`/crm/guests/${id}/journey`),
+  listCommunications: (params) => api.get('/crm/communications', { params }),
+  getCommunicationThread: (id) => api.get(`/crm/communications/${id}`),
+  listServiceRequests: (params) => api.get('/crm/service-requests', { params }),
+  createServiceRequest: (data) => api.post('/crm/service-requests', data),
+  updateServiceRequest: (id, data) => api.patch(`/crm/service-requests/${id}`, data),
+  listFeedback: (params) => api.get('/crm/feedback', { params }),
+  submitFeedback: (data) => api.post('/crm/feedback', data),
+  listComplaints: (params) => api.get('/crm/complaints', { params }),
+  createComplaint: (data) => api.post('/crm/complaints', data),
+  updateComplaint: (id, data) => api.patch(`/crm/complaints/${id}`, data),
+  listLoyaltyTiers: () => api.get('/crm/loyalty/tiers'),
+  saveLoyaltyTier: (data) => api.post('/crm/loyalty/tiers', data),
+  listTemplates: () => api.get('/crm/automation/templates'),
+  updateTemplate: (eventKey, data) => api.patch(`/crm/automation/templates/${eventKey}`, data),
+  triggerAutomation: (data) => api.post('/crm/automation/trigger', data),
+  getReport: (params) => api.get('/crm/reports', { params }),
+  exportReportBlob: (params) => api.get('/crm/reports/export', { params, responseType: 'blob' }),
+};
+
 export { api };
 export default api;

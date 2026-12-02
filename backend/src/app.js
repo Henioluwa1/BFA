@@ -42,6 +42,7 @@ const workforceRoutes = require('./modules/workforce/workforce.routes');
 const contactRoutes = require('./modules/contact/contact.routes');
 const extensionsRoutes = require('./modules/extensions/extensions.routes');
 const ownerOperationsRoutes = require('./modules/ownerOperations/ownerOperations.routes');
+const crmRoutes = require('./modules/crm/crm.routes');
 
 const app = express();
 
@@ -107,6 +108,7 @@ apiV1Router.use('/workforce', workforceRoutes);
 apiV1Router.use('/contact', contactRoutes);
 apiV1Router.use('/extensions', extensionsRoutes);
 apiV1Router.use('/owner-operations', ownerOperationsRoutes);
+apiV1Router.use('/crm', crmRoutes);
 
 app.use('/api/v1', apiV1Router);
 

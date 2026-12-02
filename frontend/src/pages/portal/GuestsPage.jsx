@@ -9,12 +9,16 @@ import { guestService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { formatNaira } from '../../utils/currency';
+import Stage29GuestCrmHub from '../../components/crm/Stage29GuestCrmHub';
 
 export default function GuestsPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
   const { addToast } = useToast();
+  const role = String(user?.role || '').toUpperCase();
+  const canLegacyDirectory = ['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST'].includes(role);
+  const [crmView, setCrmView] = useState('crm'); // 'crm' | 'directory'
 
   const [guests, setGuests] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -65,7 +69,7 @@ export default function GuestsPage() {
   };
 
   useEffect(() => {
-    fetchGuests();
+    if (canLegacyDirectory) fetchGuests();
   }, [statusFilter]);
 
   // Synchronize URL search params for deep-linking
@@ -285,26 +289,45 @@ export default function GuestsPage() {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
             <h1 className="page-title" style={{ margin: 0 }}>
-              Tenants & Guests Directory
+              Guests & CRM Experience Centre
             </h1>
-            <Badge status="available">PHASE 6 DOMAIN</Badge>
+            <Badge status="available">STAGE 2.9 CRM</Badge>
           </div>
           <p className="page-subtitle" style={{ marginTop: '0.35rem' }}>
-            Authoritative guest identity profiles, historical stay records, VIP status tagging, and duplicate merge workflows.
+            Unified guest profiles, journey timelines, communications, service requests, feedback, complaints, and retention.
           </p>
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <Button variant="outline" size="sm" onClick={handleOpenDuplicates}>
-            🔍 Duplicate Manager
-          </Button>
-          {hasPermission('guests.create') && (
-            <Button variant="primary" size="sm" onClick={handleOpenAdd}>
-              + Add New Guest
-            </Button>
+          {canLegacyDirectory && (
+            <>
+              <Button variant={crmView === 'crm' ? 'primary' : 'outline'} size="sm" onClick={() => setCrmView('crm')}>
+                CRM Hub
+              </Button>
+              <Button variant={crmView === 'directory' ? 'primary' : 'outline'} size="sm" onClick={() => setCrmView('directory')}>
+                Guest Records
+              </Button>
+            </>
+          )}
+          {canLegacyDirectory && crmView === 'directory' && (
+            <>
+              <Button variant="outline" size="sm" onClick={handleOpenDuplicates}>
+                🔍 Duplicate Manager
+              </Button>
+              {hasPermission('guests.create') && (
+                <Button variant="primary" size="sm" onClick={handleOpenAdd}>
+                  + Add New Guest
+                </Button>
+              )}
+            </>
           )}
         </div>
       </div>
+
+      {(!canLegacyDirectory || crmView === 'crm') ? (
+        <Stage29GuestCrmHub />
+      ) : (
+        <>
 
       {/* Filter Card */}
       <Card>
@@ -667,6 +690,8 @@ export default function GuestsPage() {
             )}
           </div>
         </Modal>
+      )}
+        </>
       )}
     </div>
   );
