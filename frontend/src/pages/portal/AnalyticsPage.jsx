@@ -8,6 +8,7 @@ import { useProperty } from '../../context/PropertyContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { formatNaira } from '../../utils/currency';
+import Stage28OperationsIntelligence from '../../components/analytics/Stage28OperationsIntelligence';
 
 export default function AnalyticsPage() {
   const { properties, activePropertyId, isAllProperties, activeProperty } = useProperty();
@@ -15,8 +16,11 @@ export default function AnalyticsPage() {
   const { addToast } = useToast();
 
   // Active Tab: 'overview' | 'reservations' | 'apartments' | 'agents' | 'operations'
+  const [viewMode, setViewMode] = useState('stage28'); // 'stage28' | 'legacy'
   const [activeTab, setActiveTab] = useState('overview');
   const [loading, setLoading] = useState(false);
+  const role = String(user?.role || '').toUpperCase();
+  const canViewLegacy = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'].includes(role);
 
   // Filters
   const [propertyFilter, setPropertyFilter] = useState(activePropertyId || 'all');
@@ -96,8 +100,10 @@ export default function AnalyticsPage() {
   };
 
   useEffect(() => {
-    fetchAnalytics();
-  }, [activeTab, propertyFilter, fromDate, toDate]);
+    if (viewMode === 'legacy' && canViewLegacy) {
+      fetchAnalytics();
+    }
+  }, [viewMode, activeTab, propertyFilter, fromDate, toDate]);
 
   // Export Executive PDF
   const handleExportPDF = () => {
@@ -152,16 +158,22 @@ export default function AnalyticsPage() {
             Property performance, revenue recognition, room yield metrics, channel distribution, and operational health.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-          <Button variant="secondary" onClick={handleExportCSV}>
-            📥 Export CSV
-          </Button>
-          <Button variant="primary" onClick={handleExportPDF}>
-            📄 Download Executive PDF
-          </Button>
-        </div>
+        {canViewLegacy && (
+          <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+            <Button variant={viewMode === 'stage28' ? 'primary' : 'outline'} size="small" onClick={() => setViewMode('stage28')}>
+              📊 Operations Intelligence (Stage 2.8)
+            </Button>
+            <Button variant={viewMode === 'legacy' ? 'primary' : 'outline'} size="small" onClick={() => setViewMode('legacy')}>
+              📈 Revenue &amp; Yield Analytics
+            </Button>
+          </div>
+        )}
       </div>
 
+      {viewMode === 'stage28' || !canViewLegacy ? (
+        <Stage28OperationsIntelligence />
+      ) : (
+        <>
       {/* Date Range & Scoping Controls Bar */}
       <Card style={{ marginBottom: '1.5rem' }}>
         <div
@@ -754,6 +766,8 @@ export default function AnalyticsPage() {
             )}
           </Card>
         </div>
+      )}
+        </>
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 const express = require('express');
 const ReportsController = require('./reports.controller');
+const AnalyticsController = require('../analytics/analytics.controller');
 const { requireAuth, requireRoles } = require('../../core/middleware/authContext');
 
 const router = express.Router();
@@ -39,5 +40,6 @@ router.get('/agents', requireAuth, requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN',
 router.get('/commissions', requireAuth, requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'AGENT'), ReportsController.getCommissions);
 router.get('/maintenance', requireAuth, requireRoles(...MANAGEMENT_ROLES), ReportsController.getMaintenance);
 router.get('/inspections', requireAuth, requireRoles(...MANAGEMENT_ROLES), ReportsController.getInspections);
+router.get('/stage28/export', requireAuth, requireRoles(...MANAGEMENT_ROLES), AnalyticsController.exportManagementReport);
 
 module.exports = router;

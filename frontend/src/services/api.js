@@ -585,6 +585,18 @@ export const analyticsService = {
   getApartments: (params) => api.get('/analytics/apartments', { params }),
   getAgents: (params) => api.get('/analytics/agents', { params }),
   getOperations: (params) => api.get('/analytics/operations', { params }),
+  // Stage 2.8 Consolidated Operations Intelligence
+  getExecutive: (params) => api.get('/analytics/stage28/executive', { params }),
+  getPropertyComparison: (params) => api.get('/analytics/stage28/properties', { params }),
+  getHousekeeping: (params) => api.get('/analytics/stage28/housekeeping', { params }),
+  getMaintenance: (params) => api.get('/analytics/stage28/maintenance', { params }),
+  getWorkforce: (params) => api.get('/analytics/stage28/workforce', { params }),
+  getInventoryProcurement: (params) => api.get('/analytics/stage28/inventory-procurement', { params }),
+  getFinancialCost: (params) => api.get('/analytics/stage28/financial', { params }),
+  getBottlenecks: (params) => api.get('/analytics/stage28/bottlenecks', { params }),
+  getFrontOffice: (params) => api.get('/analytics/stage28/front-office', { params }),
+  getMyPerformance: () => api.get('/analytics/stage28/my-performance'),
+  exportReportBlob: (params) => api.get('/analytics/stage28/export', { params, responseType: 'blob' }),
 };
 
 
