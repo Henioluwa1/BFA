@@ -768,8 +768,8 @@ class Stage30ControlService {
       data = {
         adjustments: rowsOf(
           await pool.query(
-            `SELECT id, journal_number, period_id, entry_date, reference, description, total_debit, status, created_at
-             FROM journal_entries WHERE entry_type = 'ADJUSTMENT' ORDER BY created_at DESC LIMIT 100`
+            `SELECT id, journal_number, accounting_period_id AS period_id, entry_date, source_type AS reference, description, total_debit, status, created_at
+             FROM journal_entries WHERE source_type LIKE 'ADJUSTMENT%' ORDER BY created_at DESC LIMIT 100`
           )
         ),
       };

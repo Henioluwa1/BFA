@@ -38,7 +38,7 @@ class Stage32CloseComplianceService {
     this.enforceRole(user, VIEW_ROLES, 'view financial close dashboard');
     const [periodsRes, draftJeRes, readiness, checklistsRes, taxRes] = await Promise.all([
       pool.query('SELECT * FROM accounting_periods ORDER BY start_date DESC'),
-      pool.query(`SELECT id, journal_number, period_id, entry_type, entry_date, description, total_debit, status FROM journal_entries WHERE status IN ('DRAFT', 'SUBMITTED', 'APPROVED') ORDER BY created_at DESC LIMIT 25`),
+      pool.query(`SELECT id, journal_number, accounting_period_id AS period_id, source_type AS entry_type, entry_date, description, total_debit, status FROM journal_entries WHERE status IN ('DRAFT', 'SUBMITTED', 'APPROVED') ORDER BY created_at DESC LIMIT 25`),
       Stage31OperationsService.getAccountingReadiness(query, user),
       pool.query('SELECT * FROM period_close_checklists ORDER BY checked_at DESC LIMIT 15'),
       pool.query('SELECT * FROM tax_configurations ORDER BY id ASC'),
@@ -60,7 +60,7 @@ class Stage32CloseComplianceService {
     const period = pRows[0];
 
     const [unpostedRes, readiness] = await Promise.all([
-      pool.query(`SELECT COUNT(*)::int AS cnt FROM journal_entries WHERE period_id = ? AND status IN ('DRAFT', 'SUBMITTED', 'APPROVED')`, [periodId]),
+      pool.query(`SELECT COUNT(*)::int AS cnt FROM journal_entries WHERE accounting_period_id = ? AND status IN ('DRAFT', 'SUBMITTED', 'APPROVED')`, [periodId]),
       Stage31OperationsService.getAccountingReadiness({}, user),
     ]);
 
@@ -213,15 +213,15 @@ class Stage32CloseComplianceService {
     const je = rowsOf(
       await pool.query(
         `INSERT INTO journal_entries
-          (journal_number, period_id, property_id, entry_date, entry_type, source_module, reference, description, total_debit, total_credit, status, created_by_id)
-         VALUES (?, ?, ?, ?, 'ADJUSTMENT', 'STAGE32_CLOSE', ?, ?, ?, ?, 'DRAFT', ?) RETURNING *`,
-        [jeNumber, periodId, propertyId || null, String(entryDate || new Date().toISOString().slice(0, 10)).slice(0, 10), String(adjustmentType).toUpperCase(), description, totalAmount, totalAmount, user.id]
+          (journal_number, accounting_period_id, entry_date, source_type, description, total_debit, total_credit, status, created_by_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?) RETURNING *`,
+        [jeNumber, periodId, String(entryDate || new Date().toISOString().slice(0, 10)).slice(0, 10), `ADJUSTMENT_${String(adjustmentType).toUpperCase()}`, description, totalAmount, totalAmount, user.id]
       )
     )[0];
 
     for (let i = 0; i < lines.length; i++) {
       await pool.query(
-        `INSERT INTO journal_entry_lines (journal_entry_id, line_number, account_id, property_id, debit, credit, description)
+        `INSERT INTO journal_lines (journal_entry_id, line_number, account_id, property_id, debit, credit, description)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [je.id, i + 1, lines[i].accountId, propertyId || null, Number(lines[i].debit || 0), Number(lines[i].credit || 0), lines[i].description || description]
       );
