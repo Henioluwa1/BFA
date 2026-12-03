@@ -44,7 +44,17 @@ function formatReportValue(key, val) {
   if (typeof val === 'number' || (typeof val === 'string' && /^-?\d+(\.\d+)?$/.test(val))) {
     const k = String(key).toLowerCase();
     if (k.includes('pct') || k.includes('rate')) return `${Number(val).toFixed(1)}%`;
-    if (k.includes('count') || k.includes('bookings') || k.includes('units') || k.includes('nights') || k.includes('days')) {
+    if (
+      k === 'id' ||
+      k.endsWith('id') ||
+      k.endsWith('_id') ||
+      k.includes('count') ||
+      k.includes('bookings') ||
+      k.includes('units') ||
+      k.includes('nights') ||
+      k.includes('days') ||
+      k.includes('year')
+    ) {
       return String(val);
     }
     return formatNaira(Number(val));
@@ -117,6 +127,12 @@ function FormattedReportView({ report }) {
           <h4 style={{ margin: '0 0 0.4rem', textTransform: 'capitalize', fontSize: '0.9rem' }}>{tbl.key.replace(/_/g, ' ')}</h4>
           {tbl.rows.length === 0 ? (
             <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', padding: '0.5rem 0' }}>No records in this section for the selected period.</div>
+          ) : typeof tbl.rows[0] !== 'object' || tbl.rows[0] === null ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', padding: '0.25rem 0' }}>
+              {tbl.rows.slice(0, 50).map((item, idx) => (
+                <Badge key={idx} variant="neutral">{String(item)}</Badge>
+              ))}
+            </div>
           ) : (
             <table className="data-table">
               <thead>
