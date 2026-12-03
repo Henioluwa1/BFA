@@ -23,6 +23,7 @@ import {
 } from '../../components/financial';
 import Stage30ControlCentre from '../../components/financial/Stage30ControlCentre';
 import Stage31AccountingOps from '../../components/financial/Stage31AccountingOps';
+import Stage32CloseCompliance from '../../components/financial/Stage32CloseCompliance';
 import {
   LineChart,
   BarChart,
@@ -953,6 +954,7 @@ export default function FinancialPage() {
           { id: 'overview', label: 'Financial Overview & Charts' },
           { id: 'stage30', label: '🏛 Revenue, AP/AR, Budgets & Reports' },
           { id: 'stage31', label: '📒 Accounting Ops & Recon' },
+          { id: 'stage32', label: '🔒 Period Close & Tax' },
           { id: 'income-statement', label: 'Profit & Loss (P&L)' },
           { id: 'balance-sheet', label: 'Balance Sheet' },
           { id: 'cash-flow', label: 'Cash Flow' },
@@ -1036,6 +1038,10 @@ export default function FinancialPage() {
 
       {activeTab === 'stage31' && (
         <Stage31AccountingOps propertyFilter={propertyFilter} />
+      )}
+
+      {activeTab === 'stage32' && (
+        <Stage32CloseCompliance propertyFilter={propertyFilter} />
       )}
 
       {/* TAB 1: OVERVIEW & CHARTS */}

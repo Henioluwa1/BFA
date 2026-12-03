@@ -20,6 +20,7 @@ router.get('/:id/media', PropertiesController.getMedia);
 router.patch('/:id/media/:mediaId/cover', requireRoles('ADMIN', 'OWNER', 'OPERATIONS_MANAGER', 'MANAGER', 'SUPER_ADMIN'), PropertiesController.setCover);
 router.put('/:id/media/reorder', requireRoles('ADMIN', 'OWNER', 'OPERATIONS_MANAGER', 'MANAGER', 'SUPER_ADMIN'), PropertiesController.reorderMedia);
 router.patch('/:id/media/:mediaId/publish', requireRoles('ADMIN', 'OWNER', 'SUPER_ADMIN'), PropertiesController.publishMedia);
+router.patch('/:id/featured-hero', requireRoles('ADMIN', 'OWNER', 'OPERATIONS_MANAGER'), PropertiesController.setFeaturedHero);
 router.delete('/:id/media/:mediaId', requireRoles('ADMIN', 'OWNER', 'OPERATIONS_MANAGER', 'MANAGER', 'SUPER_ADMIN'), PropertiesController.deleteMedia);
 
 router.get('/', PropertiesController.getAll);

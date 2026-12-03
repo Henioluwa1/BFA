@@ -761,6 +761,18 @@ class Stage30ControlService {
         )
       );
       data = { expenses: expRows };
+    } else if (type === 'tax_summary') {
+      const Stage32 = require('../accounting/stage32CloseCompliance.service');
+      data = await Stage32.getTaxSummaryReport(query, user);
+    } else if (type === 'period_end_adjustments') {
+      data = {
+        adjustments: rowsOf(
+          await pool.query(
+            `SELECT id, journal_number, period_id, entry_date, reference, description, total_debit, status, created_at
+             FROM journal_entries WHERE entry_type = 'ADJUSTMENT' ORDER BY created_at DESC LIMIT 100`
+          )
+        ),
+      };
     } else {
       // monthly_management
       const [rev, cf, ar, ap] = await Promise.all([

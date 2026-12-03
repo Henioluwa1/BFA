@@ -114,6 +114,7 @@ export const propertyService = {
   getApartments: (id) => api.get(`/properties/${id}/apartments`),
   uploadMedia: (id, media) => api.post(`/properties/${id}/media`, { media }),
   getMedia: (id) => api.get(`/properties/${id}/media`),
+  setFeaturedHero: (id) => api.patch(`/properties/${id}/featured-hero`),
   saveAmenities: (id, amenities) => api.post(`/properties/${id}/amenities`, { amenities }),
   getAmenities: (id) => api.get(`/properties/${id}/amenities`),
 };
@@ -549,6 +550,15 @@ export const accountingService = {
   listPostingExceptions: (params) => api.get('/accounting/posting-exceptions', { params }),
   listAccountMappings: () => api.get('/accounting/account-mappings'),
   closePeriod: (id) => api.post(`/accounting/periods/${id}/close`),
+  // Stage 3.2 Financial Close, Adjustments & Tax Compliance
+  getStage32CloseDashboard: (params) => api.get('/accounting/stage32/close-dashboard', { params }),
+  runStage32PreClose: (periodId) => api.post(`/accounting/stage32/periods/${periodId}/pre-close`),
+  closeStage32Period: (periodId, data) => api.post(`/accounting/stage32/periods/${periodId}/close`, data),
+  reopenStage32Period: (periodId, data) => api.post(`/accounting/stage32/periods/${periodId}/reopen`, data),
+  createStage32Adjustment: (data) => api.post('/accounting/stage32/adjustments', data),
+  listStage32TaxConfigs: () => api.get('/accounting/stage32/tax-configs'),
+  upsertStage32TaxConfig: (data) => api.post('/accounting/stage32/tax-configs', data),
+  getStage32TaxSummary: (params) => api.get('/accounting/stage32/tax-summary', { params }),
 };
 
 export const bookingAuthService = {

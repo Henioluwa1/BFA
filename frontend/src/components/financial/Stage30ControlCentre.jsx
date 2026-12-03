@@ -34,7 +34,114 @@ const REPORTS_15 = [
   { key: 'supplier_statement', label: 'Supplier Statement' },
   { key: 'budget_vs_actual', label: 'Budget vs Actual' },
   { key: 'outstanding_commitments', label: 'Open Commitments' },
+  { key: 'tax_summary', label: 'Tax Summary' },
+  { key: 'period_end_adjustments', label: 'Period Adjustments' },
 ];
+
+function formatReportValue(key, val) {
+  if (val === null || val === undefined || val === '') return '—';
+  if (typeof val === 'boolean') return val ? 'YES' : 'NO';
+  if (typeof val === 'number' || (typeof val === 'string' && /^-?\d+(\.\d+)?$/.test(val))) {
+    const k = String(key).toLowerCase();
+    if (k.includes('pct') || k.includes('rate')) return `${Number(val).toFixed(1)}%`;
+    if (k.includes('count') || k.includes('bookings') || k.includes('units') || k.includes('nights') || k.includes('days')) {
+      return String(val);
+    }
+    return formatNaira(Number(val));
+  }
+  return String(val);
+}
+
+function FormattedReportView({ report }) {
+  if (!report) {
+    return <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>No report data available for this selection.</div>;
+  }
+  const meta = report.metadata || {};
+  const data = report.data || {};
+
+  const scalarEntries = [];
+  const tableEntries = [];
+  for (const [k, v] of Object.entries(data)) {
+    if (Array.isArray(v)) {
+      tableEntries.push({ key: k, rows: v });
+    } else if (v !== null && typeof v === 'object') {
+      for (const [subK, subV] of Object.entries(v)) {
+        if (Array.isArray(subV)) {
+          tableEntries.push({ key: `${k} — ${subK}`, rows: subV });
+        } else if (subV !== null && typeof subV === 'object') {
+          for (const [leafK, leafV] of Object.entries(subV)) {
+            if (!Array.isArray(leafV) && typeof leafV !== 'object') {
+              scalarEntries.push({ key: `${subK}.${leafK}`, label: `${subK.replace(/_/g, ' ')} • ${leafK.replace(/_/g, ' ')}`, value: leafV });
+            }
+          }
+        } else {
+          scalarEntries.push({ key: subK, label: subK.replace(/_/g, ' '), value: subV });
+        }
+      }
+    } else {
+      scalarEntries.push({ key: k, label: k.replace(/_/g, ' '), value: v });
+    }
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.65rem', padding: '0.75rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)', background: 'var(--bg-surface)' }}>
+        <div><div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Period</div><strong>{meta.period?.fromDate} → {meta.period?.toDate}</strong></div>
+        <div><div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Scope / Currency</div><strong>{meta.scope || 'All'} ({meta.currency || 'NGN'})</strong></div>
+        <div><div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Posted Journals</div><strong>{meta.postedJournalsCount ?? 0}</strong></div>
+        <div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Statutory Status</div>
+          <Badge variant={meta.isStatutoryReady ? 'success' : 'warning'}>{meta.isStatutoryReady ? 'STATUTORY READY' : 'INCOMPLETE LEDGER'}</Badge>
+        </div>
+      </div>
+
+      {meta.exclusions && (
+        <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', padding: '0.55rem 0.75rem', borderLeft: '3px solid var(--accent-gold, #c25e2e)', background: 'var(--bg-surface)' }}>
+          ℹ <strong>Basis &amp; Exclusions:</strong> {meta.exclusions}
+        </div>
+      )}
+
+      {scalarEntries.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '0.65rem' }}>
+          {scalarEntries.map((item, idx) => (
+            <div key={`${item.key}-${idx}`} style={{ padding: '0.7rem', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textTransform: 'capitalize' }}>{item.label}</div>
+              <div style={{ fontSize: '1.05rem', fontWeight: 800, marginTop: 3 }}>{formatReportValue(item.key, item.value)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tableEntries.map((tbl) => (
+        <div key={tbl.key} style={{ overflowX: 'auto' }}>
+          <h4 style={{ margin: '0 0 0.4rem', textTransform: 'capitalize', fontSize: '0.9rem' }}>{tbl.key.replace(/_/g, ' ')}</h4>
+          {tbl.rows.length === 0 ? (
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', padding: '0.5rem 0' }}>No records in this section for the selected period.</div>
+          ) : (
+            <table className="data-table">
+              <thead>
+                <tr>
+                  {Object.keys(tbl.rows[0]).filter((col) => typeof tbl.rows[0][col] !== 'object' || tbl.rows[0][col] === null).map((col) => (
+                    <th key={col} style={{ textTransform: 'capitalize' }}>{col.replace(/_/g, ' ')}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {tbl.rows.slice(0, 50).map((row, rIdx) => (
+                  <tr key={rIdx}>
+                    {Object.keys(tbl.rows[0]).filter((col) => typeof tbl.rows[0][col] !== 'object' || tbl.rows[0][col] === null).map((col) => (
+                      <td key={col}>{formatReportValue(col, row[col])}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function Stage30ControlCentre({ propertyFilter, fromDate, toDate }) {
   const { user } = useAuth();
@@ -400,9 +507,7 @@ export default function Stage30ControlCentre({ propertyFilter, fromDate, toDate 
                   <Button size="small" variant="primary" onClick={() => handleExport('pdf')}>📄 Export PDF</Button>
                 </div>
               </div>
-              <pre style={{ fontSize: '0.78rem', padding: '0.85rem', background: 'var(--bg-surface)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)', overflowX: 'auto' }}>
-                {JSON.stringify(reportData, null, 2)}
-              </pre>
+              <FormattedReportView report={reportData} />
             </Card>
           )}
         </>

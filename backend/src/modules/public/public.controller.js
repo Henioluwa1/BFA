@@ -35,8 +35,10 @@ async function getPublicProperties(req, res, next) {
         p.check_in_time,
         p.check_out_time,
         p.status,
+        p.is_featured_hero,
         (SELECT file_url FROM media_assets WHERE entity_type = 'PROPERTY' AND entity_id = p.id AND is_published = 1 ORDER BY is_primary DESC, display_order ASC, id ASC LIMIT 1) AS primary_photo_url,
         (SELECT COUNT(*) FROM media_assets WHERE entity_type = 'PROPERTY' AND entity_id = p.id AND is_published = 1) AS photo_count,
+        (SELECT COALESCE(json_agg(json_build_object('id', ma.id, 'file_url', ma.file_url, 'is_primary', ma.is_primary, 'display_order', ma.display_order, 'caption', ma.caption) ORDER BY ma.is_primary DESC, ma.display_order ASC, ma.id ASC), '[]'::json) FROM media_assets ma WHERE ma.entity_type = 'PROPERTY' AND ma.entity_id = p.id AND ma.is_published = 1) AS gallery,
         COUNT(a.id) AS total_units,
         COUNT(CASE WHEN a.status = 'AVAILABLE' AND a.is_active = 1 AND a.approved_rate_per_night IS NOT NULL AND (a.approval_status IN ('APPROVED', 'PUBLISHED') OR a.approved_snapshot IS NOT NULL) THEN a.id END) AS available_units,
         MIN(CASE WHEN a.is_active = 1 AND a.approved_rate_per_night IS NOT NULL AND (a.approval_status IN ('APPROVED', 'PUBLISHED') OR a.approved_snapshot IS NOT NULL) THEN a.approved_rate_per_night END) AS starting_rate
@@ -46,7 +48,7 @@ async function getPublicProperties(req, res, next) {
         AND (p.approval_status IN ('APPROVED', 'PUBLISHED') OR p.approved_snapshot IS NOT NULL)
         AND (p.is_archived IS NULL OR p.is_archived = FALSE)
       GROUP BY p.id
-      ORDER BY p.id ASC
+      ORDER BY p.is_featured_hero DESC, p.id ASC
     `);
 
     const scrubbedRows = rows.map((row) => {

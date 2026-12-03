@@ -19,7 +19,7 @@ import {
   AlertCircle,
   ExternalLink,
 } from '../ui/Icons';
-import { propertyMediaService, propertySubmissionService, resolveMediaUrl } from '../../services/api';
+import { propertyMediaService, propertySubmissionService, propertyService, resolveMediaUrl } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
@@ -611,6 +611,29 @@ export default function PropertyMediaManager({
                 ))}
               </select>
             </div>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={async () => {
+                try {
+                  await propertyService.setFeaturedHero(propertyId);
+                  addToast('Property set as Featured Homepage Hero!', 'success');
+                } catch (err) {
+                  addToast(err.message || 'Failed to set Homepage Hero', 'error');
+                }
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                minHeight: '44px',
+                padding: '0 0.9rem',
+                fontWeight: 600,
+              }}
+            >
+              <StarIcon size={16} />
+              Set Homepage Hero
+            </button>
             <button
               type="button"
               className="btn btn-primary"

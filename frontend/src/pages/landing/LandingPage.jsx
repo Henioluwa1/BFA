@@ -278,7 +278,7 @@ export default function LandingPage() {
         />
 
         {/* Hospitality Standards & Uninterrupted Amenities */}
-        <HospitalityIntroSection />
+        <HospitalityIntroSection properties={properties} />
 
         {/* Suite Types & Accommodations Showcase */}
         <SuiteTypesPreviewSection apartments={apartments} />

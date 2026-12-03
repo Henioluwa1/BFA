@@ -178,12 +178,6 @@ export default function ExplorePropertiesPage() {
     return true;
   });
 
-  const getPropertyFallbackPhoto = (id) => {
-    if (id === 1) return ghtExterior;
-    if (id === 2) return azureBayExterior;
-    return royalPalmsExterior;
-  };
-
   const getVerifiedAmenities = (amenities) => {
     if (!amenities) return [];
     if (Array.isArray(amenities)) {

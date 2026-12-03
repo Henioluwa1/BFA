@@ -177,4 +177,16 @@ router.post('/stage31/post/supplier-invoice/:id', requireRoles('ADMIN', 'MANAGER
 router.post('/stage31/post/supplier-payment/:id', requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'), AccountingController.postSupplierPayment);
 router.post('/stage31/post/inventory-consumption/:id', requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'), AccountingController.postInventoryConsumption);
 
+/* =========================================================================
+ * 7. STAGE 3.2 FINANCIAL CLOSE, ADJUSTMENTS & TAX COMPLIANCE
+ * ========================================================================= */
+router.get('/stage32/close-dashboard', requireRoles(...stage31ViewRoles), AccountingController.getCloseDashboard);
+router.post('/stage32/periods/:id/pre-close', requireRoles('ADMIN'), AccountingController.runPreCloseValidation);
+router.post('/stage32/periods/:id/close', requireRoles('ADMIN'), AccountingController.closePeriodStage32);
+router.post('/stage32/periods/:id/reopen', requireRoles('ADMIN'), AccountingController.reopenPeriodStage32);
+router.post('/stage32/adjustments', requireRoles('ADMIN'), AccountingController.createAdjustmentJournal);
+router.get('/stage32/tax-configs', requireRoles(...stage31ViewRoles), AccountingController.listTaxConfigs);
+router.post('/stage32/tax-configs', requireRoles('ADMIN'), AccountingController.upsertTaxConfig);
+router.get('/stage32/tax-summary', requireRoles(...stage31ViewRoles), AccountingController.getTaxSummary);
+
 module.exports = router;

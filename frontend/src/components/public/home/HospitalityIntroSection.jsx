@@ -5,14 +5,17 @@ import {
   ShieldCheck,
   Headphones,
   KeyRound,
+  Building2,
 } from 'lucide-react';
-import heroArchitecture from '../../../assets/hero-architecture.jpg';
+import { resolveMediaUrl } from '../../../services/api';
 import './HospitalityIntroSection.css';
 
 /**
  * HospitalityIntroSection — 2-Column Editorial Architectural Specification Split
  */
-export default function HospitalityIntroSection() {
+export default function HospitalityIntroSection({ properties = [] }) {
+  const featuredProp = properties.find((p) => p.is_featured_hero) || properties[0];
+  const featuredPhotoUrl = featuredProp ? resolveMediaUrl(featuredProp.primary_photo_url || featuredProp.main_photo) : '';
   const pillars = [
     {
       num: '01',
@@ -58,13 +61,20 @@ export default function HospitalityIntroSection() {
             </p>
 
             <div className="bfa-intro-photo-frame">
-              <img
-                src={heroArchitecture}
-                alt="BFA Apartments architectural exterior in Akure"
-                className="bfa-intro-photo"
-                loading="lazy"
-                decoding="async"
-              />
+              {featuredPhotoUrl ? (
+                <img
+                  src={featuredPhotoUrl}
+                  alt={featuredProp?.name ? `${featuredProp.name} exterior` : 'BFA Apartments residence'}
+                  className="bfa-intro-photo"
+                  loading="lazy"
+                  decoding="async"
+                />
+              ) : (
+                <div style={{ minHeight: 280, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', color: '#e2e8f0', gap: '0.5rem' }}>
+                  <Building2 size={36} />
+                  <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>{featuredProp?.name || 'BFA Apartments'}</span>
+                </div>
+              )}
             </div>
 
             <div className="bfa-intro-protocol-banner">

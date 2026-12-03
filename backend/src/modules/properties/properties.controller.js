@@ -249,6 +249,35 @@ class PropertiesController {
       next(err);
     }
   }
+
+  static async setFeaturedHero(req, res, next) {
+    try {
+      const pool = require('../../db/pool');
+      const AuditService = require('../../core/audit/audit.service');
+      const propId = parseInt(req.params.id, 10);
+      const rows = await pool.query('SELECT id, name, status, approval_status FROM properties WHERE id = ?', [propId]);
+      if (!rows.length) {
+        return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: `Property #${propId} not found.` } });
+      }
+      await pool.query('UPDATE properties SET is_featured_hero = (id = ?), updated_at = CURRENT_TIMESTAMP', [propId]);
+      await AuditService.record({
+        req,
+        actorId: req.user.id,
+        actorEmail: req.user.email,
+        actorRole: req.user.role,
+        action: 'PROPERTY_FEATURED_HERO_SET',
+        entityType: 'property',
+        entityId: propId,
+        newValues: { featuredHeroPropertyId: propId, name: rows[0].name },
+      }).catch(() => {});
+      return ApiResponse.success(res, {
+        message: `'${rows[0].name}' is now the featured homepage hero property.`,
+        data: { id: propId, is_featured_hero: true },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
 }
 
 module.exports = PropertiesController;

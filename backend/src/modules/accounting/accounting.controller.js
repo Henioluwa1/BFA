@@ -570,6 +570,56 @@ class AccountingController {
       return ApiResponse.success(res, { data: await Stage31.postInventoryConsumption(req.params.id, req.user, req) });
     } catch (err) { next(err); }
   }
+
+  // ── Stage 3.2 Financial Close, Adjustments & Tax Compliance ──────────────
+  static async getCloseDashboard(req, res, next) {
+    try {
+      const Stage32 = require('./stage32CloseCompliance.service');
+      return ApiResponse.success(res, { data: await Stage32.getCloseDashboard(req.query, req.user) });
+    } catch (err) { next(err); }
+  }
+  static async runPreCloseValidation(req, res, next) {
+    try {
+      const Stage32 = require('./stage32CloseCompliance.service');
+      return ApiResponse.success(res, { data: await Stage32.runPreCloseValidation(req.params.id, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async closePeriodStage32(req, res, next) {
+    try {
+      const Stage32 = require('./stage32CloseCompliance.service');
+      return ApiResponse.success(res, { data: await Stage32.closePeriod(req.params.id, req.body || {}, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async reopenPeriodStage32(req, res, next) {
+    try {
+      const Stage32 = require('./stage32CloseCompliance.service');
+      return ApiResponse.success(res, { data: await Stage32.reopenPeriod(req.params.id, req.body || {}, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async createAdjustmentJournal(req, res, next) {
+    try {
+      const Stage32 = require('./stage32CloseCompliance.service');
+      return ApiResponse.success(res, { statusCode: 201, data: await Stage32.createAdjustmentJournal(req.body || {}, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async listTaxConfigs(req, res, next) {
+    try {
+      const Stage32 = require('./stage32CloseCompliance.service');
+      return ApiResponse.success(res, { data: await Stage32.listTaxConfigs(req.user) });
+    } catch (err) { next(err); }
+  }
+  static async upsertTaxConfig(req, res, next) {
+    try {
+      const Stage32 = require('./stage32CloseCompliance.service');
+      return ApiResponse.success(res, { data: await Stage32.upsertTaxConfig(req.body || {}, req.user, req) });
+    } catch (err) { next(err); }
+  }
+  static async getTaxSummary(req, res, next) {
+    try {
+      const Stage32 = require('./stage32CloseCompliance.service');
+      return ApiResponse.success(res, { data: await Stage32.getTaxSummaryReport(req.query, req.user) });
+    } catch (err) { next(err); }
+  }
 }
 
 module.exports = AccountingController;
