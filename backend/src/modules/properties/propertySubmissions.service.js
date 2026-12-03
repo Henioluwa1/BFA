@@ -357,6 +357,7 @@ class PropertySubmissionsService {
 
       if (
         ['OPERATIONS_MANAGER', 'MANAGER'].includes(userRole) &&
+        submission.submission_type !== 'NEW_PROPERTY' &&
         user.propertyId &&
         parseInt(user.propertyId, 10) !== parseInt(submission.property_id, 10)
       ) {
@@ -616,6 +617,7 @@ class PropertySubmissionsService {
 
       if (
         ['OPERATIONS_MANAGER', 'MANAGER'].includes(userRole) &&
+        sub.submission_type !== 'NEW_PROPERTY' &&
         user.propertyId &&
         parseInt(user.propertyId, 10) !== parseInt(sub.property_id, 10)
       ) {
