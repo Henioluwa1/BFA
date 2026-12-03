@@ -1,4 +1,5 @@
 const FinancialService = require('./financial.service');
+const FinancialAttributionService = require('./financialAttribution.service');
 const AccountingService = require('../accounting/accounting.service');
 const Stage30ControlService = require('./stage30Control.service');
 const ApiResponse = require('../../utils/apiResponse');
@@ -10,12 +11,59 @@ class FinancialController {
         propertyId: req.query.propertyId,
         fromDate: req.query.fromDate,
         toDate: req.query.toDate,
+        staffUserId: req.query.staffUserId,
         user: req.user,
       });
 
       return ApiResponse.success(res, {
         message: 'Financial metrics and overview retrieved successfully',
         data: overview,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async getMyContribution(req, res, next) {
+    try {
+      FinancialAttributionService.assertNotSuperAdmin(req.user, 'view personal financial contribution');
+      const targetUser = {
+        id: req.user.id,
+        name: req.user.name,
+        role: String(req.user.role || '').toUpperCase(),
+        agent_id: req.user.agentId || null,
+      };
+      const contrib = await FinancialAttributionService.getUserContribution({
+        targetUser,
+        propertyId: null,
+        fromDate: req.query.fromDate,
+        toDate: req.query.toDate,
+      });
+      return ApiResponse.success(res, {
+        message: 'Personal financial contribution retrieved successfully',
+        data: {
+          scope: 'PERSONAL',
+          isPersonalView: true,
+          employee: { userId: req.user.id, name: req.user.name, role: targetUser.role },
+          period: contrib.period,
+          kpis: { ...contrib.kpis, currency: 'NGN' },
+          monthlyTrends: contrib.monthlyTrends,
+          attributableBookings: contrib.attributableBookings,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async getStaffOptions(req, res, next) {
+    try {
+      const options = await FinancialAttributionService.getStaffOptions(req.user, {
+        propertyId: req.query.propertyId,
+      });
+      return ApiResponse.success(res, {
+        message: 'Authorized staff filter options retrieved successfully',
+        data: options,
       });
     } catch (err) {
       next(err);

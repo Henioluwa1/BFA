@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useProperty } from '../../context/PropertyContext';
 import { employeeService } from '../../services/api';
+import { formatNaira } from '../../utils/currency';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
@@ -452,6 +453,61 @@ export default function EmployeePerformancePage() {
                   </div>
                 </div>
               </Card>
+
+              {/* Attributable Financial Contribution (Excluded from SUPER_ADMIN) */}
+              {userRole !== 'SUPER_ADMIN' && performanceData.financialContribution && (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <h3 style={{ fontSize: '0.82rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <CreditCard style={{ width: '15px', height: '15px', color: '#10b981' }} />
+                      Attributable Financial Contribution
+                    </h3>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                      Primary measure: Net Collections (after refunds)
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '0.85rem' }}>
+                    <Card>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Net Collections</div>
+                      <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#10b981', marginTop: '0.2rem' }}>
+                        {formatNaira(performanceData.financialContribution.netCollections || 0)}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Primary contribution metric</div>
+                    </Card>
+
+                    <Card>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Booking Value</div>
+                      <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: '0.2rem' }}>
+                        {formatNaira(performanceData.financialContribution.bookedValue || 0)}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                        Outstanding: {formatNaira(performanceData.financialContribution.outstandingValue || 0)}
+                      </div>
+                    </Card>
+
+                    <Card>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Successful Bookings</div>
+                      <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: '0.2rem' }}>
+                        {performanceData.financialContribution.successfulBookingsCount || 0}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                        Completed stays: {performanceData.financialContribution.completedStaysCount || 0} • Conv: {performanceData.financialContribution.conversionCompletionRatePct || 0}%
+                      </div>
+                    </Card>
+
+                    <Card>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Refund &amp; Cancellation Impact</div>
+                      <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#ef4444', marginTop: '0.2rem' }}>
+                        {formatNaira(performanceData.financialContribution.totalRefunded || 0)}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                        Refund rate: {performanceData.financialContribution.refundImpactPct || 0}% • Cancelled: {performanceData.financialContribution.cancelledBookingsCount || 0}
+                      </div>
+                    </Card>
+                  </div>
+                </div>
+              )}
 
               {/* Observed System Operational Metrics Cards */}
               <div>

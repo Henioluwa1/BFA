@@ -3,6 +3,8 @@ const EmployeesRepository = require('./employees.repository');
 const EmployeeActivitiesRepository = require('./employeeActivities.repository');
 const EmployeeEvaluationsRepository = require('./employeeEvaluations.repository');
 const PerformanceEngineService = require('../workforce/performanceEngine.service');
+const FinancialAttributionService = require('../financial/financialAttribution.service');
+const { ForbiddenError } = require('../../core/errors/apiError');
 
 class EmployeePerformanceService {
   /**
@@ -136,7 +138,44 @@ class EmployeePerformanceService {
     if (!employee) return null;
 
     // 1. System Metrics
+    const reqRole = String(requestingUser?.role || '').toUpperCase();
+    if (requestingUser) {
+      if (['STAFF', 'RECEPTIONIST', 'AGENT'].includes(reqRole)) {
+        if (Number(employee.user_id) !== Number(requestingUser.id)) {
+          throw new ForbiddenError('Access denied: You may only view your own performance metrics.');
+        }
+      } else if (['MANAGER', 'OPERATIONS_MANAGER'].includes(reqRole) && requestingUser.propertyId) {
+        if (
+          employee.property_id != null &&
+          Number(employee.property_id) !== Number(requestingUser.propertyId) &&
+          Number(employee.user_id) !== Number(requestingUser.id)
+        ) {
+          throw new ForbiddenError('Access denied: Employee is outside your assigned property.');
+        }
+      }
+    }
+
     const systemMetrics = await this.calculateSystemMetrics(employeeId, fromDate, toDate);
+
+    // 1b. Attributable Financial Contribution (strictly excluded for SUPER_ADMIN)
+    let financialContribution = null;
+    if (reqRole !== 'SUPER_ADMIN' && employee.user_id) {
+      try {
+        const uRows = await pool.query('SELECT id, role, agent_id FROM users WHERE id = ? LIMIT 1', [employee.user_id]);
+        const targetUser = uRows[0] || { id: employee.user_id, role: 'STAFF', agent_id: null };
+        const contrib = await FinancialAttributionService.getUserContribution({
+          targetUser,
+          fromDate: systemMetrics?.period?.fromDate || fromDate || null,
+          toDate: systemMetrics?.period?.toDate || toDate || null,
+        });
+        financialContribution = {
+          ...contrib.kpis,
+          period: contrib.period,
+        };
+      } catch {
+        financialContribution = null;
+      }
+    }
 
     // 2. Evaluations history
     const evalsResult = await EmployeeEvaluationsRepository.findAll({
@@ -221,6 +260,7 @@ class EmployeePerformanceService {
       },
       system_metrics: systemMetricsObj,
       systemMetrics: systemMetrics?.observedMetrics || {},
+      financialContribution,
       manager_evaluation: managerEvaluation,
       evaluationSummary: {
         totalEvaluations: evaluations.length,

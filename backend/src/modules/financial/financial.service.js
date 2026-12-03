@@ -1,5 +1,6 @@
 const pool = require('../../db/pool');
 const { ForbiddenError } = require('../../core/errors/apiError');
+const FinancialAttributionService = require('./financialAttribution.service');
 
 class FinancialService {
   /**
@@ -25,11 +26,44 @@ class FinancialService {
   /**
    * Get comprehensive financial overview and KPI metrics
    */
-  static async getOverview({ propertyId, fromDate, toDate, user = null } = {}) {
+  static async getOverview({ propertyId, fromDate, toDate, staffUserId, user = null } = {}) {
     let effectivePropertyId = propertyId;
     if (user) {
-      const role = (user.role || '').toUpperCase();
-      if (['MANAGER', 'OPERATIONS_MANAGER', 'STAFF', 'RECEPTIONIST'].includes(role)) {
+      const role = FinancialAttributionService.assertNotSuperAdmin(user, 'view financial overview');
+      if (FinancialAttributionService.isPersonalOnlyRole(role)) {
+        // Staff/Receptionist/Agent: strictly personal attribution from authenticated session only
+        const targetUser = {
+          id: user.id,
+          name: user.name,
+          role,
+          agent_id: user.agentId || null,
+        };
+        const contrib = await FinancialAttributionService.getUserContribution({
+          targetUser,
+          propertyId: null,
+          fromDate,
+          toDate,
+        });
+        return {
+          scope: 'PERSONAL',
+          isPersonalView: true,
+          employee: { userId: user.id, name: user.name, role },
+          period: contrib.period,
+          kpis: {
+            ...contrib.kpis,
+            currency: 'NGN',
+          },
+          monthlyTrends: contrib.monthlyTrends,
+          attributableBookings: contrib.attributableBookings,
+          filters: {
+            propertyId: 'personal',
+            staffUserId: user.id,
+            fromDate: fromDate || null,
+            toDate: toDate || null,
+          },
+        };
+      }
+      if (['MANAGER', 'OPERATIONS_MANAGER'].includes(role)) {
         if (!user.propertyId) {
           throw new ForbiddenError('Access denied: User is not assigned to any property.');
         }
@@ -40,6 +74,39 @@ class FinancialService {
       }
     }
     this.validatePropertyScope(user, effectivePropertyId);
+
+    if (staffUserId && staffUserId !== 'all') {
+      const targetUser = await FinancialAttributionService.resolveAuthorizedTargetUser(user, staffUserId, effectivePropertyId);
+      const contrib = await FinancialAttributionService.getUserContribution({
+        targetUser,
+        propertyId: effectivePropertyId,
+        fromDate,
+        toDate,
+      });
+      return {
+        scope: 'STAFF_FILTERED',
+        isPersonalView: false,
+        selectedStaff: {
+          userId: Number(targetUser.id),
+          name: targetUser.name,
+          role: String(targetUser.role || '').toUpperCase(),
+          propertyId: targetUser.property_id != null ? Number(targetUser.property_id) : null,
+        },
+        period: contrib.period,
+        kpis: {
+          ...contrib.kpis,
+          currency: 'NGN',
+        },
+        monthlyTrends: contrib.monthlyTrends,
+        attributableBookings: contrib.attributableBookings,
+        filters: {
+          propertyId: effectivePropertyId || 'all',
+          staffUserId: Number(targetUser.id),
+          fromDate: fromDate || null,
+          toDate: toDate || null,
+        },
+      };
+    }
 
     // 1. Gross payments collected (SUCCESS)
     let paySql = `
@@ -421,8 +488,15 @@ class FinancialService {
     }
     recSql += ' GROUP BY p.id ORDER BY outstanding_amount DESC';
     const receivablesBreakdown = await pool.query(recSql, recParams);
+    const unattributedSummary = await FinancialAttributionService.getUnattributedSummary({
+      propertyId: effectivePropertyId,
+      fromDate,
+      toDate,
+    });
 
     return {
+      scope: effectivePropertyId && effectivePropertyId !== 'all' ? 'PROPERTY' : 'COMPANY',
+      isPersonalView: false,
       kpis: {
         grossCollected: Math.round(grossCollected * 100) / 100,
         totalRefunded: Math.round(totalRefunded * 100) / 100,
@@ -450,6 +524,7 @@ class FinancialService {
       anomalies,
       hasAnomaly: anomalies.length > 0,
       reconciliationStatus: anomalies.length > 0 ? 'ANOMALIES_DETECTED' : 'RECONCILED',
+      unattributedSummary,
     };
   }
 

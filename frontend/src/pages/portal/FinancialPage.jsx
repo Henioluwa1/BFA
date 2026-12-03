@@ -61,8 +61,11 @@ export default function FinancialPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { properties, activePropertyId, isAllProperties, activeProperty } = useProperty();
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
   const { addToast } = useToast();
+
+  const userRole = String(user?.role || '').toUpperCase();
+  const isPersonalOnly = ['STAFF', 'RECEPTIONIST', 'AGENT'].includes(userRole);
 
   const [activeTab, setActiveTab] = useState('overview'); 
   // 'overview' | 'trial-balance' | 'general-ledger' | 'ledger' | 'payments' | 'expenses'
@@ -72,8 +75,11 @@ export default function FinancialPage() {
 
   // Consolidated Filters
   const [propertyFilter, setPropertyFilter] = useState(activePropertyId || 'all');
+  const [datePreset, setDatePreset] = useState('ALL');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [staffFilter, setStaffFilter] = useState('all');
+  const [staffOptions, setStaffOptions] = useState([]);
   const [searchFilter, setSearchFilter] = useState(() => searchParams.get('search') || '');
   const prevSearchParamRef = useRef(searchParams.get('search'));
 
@@ -208,8 +214,9 @@ export default function FinancialPage() {
     }
   }, [searchParams]);
 
-  // Load accounting periods and accounts once
+  // Load accounting periods and accounts once (management+ only)
   useEffect(() => {
+    if (isPersonalOnly) return;
     async function loadAccountingMetadata() {
       try {
         const [periodsRes, accsRes] = await Promise.all([
@@ -225,10 +232,49 @@ export default function FinancialPage() {
       }
     }
     loadAccountingMetadata();
-  }, []);
+  }, [isPersonalOnly]);
+
+  // Load authorized staff options for Manager+ overview filter
+  useEffect(() => {
+    if (isPersonalOnly) {
+      setStaffOptions([]);
+      return;
+    }
+    financialService
+      .getStaffOptions({ propertyId: propertyFilter !== 'all' ? propertyFilter : undefined })
+      .then((res) => {
+        const list = res.data?.data || res.data || [];
+        setStaffOptions(Array.isArray(list) ? list : []);
+      })
+      .catch(() => setStaffOptions([]));
+  }, [isPersonalOnly, propertyFilter]);
+
+  const handleDatePresetChange = (preset) => {
+    setDatePreset(preset);
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${yyyy}-${mm}-${dd}`;
+    if (preset === 'TODAY') {
+      setFromDate(todayStr);
+      setToDate(todayStr);
+    } else if (preset === 'MONTH') {
+      const lastDay = new Date(yyyy, now.getMonth() + 1, 0).getDate();
+      setFromDate(`${yyyy}-${mm}-01`);
+      setToDate(`${yyyy}-${mm}-${String(lastDay).padStart(2, '0')}`);
+    } else if (preset === 'YEAR') {
+      setFromDate(`${yyyy}-01-01`);
+      setToDate(`${yyyy}-12-31`);
+    } else if (preset === 'ALL') {
+      setFromDate('');
+      setToDate('');
+    }
+  };
 
   // Load apartments for dropdown
   useEffect(() => {
+    if (isPersonalOnly) return;
     async function loadApartments() {
       try {
         const res = await apartmentService.getAll({
@@ -247,9 +293,10 @@ export default function FinancialPage() {
     setLoading(true);
     try {
       const res = await financialService.getOverview({
-        propertyId: propertyFilter !== 'all' ? propertyFilter : undefined,
+        propertyId: !isPersonalOnly && propertyFilter !== 'all' ? propertyFilter : undefined,
         fromDate: fromDate || undefined,
         toDate: toDate || undefined,
+        staffUserId: !isPersonalOnly && staffFilter !== 'all' ? staffFilter : undefined,
       });
       if (res.data) {
         setOverview(res.data);
@@ -486,7 +533,7 @@ export default function FinancialPage() {
     } else if (activeTab === 'expenses') {
       fetchExpenses();
     }
-  }, [propertyFilter, fromDate, toDate, activeTab, searchFilter, selectedPeriodId, glSelectedAccount, glSearch]);
+  }, [propertyFilter, fromDate, toDate, staffFilter, activeTab, searchFilter, selectedPeriodId, glSelectedAccount, glSearch, isPersonalOnly]);
 
   // Open Record Expense Modal
   const handleOpenExpenseModal = () => {
@@ -760,26 +807,47 @@ export default function FinancialPage() {
       {/* Page Header */}
       <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
         <div>
-          <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <span>Financial Management & Double-Entry Ledger</span>
-            <Badge status="info">AUDITABLE & BALANCED</Badge>
+          <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <span>
+              {isPersonalOnly
+                ? 'My Financial Contribution'
+                : overview.scope === 'STAFF_FILTERED' && overview.selectedStaff
+                ? `Financial Contribution — ${overview.selectedStaff.name}`
+                : 'Financial Management & Double-Entry Ledger'}
+            </span>
+            <Badge status="info">
+              {isPersonalOnly
+                ? 'PERSONAL ATTRIBUTION'
+                : overview.scope === 'STAFF_FILTERED'
+                ? `${overview.selectedStaff?.role || 'STAFF'} FILTER`
+                : 'AUDITABLE & BALANCED'}
+            </Badge>
           </h1>
           <p className="page-subtitle">
-            Revenue tracking, double-entry General Ledger, Trial Balance parity, categorized expenses, and net profit derivation.
+            {isPersonalOnly
+              ? 'Your attributable booking value, actual collections, net collections after refunds, and completed stays.'
+              : overview.scope === 'STAFF_FILTERED'
+              ? `Attributable revenue, collections, refunds, and booking performance for ${overview.selectedStaff?.name || 'selected staff'}.`
+              : 'Revenue tracking, double-entry General Ledger, Trial Balance parity, categorized expenses, and net profit derivation.'}
           </p>
+          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+            Reporting Period: <strong>{fromDate || toDate ? `${fromDate || 'Beginning'} → ${toDate || 'Present'}` : 'All Time'}</strong>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-          <Button variant="secondary" onClick={() => reportService.downloadPDF('financial_report.pdf')}>
-            Export Report (PDF)
-          </Button>
-          <Button variant="primary" onClick={handleOpenExpenseModal}>
-            + Record Expense
-          </Button>
-        </div>
+        {!isPersonalOnly && (
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <Button variant="secondary" onClick={() => reportService.downloadPDF('financial_report.pdf')}>
+              Export Report (PDF)
+            </Button>
+            <Button variant="primary" onClick={handleOpenExpenseModal}>
+              + Record Expense
+            </Button>
+          </div>
+        )}
       </div>
 
-      {/* Reconciliation Anomaly Alert Banner */}
-      {overview.hasAnomaly && (
+      {/* Reconciliation Anomaly Alert Banner (Management+ Company Overview only) */}
+      {!isPersonalOnly && overview.scope !== 'STAFF_FILTERED' && overview.hasAnomaly && (
         <div
           style={{
             background: 'rgba(239, 68, 68, 0.08)',
@@ -821,7 +889,74 @@ export default function FinancialPage() {
       )}
 
       {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+      {isPersonalOnly || overview.isPersonalView || overview.scope === 'STAFF_FILTERED' ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+          <Card>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>
+              {isPersonalOnly ? 'My Net Collections' : 'Net Collections'}
+            </div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 700, color: '#10b981', marginTop: '0.25rem' }}>
+              {formatNaira(overview.kpis?.netCollections ?? overview.kpis?.netRevenue ?? 0)}
+            </div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Actual collected minus refunds</div>
+          </Card>
+
+          <Card>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>
+              {isPersonalOnly ? 'My Booking Value' : 'Total Booking Value'}
+            </div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '0.25rem' }}>
+              {formatNaira(overview.kpis?.bookedValue ?? overview.kpis?.bookedRevenue ?? 0)}
+            </div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Non-cancelled attributable bookings</div>
+          </Card>
+
+          <Card>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>
+              {isPersonalOnly ? 'My Actual Collected' : 'Actual Collected'}
+            </div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '0.25rem' }}>
+              {formatNaira(overview.kpis?.grossCollected || 0)}
+            </div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+              {overview.kpis?.pendingPayments > 0 ? `+ ${formatNaira(overview.kpis.pendingPayments)} pending` : 'Confirmed payments only'}
+            </div>
+          </Card>
+
+          <Card>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Refunds</div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 700, color: '#ef4444', marginTop: '0.25rem' }}>
+              {formatNaira(overview.kpis?.totalRefunded || 0)}
+            </div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+              Refund impact: {overview.kpis?.refundImpactPct ?? 0}%
+            </div>
+          </Card>
+
+          <Card>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>
+              {isPersonalOnly ? 'My Outstanding Value' : 'Outstanding Value'}
+            </div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 700, color: '#f59e0b', marginTop: '0.25rem' }}>
+              {formatNaira(overview.kpis?.outstandingValue ?? overview.kpis?.outstandingReceivables ?? 0)}
+            </div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Unpaid booking balances</div>
+          </Card>
+
+          <Card>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>
+              {isPersonalOnly ? 'My Bookings & Stays' : 'Bookings & Stays'}
+            </div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '0.25rem' }}>
+              {overview.kpis?.successfulBookingsCount ?? 0}
+            </div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+              Completed stays: {overview.kpis?.completedStaysCount ?? 0} • Cancelled: {overview.kpis?.cancelledBookingsCount ?? 0}
+            </div>
+          </Card>
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
         <Card>
           <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 600 }}>Gross Collected</div>
           <div style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '0.25rem' }}>
@@ -874,21 +1009,57 @@ export default function FinancialPage() {
           <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Uncollected booking balances</div>
         </Card>
       </div>
+      )}
 
       {/* Global Filter Bar */}
       <Card style={{ marginBottom: '1.5rem' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '1rem', alignItems: 'center' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '1rem', alignItems: 'center' }}>
+          {!isPersonalOnly && (
+            <div>
+              <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Property Scope</label>
+              <select
+                value={propertyFilter}
+                onChange={(e) => setPropertyFilter(e.target.value)}
+                style={{ width: '100%', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+              >
+                <option value="all">All Properties (Consolidated)</option>
+                {properties.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {!isPersonalOnly && activeTab === 'overview' && (
+            <div>
+              <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Staff Member</label>
+              <select
+                value={staffFilter}
+                onChange={(e) => setStaffFilter(e.target.value)}
+                style={{ width: '100%', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+              >
+                <option value="all">All Staff (Company Overview)</option>
+                {staffOptions.map((s) => (
+                  <option key={s.userId} value={s.userId}>
+                    {s.name} ({s.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div>
-            <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Property Scope</label>
+            <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Reporting Period</label>
             <select
-              value={propertyFilter}
-              onChange={(e) => setPropertyFilter(e.target.value)}
+              value={datePreset}
+              onChange={(e) => handleDatePresetChange(e.target.value)}
               style={{ width: '100%', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
             >
-              <option value="all">All Properties (Consolidated)</option>
-              {properties.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
+              <option value="ALL">All Time</option>
+              <option value="TODAY">Today</option>
+              <option value="MONTH">This Month</option>
+              <option value="YEAR">This Year</option>
+              <option value="CUSTOM">Custom Range</option>
             </select>
           </div>
 
@@ -897,7 +1068,7 @@ export default function FinancialPage() {
             <input
               type="date"
               value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
+              onChange={(e) => { setDatePreset('CUSTOM'); setFromDate(e.target.value); }}
               style={{ width: '100%', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
             />
           </div>
@@ -907,7 +1078,7 @@ export default function FinancialPage() {
             <input
               type="date"
               value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
+              onChange={(e) => { setDatePreset('CUSTOM'); setToDate(e.target.value); }}
               style={{ width: '100%', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
             />
           </div>
@@ -935,8 +1106,10 @@ export default function FinancialPage() {
               variant="secondary"
               size="small"
               onClick={() => {
+                setDatePreset('ALL');
                 setFromDate('');
                 setToDate('');
+                setStaffFilter('all');
                 setSelectedPeriodId('');
                 setGlSelectedAccount('');
                 setSearchFilter('');
@@ -950,22 +1123,25 @@ export default function FinancialPage() {
 
       {/* Tabs Navigation */}
       <div style={{ display: 'flex', borderBottom: '1px solid var(--border-default)', marginBottom: '1.5rem', gap: '0.5rem', overflowX: 'auto' }}>
-        {[
-          { id: 'overview', label: 'Financial Overview & Charts' },
-          { id: 'stage30', label: '🏛 Revenue, AP/AR, Budgets & Reports' },
-          { id: 'stage31', label: '📒 Accounting Ops & Recon' },
-          { id: 'stage32', label: '🔒 Period Close & Tax' },
-          { id: 'income-statement', label: 'Profit & Loss (P&L)' },
-          { id: 'balance-sheet', label: 'Balance Sheet' },
-          { id: 'cash-flow', label: 'Cash Flow' },
-          { id: 'trial-balance', label: 'Trial Balance' },
-          { id: 'general-ledger', label: 'General Ledger' },
-          { id: 'receivables', label: 'Accounts Receivable' },
-          { id: 'refunds-reconciliation', label: 'Refunds Reconciliation' },
-          { id: 'ledger', label: 'Subledger Transactions' },
-          { id: 'payments', label: 'Payments & Collections' },
-          { id: 'expenses', label: 'Operational Expenses' },
-        ].map((tab) => (
+        {(isPersonalOnly
+          ? [{ id: 'overview', label: 'My Financial Contribution' }]
+          : [
+              { id: 'overview', label: 'Financial Overview & Charts' },
+              { id: 'stage30', label: '🏛 Revenue, AP/AR, Budgets & Reports' },
+              { id: 'stage31', label: '📒 Accounting Ops & Recon' },
+              { id: 'stage32', label: '🔒 Period Close & Tax' },
+              { id: 'income-statement', label: 'Profit & Loss (P&L)' },
+              { id: 'balance-sheet', label: 'Balance Sheet' },
+              { id: 'cash-flow', label: 'Cash Flow' },
+              { id: 'trial-balance', label: 'Trial Balance' },
+              { id: 'general-ledger', label: 'General Ledger' },
+              { id: 'receivables', label: 'Accounts Receivable' },
+              { id: 'refunds-reconciliation', label: 'Refunds Reconciliation' },
+              { id: 'ledger', label: 'Subledger Transactions' },
+              { id: 'payments', label: 'Payments & Collections' },
+              { id: 'expenses', label: 'Operational Expenses' },
+            ]
+        ).map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
@@ -1045,8 +1221,77 @@ export default function FinancialPage() {
       )}
 
       {/* TAB 1: OVERVIEW & CHARTS */}
-      {activeTab === 'overview' && (
+      {activeTab === 'overview' && (isPersonalOnly || overview.isPersonalView || overview.scope === 'STAFF_FILTERED') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+          <Card>
+            <GroupedBarChart
+              title={isPersonalOnly ? 'My Financial Contribution Trend' : `Attributable Contribution Trend — ${overview.selectedStaff?.name || 'Staff'}`}
+              data={overview.monthlyTrends || []}
+              xKey="period"
+              bars={[
+                { key: 'bookedRevenue', label: 'Booking Value', color: '#3b82f6' },
+                { key: 'grossCollected', label: 'Actual Collected', color: '#8b5cf6' },
+                { key: 'netCollections', label: 'Net Collections', color: '#10b981' },
+              ]}
+              formatValue={formatNaira}
+              emptyMessage="No attributable financial activity recorded in the selected period."
+            />
+          </Card>
+
+          <Card>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700 }}>
+                {isPersonalOnly ? 'My Attributable Bookings' : 'Attributable Bookings'}
+              </h3>
+              <Badge status="info">{(overview.attributableBookings || []).length} record(s)</Badge>
+            </div>
+            {(overview.attributableBookings || []).length === 0 ? (
+              <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                No attributable bookings found for this period.
+              </div>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Property</th>
+                      <th>Guest</th>
+                      <th>Check-In</th>
+                      <th>Status</th>
+                      <th>Booking Value</th>
+                      <th>Paid</th>
+                      <th>Outstanding</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(overview.attributableBookings || []).map((b) => (
+                      <tr key={b.id}>
+                        <td><strong>{b.reservationCode}</strong></td>
+                        <td>{b.propertyName}</td>
+                        <td>{b.tenantName}</td>
+                        <td>{String(b.checkInDate || '').slice(0, 10)}</td>
+                        <td><Badge status={b.status === 'CANCELLED' ? 'error' : 'info'}>{b.status}</Badge></td>
+                        <td>{formatNaira(b.totalAmount)}</td>
+                        <td style={{ color: '#10b981', fontWeight: 600 }}>{formatNaira(b.paidAmount)}</td>
+                        <td style={{ color: b.outstandingAmount > 0 ? '#f59e0b' : 'var(--text-muted)' }}>{formatNaira(b.outstandingAmount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {activeTab === 'overview' && !isPersonalOnly && !overview.isPersonalView && overview.scope !== 'STAFF_FILTERED' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+          {overview.unattributedSummary?.unattributedBookingsCount > 0 && (
+            <div style={{ padding: '0.75rem 1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+              ℹ <strong>Historical Unattributed Records:</strong> {overview.unattributedSummary.unattributedBookingsCount} booking(s) totaling {formatNaira(overview.unattributedSummary.unattributedBookedValue)} have no recorded staff/agent attribution and are retained under company totals without arbitrary staff assignment.
+            </div>
+          )}
           {/* Charts Row 1 */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.5rem' }}>
             <Card>

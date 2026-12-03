@@ -14,6 +14,7 @@
 const pool = require('../../db/pool');
 const logger = require('../../utils/logger');
 const { ForbiddenError, NotFoundError, BadRequestError } = require('../../core/errors/apiError');
+const FinancialAttributionService = require('../financial/financialAttribution.service');
 
 const DEFAULT_WEIGHTS = {
   attendance: 20,
@@ -887,6 +888,13 @@ class PerformanceEngineService {
         taskCompletionRate: completionRate,
       },
       disciplinary: disciplinaryMetrics,
+      financialContribution: reqRole !== 'SUPER_ADMIN'
+        ? await FinancialAttributionService.getUserContribution({
+            targetUser: { id: tUserId, role: targetUser.role, agent_id: targetUser.agent_id || null },
+            fromDate: period.startDate,
+            toDate: period.endDate,
+          }).then((c) => ({ ...c.kpis, period: c.period })).catch(() => null)
+        : null,
       overallCompositeScore,
       rating,
       evaluationMethod:

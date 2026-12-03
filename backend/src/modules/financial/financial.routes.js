@@ -7,11 +7,14 @@ const router = express.Router();
 router.use(requireAuth);
 
 const allowedRoles = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
+const overviewRoles = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'STAFF', 'RECEPTIONIST', 'AGENT'];
 const writeRoles = ['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
 const approveRoles = ['ADMIN', 'OWNER'];
 
-// Overview & High-level KPIs
-router.get('/overview', requireRoles(...allowedRoles), FinancialController.getOverview);
+// Overview & High-level KPIs (Staff/Receptionist/Agent receive strictly personal attribution)
+router.get('/overview', requireRoles(...overviewRoles), FinancialController.getOverview);
+router.get('/my-contribution', requireRoles(...overviewRoles), FinancialController.getMyContribution);
+router.get('/staff-options', requireRoles(...allowedRoles), FinancialController.getStaffOptions);
 
 // General / Subledger Entries
 router.get('/ledger', requireRoles(...allowedRoles), FinancialController.getLedger);

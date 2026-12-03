@@ -500,6 +500,8 @@ export const expenseService = {
 
 export const financialService = {
   getOverview: (params) => api.get('/financial/overview', { params }),
+  getMyContribution: (params) => api.get('/financial/my-contribution', { params }),
+  getStaffOptions: (params) => api.get('/financial/staff-options', { params }),
   getLedger: (params) => api.get('/financial/ledger', { params }),
   getIncomeStatement: (params) => api.get('/financial/income-statement', { params }),
   getBalanceSheet: (params) => api.get('/financial/balance-sheet', { params }),
