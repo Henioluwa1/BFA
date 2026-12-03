@@ -356,7 +356,7 @@ class PropertySubmissionsService {
       };
 
       if (
-        ['OPERATIONS_MANAGER', 'MANAGER'].includes(userRole) &&
+        userRole === 'MANAGER' &&
         submission.submission_type !== 'NEW_PROPERTY' &&
         user.propertyId &&
         parseInt(user.propertyId, 10) !== parseInt(submission.property_id, 10)
@@ -616,7 +616,7 @@ class PropertySubmissionsService {
       const sub = lockedRows[0];
 
       if (
-        ['OPERATIONS_MANAGER', 'MANAGER'].includes(userRole) &&
+        userRole === 'MANAGER' &&
         sub.submission_type !== 'NEW_PROPERTY' &&
         user.propertyId &&
         parseInt(user.propertyId, 10) !== parseInt(sub.property_id, 10)
