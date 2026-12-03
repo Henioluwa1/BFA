@@ -8,6 +8,7 @@ import InChatOperationModal from '../../components/chat/InChatOperationModal';
 import InChatOperationDetailsModal from '../../components/chat/InChatOperationDetailsModal';
 import ChatConversationSidebar from '../../components/chat/ChatConversationSidebar';
 import ChatConversationHeader from '../../components/chat/ChatConversationHeader';
+import ForwardMessageModal from '../../components/chat/ForwardMessageModal';
 import ChatMessageItem from '../../components/chat/ChatMessageItem';
 import ChatMessageComposer from '../../components/chat/ChatMessageComposer';
 import { parseChatMessage } from '../../components/chat/chatMessageParser';
@@ -56,8 +57,12 @@ export default function StaffChatPage() {
     user && ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'OPERATIONS_MANAGER', 'MANAGER'].includes(user.role)
   );
   const canCreateGroup = canInitiateOperation;
+  const canDeleteGroup = Boolean(
+    user && ['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(String(user.role || '').toUpperCase())
+  );
   const [deleteGroupTarget, setDeleteGroupTarget] = useState(null);
   const [deletingGroup, setDeletingGroup] = useState(false);
+  const [forwardTargetMsg, setForwardTargetMsg] = useState(null);
 
   // Contacts for Modals
   const [contacts, setContacts] = useState([]);
@@ -640,9 +645,19 @@ export default function StaffChatPage() {
         onTabChange={setActiveTab}
         canInitiateOperation={canInitiateOperation}
         canCreateGroup={canCreateGroup}
+        canDeleteGroup={canDeleteGroup}
         onOpenOperationModal={() => setOperationModalOpen(true)}
         onOpenNewDirectModal={openNewDirectModal}
         onOpenNewGroupModal={openNewGroupModal}
+        onArchiveThread={async (th) => {
+          try {
+            await chatService.archiveThread(th.id, !th.isArchived);
+            loadThreads();
+          } catch (err) {
+            addToast(err.response?.data?.message || 'Failed to archive conversation.', 'error');
+          }
+        }}
+        onDeleteGroup={(th) => setDeleteGroupTarget(th)}
         onlineUserIds={onlineUserIds}
       />
 
@@ -658,7 +673,7 @@ export default function StaffChatPage() {
               currentUser={user}
               onlineUserIds={onlineUserIds}
               canInitiateOperation={canInitiateOperation}
-              canDeleteGroup={canCreateGroup}
+              canDeleteGroup={canDeleteGroup}
               onOpenOperationModal={() => setOperationModalOpen(true)}
               onOpenGroupDetailsModal={openGroupDetailsModal}
               onDeleteGroup={(th) => setDeleteGroupTarget(th)}
@@ -708,6 +723,7 @@ export default function StaffChatPage() {
                       isGroupThread={['GROUP', 'PROPERTY_CHANNEL'].includes(activeThread?.threadType || activeThread?.thread_type)}
                       isPreviousSameSender={isSameSender}
                       onFeedbackSent={() => loadMessages(activeThreadId)}
+                      onForwardMessage={(m) => setForwardTargetMsg(m)}
                       onViewOperation={(opId) => {
                         setViewingOperationId(opId || msg.context_entity_id);
                       }}
@@ -1212,6 +1228,13 @@ export default function StaffChatPage() {
           </div>
         </div>
       )}
+      <ForwardMessageModal
+        message={forwardTargetMsg}
+        threads={threads}
+        onClose={() => setForwardTargetMsg(null)}
+        onForwarded={() => loadThreads()}
+        addToast={addToast}
+      />
     </div>
   );
 }

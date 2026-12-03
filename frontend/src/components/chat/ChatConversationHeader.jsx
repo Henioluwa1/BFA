@@ -209,30 +209,34 @@ export default function ChatConversationHeader({
           ) : (
             /* Group / Property Channel Header */
             <div style={{ minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                 <h3
                   style={{
                     margin: 0,
-                    fontSize: '1rem',
+                    fontSize: '0.98rem',
                     fontWeight: 700,
                     color: '#ffffff',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
+                    minWidth: 0,
                   }}
+                  title={thread.title}
                 >
                   {thread.title}
                 </h3>
-                <span className="chat-role-chip">
+                <span className="chat-role-chip" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
                   {isPropertyChannel ? 'PROPERTY CHANNEL' : 'TEAM GROUP'}
                 </span>
               </div>
-              <p style={{ margin: '2px 0 0', fontSize: '0.73rem', color: '#94a3b8' }}>
-                {isPropertyChannel
-                  ? `${thread.propertyName || 'Property'} Team Channel`
-                  : `Team Channel • ${thread.participantsCount || 'Multi'} members`}
-                {' • '}Persistent file sharing active
-              </p>
+              <div className="chat-marquee-wrap">
+                <p className="chat-marquee-text" style={{ margin: 0 }}>
+                  {isPropertyChannel
+                    ? `${thread.propertyName || 'Property'} Team Channel`
+                    : `Team Channel • ${thread.participantsCount || 'Multi'} members`}
+                  {' • '}Persistent file sharing active
+                </p>
+              </div>
             </div>
           )}
         </div>

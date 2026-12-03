@@ -16,6 +16,7 @@ export default function NotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [scopeFilter, setScopeFilter] = useState('ALL');
   const [unreadOnly, setUnreadOnly] = useState(false);
 
   const loadNotifications = async () => {
@@ -23,6 +24,7 @@ export default function NotificationsPage() {
     try {
       const res = await notificationService.getAll({
         category: categoryFilter !== 'ALL' ? categoryFilter : undefined,
+        scope: scopeFilter !== 'ALL' ? scopeFilter : undefined,
         isRead: unreadOnly ? false : undefined,
       });
       setNotifications(res.data || []);
@@ -36,7 +38,7 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     loadNotifications();
-  }, [categoryFilter, unreadOnly]);
+  }, [categoryFilter, scopeFilter, unreadOnly]);
 
   const handleMarkRead = async (id) => {
     try {
@@ -132,7 +134,22 @@ export default function NotificationsPage() {
 
       {/* Filter Toolbar */}
       <Card style={{ marginBottom: '1.5rem' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {[
+              { key: 'ALL', label: 'All Alerts' },
+              { key: 'PERSONAL', label: 'My & Role Specific' },
+              { key: 'PUBLIC', label: 'Public Announcements' },
+            ].map((sc) => (
+              <button
+                key={sc.key}
+                className={`btn btn-sm ${scopeFilter === sc.key ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setScopeFilter(sc.key)}
+              >
+                {sc.label}
+              </button>
+            ))}
+          </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             {['ALL', 'APPROVAL', 'SECURITY', 'BOOKING', 'PAYMENT', 'COMMUNICATION', 'MAINTENANCE', 'SYSTEM'].map((cat) => (
               <button

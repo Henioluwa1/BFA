@@ -16,6 +16,7 @@ import InChatOperationModal from './InChatOperationModal';
 import InChatOperationDetailsModal from './InChatOperationDetailsModal';
 import ChatConversationSidebar from './ChatConversationSidebar';
 import ChatConversationHeader from './ChatConversationHeader';
+import ForwardMessageModal from './ForwardMessageModal';
 import ChatMessageItem from './ChatMessageItem';
 import ChatMessageComposer from './ChatMessageComposer';
 import { parseChatMessage } from './chatMessageParser';
@@ -114,6 +115,10 @@ export default function FloatingStaffChatModal() {
     user && ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'OPERATIONS_MANAGER', 'MANAGER'].includes(user.role)
   );
   const canCreateGroup = canInitiateOperation;
+  const canDeleteGroup = Boolean(
+    user && ['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(String(user.role || '').toUpperCase())
+  );
+  const [forwardTargetMsg, setForwardTargetMsg] = useState(null);
 
   // Attachments & Lightbox
   const [pendingAttachment, setPendingAttachment] = useState(null);
@@ -920,9 +925,17 @@ export default function FloatingStaffChatModal() {
               onTabChange={setActiveTab}
               canInitiateOperation={canInitiateOperation}
               canCreateGroup={canCreateGroup}
+              canDeleteGroup={canDeleteGroup}
               onOpenOperationModal={() => setOperationModalOpen(true)}
               onOpenNewDirectModal={openNewDirectModal}
               onOpenNewGroupModal={openNewGroupModal}
+              onArchiveThread={async (th) => {
+                try {
+                  await chatService.archiveThread(th.id, !th.isArchived);
+                  loadThreads();
+                } catch {}
+              }}
+              onDeleteGroup={(th) => setDeleteGroupTarget(th)}
               onlineUserIds={onlineUserIds}
             />
 
@@ -934,7 +947,7 @@ export default function FloatingStaffChatModal() {
                     currentUser={user}
                     onlineUserIds={onlineUserIds}
                     canInitiateOperation={canInitiateOperation}
-                    canDeleteGroup={canCreateGroup}
+                    canDeleteGroup={canDeleteGroup}
                     onOpenOperationModal={() => setOperationModalOpen(true)}
                     onOpenGroupDetailsModal={openGroupDetailsModal}
                     onDeleteGroup={(th) => setDeleteGroupTarget(th)}
@@ -983,6 +996,7 @@ export default function FloatingStaffChatModal() {
                             )}
                             isPreviousSameSender={isSameSender}
                             onFeedbackSent={() => loadMessages(activeThreadId)}
+                            onForwardMessage={(m) => setForwardTargetMsg(m)}
                             onViewOperation={(opId) => {
                               setViewingOperationId(opId || msg.context_entity_id);
                             }}
@@ -1612,6 +1626,14 @@ export default function FloatingStaffChatModal() {
           </div>
         </div>
       )}
+
+      <ForwardMessageModal
+        message={forwardTargetMsg}
+        threads={threads}
+        onClose={() => setForwardTargetMsg(null)}
+        onForwarded={() => loadThreads()}
+        addToast={addToast}
+      />
     </>
   );
 }

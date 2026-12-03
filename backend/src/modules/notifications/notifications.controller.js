@@ -4,11 +4,12 @@ const ApiResponse = require('../../utils/apiResponse');
 class NotificationsController {
   static async getMyNotifications(req, res, next) {
     try {
-      const { isRead, category, page, pageSize } = req.query;
+      const { isRead, category, scope, page, pageSize } = req.query;
       const data = await NotificationsService.getUserNotifications({
         user: req.user,
         isRead,
         category,
+        scope,
         page,
         pageSize,
       });

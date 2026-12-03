@@ -1,5 +1,6 @@
 const FinancialService = require('./financial.service');
 const FinancialAttributionService = require('./financialAttribution.service');
+const HistoricalAttributionReviewService = require('./historicalAttributionReview.service');
 const AccountingService = require('../accounting/accounting.service');
 const Stage30ControlService = require('./stage30Control.service');
 const ApiResponse = require('../../utils/apiResponse');
@@ -120,6 +121,76 @@ class FinancialController {
     try {
       const data = await FinancialAttributionService.listUnattributedReservations(req.user, req.query);
       return ApiResponse.success(res, { data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // ── Historical Attribution Review & Independent Approval ─────────────────
+  static async getHistoricalReviewDashboard(req, res, next) {
+    try {
+      const data = await HistoricalAttributionReviewService.getReviewDashboard(req.user, req.query);
+      return ApiResponse.success(res, { data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async getHistoricalReviewEvidence(req, res, next) {
+    try {
+      const data = await HistoricalAttributionReviewService.getReviewEvidence(req.params.reservationId, req.user);
+      return ApiResponse.success(res, { data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async startHistoricalInvestigation(req, res, next) {
+    try {
+      const data = await HistoricalAttributionReviewService.startInvestigation(req.params.reservationId, req.user, req);
+      return ApiResponse.success(res, { message: 'Investigation started.', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async submitHistoricalProposal(req, res, next) {
+    try {
+      const data = await HistoricalAttributionReviewService.submitCorrectionProposal(
+        req.params.reservationId,
+        req.body,
+        req.user,
+        req
+      );
+      return ApiResponse.success(res, { message: 'Correction proposal submitted for independent approval.', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async decideHistoricalProposal(req, res, next) {
+    try {
+      const data = await HistoricalAttributionReviewService.reviewCorrectionProposal(
+        req.params.reservationId,
+        req.body,
+        req.user,
+        req
+      );
+      return ApiResponse.success(res, { message: 'Historical attribution proposal reviewed.', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async closeHistoricalUnattributed(req, res, next) {
+    try {
+      const data = await HistoricalAttributionReviewService.closeWithoutAttribution(
+        req.params.reservationId,
+        req.body,
+        req.user,
+        req
+      );
+      return ApiResponse.success(res, { message: 'Booking closed without attribution.', data });
     } catch (err) {
       next(err);
     }

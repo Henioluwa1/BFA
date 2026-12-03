@@ -22,6 +22,12 @@ export const chatService = {
   deleteGroupThread: (threadId, reason = null) =>
     api.delete(`/chat/threads/${threadId}`, { data: { reason } }),
 
+  archiveThread: (threadId, archived = true) =>
+    api.post(`/chat/threads/${threadId}/archive`, { archived }),
+
+  forwardMessage: (messageId, targetThreadIds) =>
+    api.post(`/chat/messages/${messageId}/forward`, { targetThreadIds }),
+
   getMessageReaders: (messageId) =>
     api.get(`/chat/messages/${messageId}/readers`),
 

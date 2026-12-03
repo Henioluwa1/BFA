@@ -12,13 +12,23 @@ class NotificationsService {
   /**
    * Get notifications for an authenticated user
    */
-  static async getUserNotifications({ user, isRead, category, page = 1, pageSize = 50 } = {}) {
+  static async getUserNotifications({ user, isRead, category, scope = 'ALL', page = 1, pageSize = 50 } = {}) {
+    let audienceSql = `(n.recipient_id = ? OR (n.recipient_id IS NULL AND n.recipient_role = ?) OR (n.recipient_id IS NULL AND n.recipient_role IS NULL AND COALESCE(n.audience_scope, 'TARGETED') = 'PUBLIC'))`;
+    let params = [user.id, user.role];
+
+    if (scope === 'PUBLIC') {
+      audienceSql = `(n.recipient_id IS NULL AND n.recipient_role IS NULL AND COALESCE(n.audience_scope, 'TARGETED') = 'PUBLIC')`;
+      params = [];
+    } else if (scope === 'PERSONAL') {
+      audienceSql = `(n.recipient_id = ? OR (n.recipient_id IS NULL AND n.recipient_role = ?))`;
+      params = [user.id, user.role];
+    }
+
     let sql = `
       SELECT n.* 
       FROM notifications n
-      WHERE (n.recipient_id = ? OR n.recipient_role = ? OR (n.recipient_id IS NULL AND n.recipient_role IS NULL))
+      WHERE ${audienceSql}
     `;
-    const params = [user.id, user.role];
     sql += this.ownerCapabilityApprovalFilter(user);
 
     if (isRead !== undefined && isRead !== null && isRead !== 'ALL') {
@@ -40,10 +50,10 @@ class NotificationsService {
     // Unread count
     const [countRow] = await pool.query(
       `SELECT COUNT(*) as unread_count 
-       FROM notifications 
-       WHERE (recipient_id = ? OR recipient_role = ? OR (recipient_id IS NULL AND recipient_role IS NULL))
+       FROM notifications n
+       WHERE (n.recipient_id = ? OR (n.recipient_id IS NULL AND n.recipient_role = ?) OR (n.recipient_id IS NULL AND n.recipient_role IS NULL AND COALESCE(n.audience_scope, 'TARGETED') = 'PUBLIC'))
          ${this.ownerCapabilityApprovalFilter(user)}
-         AND is_read = 0`,
+         AND n.is_read = 0`,
       [user.id, user.role]
     );
 
@@ -70,9 +80,10 @@ class NotificationsService {
   static async getUnreadCount(user) {
     const [countRow] = await pool.query(
       `SELECT COUNT(*) as unread_count 
-       FROM notifications 
-       WHERE (recipient_id = ? OR recipient_role = ? OR (recipient_id IS NULL AND recipient_role IS NULL))
-         AND is_read = 0`,
+       FROM notifications n
+       WHERE (n.recipient_id = ? OR (n.recipient_id IS NULL AND n.recipient_role = ?) OR (n.recipient_id IS NULL AND n.recipient_role IS NULL AND COALESCE(n.audience_scope, 'TARGETED') = 'PUBLIC'))
+         ${this.ownerCapabilityApprovalFilter(user)}
+         AND n.is_read = 0`,
       [user.id, user.role]
     );
     return { unreadCount: parseInt(countRow?.unread_count || 0, 10) };
@@ -83,11 +94,11 @@ class NotificationsService {
    */
   static async markAllAsRead(user) {
     await pool.query(
-      `UPDATE notifications 
+      `UPDATE notifications n
        SET is_read = 1, read_at = CURRENT_TIMESTAMP 
-       WHERE (recipient_id = ? OR recipient_role = ? OR (recipient_id IS NULL AND recipient_role IS NULL))
+       WHERE (n.recipient_id = ? OR (n.recipient_id IS NULL AND n.recipient_role = ?) OR (n.recipient_id IS NULL AND n.recipient_role IS NULL AND COALESCE(n.audience_scope, 'TARGETED') = 'PUBLIC'))
          ${this.ownerCapabilityApprovalFilter(user)}
-         AND is_read = 0`,
+         AND n.is_read = 0`,
       [user.id, user.role]
     );
     return { success: true, message: 'All notifications marked as read.' };
@@ -98,6 +109,7 @@ class NotificationsService {
    */
   static async dispatchNotification({
     recipientId = null,
+    userId = null,
     recipientRole = null,
     propertyId = null,
     title,
@@ -108,7 +120,9 @@ class NotificationsService {
     sourceEntityId = null,
     linkUrl = null,
     channel = 'IN_APP',
+    audienceScope = 'TARGETED',
   }) {
+    const resolvedRecipientId = recipientId || userId || null;
     let normalizedPriority = 'MEDIUM';
     if (typeof priority === 'string' && ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(priority.toUpperCase())) {
       normalizedPriority = priority.toUpperCase();
@@ -118,10 +132,10 @@ class NotificationsService {
 
     const result = await pool.query(
       `INSERT INTO notifications 
-       (recipient_id, recipient_role, property_id, title, message, category, priority, source_entity_type, source_entity_id, link_url, channel)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (recipient_id, recipient_role, property_id, title, message, category, priority, source_entity_type, source_entity_id, link_url, channel, audience_scope)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        recipientId,
+        resolvedRecipientId,
         recipientRole,
         propertyId,
         title.trim(),
@@ -132,6 +146,7 @@ class NotificationsService {
         sourceEntityId ? String(sourceEntityId) : null,
         linkUrl,
         channel,
+        String(audienceScope || 'TARGETED').toUpperCase(),
       ]
     );
     return result.insertId;

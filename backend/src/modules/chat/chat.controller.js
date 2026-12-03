@@ -88,6 +88,32 @@ class ChatController {
     }
   }
 
+  static async archiveThread(req, res, next) {
+    try {
+      const archived = req.body?.archived !== undefined ? Boolean(req.body.archived) : true;
+      const data = await ChatService.archiveThread(req.params.id, req.user, archived);
+      return ApiResponse.success(res, {
+        message: archived ? 'Conversation archived.' : 'Conversation unarchived.',
+        data,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async forwardMessage(req, res, next) {
+    try {
+      const targetThreadIds = req.body?.targetThreadIds || (req.body?.targetThreadId ? [req.body.targetThreadId] : []);
+      const data = await ChatService.forwardMessage(req.params.id, targetThreadIds, req.user);
+      return ApiResponse.created(res, {
+        message: 'Message forwarded successfully.',
+        data,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async getMessageReaders(req, res, next) {
     try {
       const data = await ChatService.getMessageReaders(req.params.id, req.user);

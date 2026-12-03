@@ -70,6 +70,7 @@ export default function ChatMessageItem({
   onOperationUpdated,
   onImageClick,
   onFeedbackSent,
+  onForwardMessage,
   onNavigate,
 }) {
   const navigate = useNavigate();
@@ -1183,6 +1184,29 @@ export default function ChatMessageItem({
                 )}
               </span>
             )
+          )}
+          {onForwardMessage && !message.isDeleted && !message.is_deleted && message.id && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onForwardMessage(message);
+              }}
+              title="Forward message"
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'rgba(255, 255, 255, 0.55)',
+                cursor: 'pointer',
+                padding: '0 4px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '3px',
+                fontSize: '0.68rem',
+              }}
+            >
+              <CornerDownRight size={12} /> Forward
+            </button>
           )}
         </div>
         {readersOpen && isGroupThread && (

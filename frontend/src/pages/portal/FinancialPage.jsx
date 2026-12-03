@@ -24,6 +24,7 @@ import {
 import Stage30ControlCentre from '../../components/financial/Stage30ControlCentre';
 import Stage31AccountingOps from '../../components/financial/Stage31AccountingOps';
 import Stage32CloseCompliance from '../../components/financial/Stage32CloseCompliance';
+import HistoricalAttributionReviewPanel from '../../components/financial/HistoricalAttributionReviewPanel';
 import {
   LineChart,
   BarChart,
@@ -1161,6 +1162,7 @@ export default function FinancialPage() {
               { id: 'stage30', label: '🏛 Revenue, AP/AR, Budgets & Reports' },
               { id: 'stage31', label: '📒 Accounting Ops & Recon' },
               { id: 'stage32', label: '🔒 Period Close & Tax' },
+              { id: 'historical-attribution', label: '🔍 Historical Attribution Review' },
               { id: 'income-statement', label: 'Profit & Loss (P&L)' },
               { id: 'balance-sheet', label: 'Balance Sheet' },
               { id: 'cash-flow', label: 'Cash Flow' },
@@ -1249,6 +1251,17 @@ export default function FinancialPage() {
 
       {activeTab === 'stage32' && (
         <Stage32CloseCompliance propertyFilter={propertyFilter} />
+      )}
+
+      {activeTab === 'historical-attribution' && !isPersonalOnly && (
+        <HistoricalAttributionReviewPanel
+          properties={properties}
+          staffOptions={staffOptions}
+          onApprovedChange={() => {
+            fetchOverview();
+            loadAttributionGovernance();
+          }}
+        />
       )}
 
       {/* TAB 1: OVERVIEW & CHARTS */}

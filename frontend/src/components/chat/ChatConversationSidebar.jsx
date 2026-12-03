@@ -8,6 +8,9 @@ import {
   Building2,
   Clock,
   Sparkles,
+  Archive,
+  ArchiveRestore,
+  Trash2,
 } from 'lucide-react';
 import { parseConversationTitle } from './chatMessageParser';
 
@@ -37,17 +40,26 @@ export default function ChatConversationSidebar({
   onTabChange,
   canInitiateOperation = false,
   canCreateGroup = false,
+  canDeleteGroup = false,
   onOpenOperationModal,
   onOpenNewDirectModal,
   onOpenNewGroupModal,
+  onArchiveThread,
+  onDeleteGroup,
   onlineUserIds = new Set(),
   className = '',
 }) {
   const filteredThreads = threads.filter((t) => {
     const parsed = parseConversationTitle(t);
-    if (activeTab === 'DIRECT' && t.threadType !== 'DIRECT') return false;
-    if (activeTab === 'GROUP' && (t.threadType !== 'GROUP' && t.threadType !== 'PROPERTY_CHANNEL' || parsed.isOperation)) return false;
-    if (activeTab === 'OPERATIONS' && !parsed.isOperation) return false;
+    const archived = Boolean(t.isArchived);
+    if (activeTab === 'ARCHIVED') {
+      if (!archived) return false;
+    } else {
+      if (archived) return false;
+      if (activeTab === 'DIRECT' && t.threadType !== 'DIRECT') return false;
+      if (activeTab === 'GROUP' && ((t.threadType !== 'GROUP' && t.threadType !== 'PROPERTY_CHANNEL') || parsed.isOperation)) return false;
+      if (activeTab === 'OPERATIONS' && !parsed.isOperation) return false;
+    }
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -120,7 +132,7 @@ export default function ChatConversationSidebar({
           />
         </div>
 
-        {/* Filter Tabs */}
+        {/* Redesigned Filter Tabs */}
         <div className="chat-filter-tabs">
           <button
             type="button"
@@ -135,7 +147,7 @@ export default function ChatConversationSidebar({
             onClick={() => onTabChange('OPERATIONS')}
             title="Filter by Operations and Directives"
           >
-            ⚡ Directives
+            <Zap size={12} /> Directives
           </button>
           <button
             type="button"
@@ -150,6 +162,14 @@ export default function ChatConversationSidebar({
             onClick={() => onTabChange('GROUP')}
           >
             Groups
+          </button>
+          <button
+            type="button"
+            className={`chat-filter-tab ${activeTab === 'ARCHIVED' ? 'active' : ''}`}
+            onClick={() => onTabChange('ARCHIVED')}
+            title="Archived conversations"
+          >
+            <Archive size={12} /> Archived
           </button>
         </div>
       </div>
@@ -270,6 +290,28 @@ export default function ChatConversationSidebar({
                         {thread.unreadCount > 99 ? '99+' : thread.unreadCount}
                       </span>
                     )}
+                    <span className="chat-thread-quick-actions" onClick={(e) => e.stopPropagation()}>
+                      {onArchiveThread && (
+                        <button
+                          type="button"
+                          className="chat-thread-quick-btn"
+                          title={thread.isArchived ? 'Unarchive conversation' : 'Archive conversation'}
+                          onClick={() => onArchiveThread(thread)}
+                        >
+                          {thread.isArchived ? <ArchiveRestore size={12} /> : <Archive size={12} />}
+                        </button>
+                      )}
+                      {canDeleteGroup && (isGroup || isPropertyChannel) && thread.title !== 'General Group' && onDeleteGroup && (
+                        <button
+                          type="button"
+                          className="chat-thread-quick-btn danger"
+                          title="Delete group (above-Manager staff only)"
+                          onClick={() => onDeleteGroup(thread)}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </span>
                   </div>
                 </div>
               </div>

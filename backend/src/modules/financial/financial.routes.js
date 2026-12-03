@@ -23,6 +23,14 @@ router.get('/attribution/transfer-requests', requireRoles(...allowedRoles), Fina
 router.post('/attribution/transfer-requests/:requestId/review', requireRoles(...writeRoles), FinancialController.reviewAttributionTransfer);
 router.get('/attribution/unattributed', requireRoles(...allowedRoles), FinancialController.listUnattributedBookings);
 
+// Historical Attribution Review, Evidence Collection & Independent Approval
+router.get('/attribution/historical-reviews', requireRoles(...allowedRoles), FinancialController.getHistoricalReviewDashboard);
+router.get('/attribution/historical-reviews/:reservationId', requireRoles(...allowedRoles), FinancialController.getHistoricalReviewEvidence);
+router.post('/attribution/historical-reviews/:reservationId/start', requireRoles(...writeRoles), FinancialController.startHistoricalInvestigation);
+router.post('/attribution/historical-reviews/:reservationId/propose', requireRoles(...writeRoles), FinancialController.submitHistoricalProposal);
+router.post('/attribution/historical-reviews/:reservationId/decision', requireRoles(...writeRoles), FinancialController.decideHistoricalProposal);
+router.post('/attribution/historical-reviews/:reservationId/close-unattributed', requireRoles(...writeRoles), FinancialController.closeHistoricalUnattributed);
+
 // General / Subledger Entries
 router.get('/ledger', requireRoles(...allowedRoles), FinancialController.getLedger);
 

@@ -676,6 +676,7 @@ class ChatRepository {
       SELECT DISTINCT t.id, t.thread_type, t.property_id,
              t.title, t.status, t.last_message_at, t.created_at,
              p.last_read_message_id,
+             COALESCE(p.is_archived, FALSE) AS is_archived,
              prop.name AS property_name,
              COALESCE(t.last_message_at, t.created_at) AS sort_key,
              CASE WHEN t.title = 'General Group' THEN 0 ELSE 1 END AS pin_order
@@ -776,6 +777,7 @@ class ChatRepository {
           propertyName: propName || (propId ? `Property #${propId}` : null),
           title: displayTitle,
           unreadCount,
+          isArchived: Boolean(th.is_archived),
           lastReadMessageId: lastReadMsgId || null,
           participantsCount: parseInt(pCountRow?.count || 0, 10),
           otherParticipant,
@@ -1521,16 +1523,9 @@ class ChatRepository {
       );
       const partRole = partRows && partRows[0] ? String(partRows[0].role || '').toUpperCase() : null;
 
-      const isGlobalExec = ['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(uRole);
-      const isScopedManager =
-        ['MANAGER', 'OPERATIONS_MANAGER'].includes(uRole) &&
-        (!user.propertyId || !thread.property_id || Number(user.propertyId) === Number(thread.property_id));
-      const isCreatorOrGroupAdmin =
-        !['STAFF', 'RECEPTIONIST'].includes(uRole) &&
-        (Number(thread.created_by) === uId || partRole === 'ADMIN');
-
-      if (!isGlobalExec && !isScopedManager && !isCreatorOrGroupAdmin) {
-        throw new ForbiddenError('You are not authorized to delete this group conversation.');
+      const isAboveManager = ['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(uRole);
+      if (!isAboveManager) {
+        throw new ForbiddenError('Only staff above Manager level (Admin, Owner, or Super Admin) can delete groups.');
       }
 
       // Collect active participants before archiving so we can notify open clients via Socket.IO
@@ -1751,6 +1746,39 @@ class ChatRepository {
         priority,
       };
     });
+  }
+
+  static async setThreadArchived(threadId, userId, archived = true) {
+    const tId = Number(threadId);
+    const uId = Number(userId);
+    const existing = await pool.query(
+      'SELECT id FROM chat_thread_participants WHERE thread_id = ? AND user_id = ? AND left_at IS NULL LIMIT 1',
+      [tId, uId]
+    );
+    if (existing.length > 0) {
+      await pool.query(
+        'UPDATE chat_thread_participants SET is_archived = ?, archived_at = ? WHERE thread_id = ? AND user_id = ? AND left_at IS NULL',
+        [Boolean(archived), archived ? new Date() : null, tId, uId]
+      );
+    } else {
+      await pool.query(
+        `INSERT INTO chat_thread_participants (thread_id, user_id, role, is_archived, archived_at)
+         VALUES (?, ?, 'MEMBER', ?, ?)`,
+        [tId, uId, Boolean(archived), archived ? new Date() : null]
+      );
+    }
+    return { threadId: tId, isArchived: Boolean(archived) };
+  }
+
+  static async getMessageByIdForForward(messageId) {
+    const rows = await pool.query(
+      `SELECT m.*, u.name AS sender_name
+       FROM chat_messages m
+       LEFT JOIN users u ON u.id = m.sender_id
+       WHERE m.id = ? AND m.is_deleted = FALSE LIMIT 1`,
+      [Number(messageId)]
+    );
+    return rows[0] || null;
   }
 }
 

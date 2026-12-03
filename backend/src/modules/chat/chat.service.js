@@ -180,6 +180,36 @@ class ChatService {
     return deleted;
   }
 
+  static async archiveThread(threadId, user, archived = true) {
+    this.assertEligibleRole(user.role);
+    await ChatRepository.getThreadById(threadId, user.id, user.role, user.propertyId);
+    return ChatRepository.setThreadArchived(threadId, user.id, archived);
+  }
+
+  static async forwardMessage(messageId, targetThreadIds = [], user) {
+    this.assertEligibleRole(user.role);
+    const orig = await ChatRepository.getMessageByIdForForward(messageId);
+    if (!orig) throw new NotFoundError(`Message #${messageId} not found.`);
+    await ChatRepository.getThreadById(orig.thread_id, user.id, user.role, user.propertyId);
+
+    const targets = [...new Set((Array.isArray(targetThreadIds) ? targetThreadIds : [targetThreadIds]).map(Number).filter((x) => x > 0))];
+    if (targets.length === 0) throw new BadRequestError('At least one target thread is required.');
+
+    const forwarded = [];
+    for (const targetId of targets) {
+      await ChatRepository.getThreadById(targetId, user.id, user.role, user.propertyId);
+      const prefix = orig.sender_name ? `↪ Forwarded from ${orig.sender_name}:\n` : '↪ Forwarded message:\n';
+      const sent = await this.sendMessage(user, {
+        threadId: targetId,
+        messageType: orig.message_type === 'SYSTEM' ? 'TEXT' : (orig.message_type || 'TEXT'),
+        content: `${prefix}${orig.content || ''}`,
+        metadata: { ...(orig.metadata || {}), forwardedFromMessageId: Number(orig.id) },
+      });
+      forwarded.push(sent);
+    }
+    return forwarded;
+  }
+
   /**
    * Get thread participants list
    */

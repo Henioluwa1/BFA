@@ -32,6 +32,8 @@ router.post(
   ChatController.createGroupThread
 );
 router.delete('/threads/:id', ChatController.deleteGroupThread);
+router.post('/threads/:id/archive', ChatController.archiveThread);
+router.post('/messages/:id/forward', ChatController.forwardMessage);
 
 // Property team channels (Admin / Manager)
 router.post(
