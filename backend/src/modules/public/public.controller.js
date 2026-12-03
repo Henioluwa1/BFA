@@ -67,6 +67,7 @@ async function getPublicProperties(req, res, next) {
       };
     });
 
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.status(200).json({
       success: true,
       message: 'Active public properties retrieved.',
@@ -142,6 +143,7 @@ async function getPublicApartments(req, res, next) {
       })() : (row.technical_specs || {}),
     }));
 
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.status(200).json({
       success: true,
       message: 'Available apartments retrieved.',

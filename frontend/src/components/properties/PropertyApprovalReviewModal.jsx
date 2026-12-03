@@ -71,8 +71,9 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
   if (!property) return null;
 
   const isSubmitter = submission && parseInt(submission.submitted_by_id, 10) === parseInt(user?.id, 10);
-  const isFullyApproved = submission?.status === 'FULLY_APPROVED';
-  const isPublished = property.status === 'PUBLISHED' || submission?.status === 'PUBLISHED';
+  const isFullyApproved = ['APPROVED', 'FULLY_APPROVED'].includes(submission?.status) ||
+    (submission?.owner_review_status === 'APPROVED' && submission?.ops_review_status === 'APPROVED');
+  const isPublished = ['ACTIVE', 'PUBLISHED'].includes(property.status) && ['APPROVED', 'PUBLISHED'].includes(property.approval_status) && !property.is_archived;
 
   // Handle Review Action (APPROVED, CHANGES_REQUESTED, REJECTED)
   const handleReviewAction = async (action) => {
@@ -170,9 +171,24 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
                   {property.name} ({property.code})
                 </span>
                 <Badge variant={isPublished ? 'success' : isFullyApproved ? 'primary' : 'warning'}>
-                  {property.status}
+                  {isPublished ? 'PUBLISHED & LIVE' : property.status}
                 </Badge>
+                {isPublished && (
+                  <a
+                    href={`/properties/${property.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ fontSize: '0.78rem', color: '#38bdf8', textDecoration: 'underline', fontWeight: 600 }}
+                  >
+                    View on Public Website ↗
+                  </a>
+                )}
               </div>
+              {property.published_at && (
+                <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  Published at: {new Date(property.published_at).toLocaleString()}
+                </div>
+              )}
               <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>
                 {submission
                   ? `Submission Code: ${submission.submission_code} (v${submission.version_number}) • Submitted by ${submission.submitted_by_name || 'Staff'}`

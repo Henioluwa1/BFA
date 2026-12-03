@@ -636,15 +636,45 @@ class PropertySubmissionsService {
         throw new ConflictError(`Submission must be in APPROVED state before publishing (current: ${sub.status}).`);
       }
 
-      await conn.query(
-        `UPDATE property_submissions SET status = 'PUBLISHED', published_at = NOW(), published_by_id = ?, updated_at = NOW() WHERE id = ?`,
-        [user.id, id]
-      );
-
       if (sub.entity_type === 'APARTMENT' && sub.apartment_id) {
+        const [propRows] = await conn.query(
+          'SELECT id, name, status, is_archived FROM properties WHERE id = ? FOR UPDATE',
+          [sub.property_id]
+        );
+        const parentProp = propRows[0];
+        if (!parentProp) {
+          throw new NotFoundError(`Parent property #${sub.property_id} not found.`);
+        }
+        if (parentProp.status === 'ARCHIVED' || parentProp.is_archived) {
+          throw new ConflictError(
+            `Cannot publish apartment: parent property "${parentProp.name}" is ARCHIVED. Restore/publish the parent property first.`
+          );
+        }
+
+        const [aptRows] = await conn.query(
+          'SELECT id, rate_per_night, entered_rate_per_night, approved_rate_per_night FROM apartments WHERE id = ? FOR UPDATE',
+          [sub.apartment_id]
+        );
+        if (!aptRows || aptRows.length === 0) {
+          throw new NotFoundError(
+            `Target apartment #${sub.apartment_id} no longer exists in apartments table and cannot be published.`
+          );
+        }
+        const snap = typeof sub.content_snapshot === 'string'
+          ? (() => { try { return JSON.parse(sub.content_snapshot); } catch { return {}; } })()
+          : (sub.content_snapshot || {});
+        const fallbackRate = aptRows[0].approved_rate_per_night ?? aptRows[0].entered_rate_per_night ?? aptRows[0].rate_per_night ?? snap.entered_rate_per_night ?? snap.rate_per_night;
+
         await conn.query(
-          `UPDATE apartments SET is_active = 1, approval_status = 'PUBLISHED', published_at = NOW(), published_by_id = ? WHERE id = ?`,
-          [user.id, sub.apartment_id]
+          `UPDATE apartments
+           SET is_active = 1,
+               approval_status = 'PUBLISHED',
+               pricing_status = 'APPROVED',
+               approved_rate_per_night = COALESCE(approved_rate_per_night, ?),
+               published_at = NOW(),
+               published_by_id = ?
+           WHERE id = ?`,
+          [fallbackRate ?? null, user.id, sub.apartment_id]
         );
         await conn.query(
           `UPDATE media_assets SET is_published = 1 WHERE (submission_id = ? OR (entity_type = 'APARTMENT' AND entity_id = ?))`,
@@ -652,7 +682,13 @@ class PropertySubmissionsService {
         );
       } else {
         await conn.query(
-          `UPDATE properties SET status = 'ACTIVE', approval_status = 'PUBLISHED', published_at = NOW(), published_by_id = ? WHERE id = ?`,
+          `UPDATE properties
+           SET status = 'ACTIVE',
+               is_archived = FALSE,
+               approval_status = 'PUBLISHED',
+               published_at = NOW(),
+               published_by_id = ?
+           WHERE id = ?`,
           [user.id, sub.property_id]
         );
         await conn.query(
@@ -660,6 +696,11 @@ class PropertySubmissionsService {
           [id, sub.property_id]
         );
       }
+
+      await conn.query(
+        `UPDATE property_submissions SET status = 'PUBLISHED', published_at = NOW(), published_by_id = ?, updated_at = NOW() WHERE id = ?`,
+        [user.id, id]
+      );
 
       return sub;
     });

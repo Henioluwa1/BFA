@@ -231,11 +231,28 @@ class PropertiesService {
       }
     }
 
-    await PropertiesRepository.update(id, {
+    const updatePayload = {
       status,
       is_archived: status === 'ARCHIVED',
       updated_by: user?.id || null,
-    });
+    };
+    if (['ACTIVE', 'PUBLISHED'].includes(status)) {
+      updatePayload.is_archived = false;
+      updatePayload.approval_status = status === 'PUBLISHED' ? 'PUBLISHED' : property.approval_status;
+      updatePayload.published_at = property.published_at || new Date();
+      updatePayload.published_by_id = property.published_by_id || user?.id || null;
+    } else if (status === 'UNPUBLISHED') {
+      updatePayload.approval_status = 'APPROVED';
+    }
+
+    await PropertiesRepository.update(id, updatePayload);
+
+    if (['ACTIVE', 'PUBLISHED'].includes(status)) {
+      await pool.query(
+        "UPDATE media_assets SET is_published = 1 WHERE entity_type = 'PROPERTY' AND entity_id = ? AND is_published = 0",
+        [id]
+      ).catch(() => {});
+    }
 
     const updated = await PropertiesRepository.findById(id);
 
