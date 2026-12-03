@@ -279,7 +279,8 @@ class PropertySubmissionsService {
 
     if (
       user &&
-      ['OPERATIONS_MANAGER', 'MANAGER'].includes(String(user.role || '').toUpperCase()) &&
+      String(user.role || '').toUpperCase() === 'MANAGER' &&
+      submission.submission_type !== 'NEW_PROPERTY' &&
       user.propertyId &&
       parseInt(user.propertyId, 10) !== parseInt(submission.property_id, 10)
     ) {
