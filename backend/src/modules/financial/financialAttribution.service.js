@@ -287,7 +287,7 @@ class FinancialAttributionService {
                 r.status, r.total_amount, r.paid_amount, r.created_at,
                 u_cr.name AS created_by_name,
                 u_as.name AS assigned_staff_name,
-                ag.full_name AS agent_name
+                ag.name AS agent_name
          FROM reservations r
          LEFT JOIN properties p ON p.id = r.property_id
          LEFT JOIN users u_cr ON u_cr.id = r.created_by
@@ -313,9 +313,9 @@ class FinancialAttributionService {
         .query(
           `SELECT rfa.*,
                   u_cu.name AS credited_user_name, u_cu.role AS credited_user_role,
-                  ag_c.full_name AS credited_agent_name,
+                  ag_c.name AS credited_agent_name,
                   u_ou.name AS original_credited_user_name,
-                  ag_o.full_name AS original_credited_agent_name,
+                  ag_o.name AS original_credited_agent_name,
                   u_ap.name AS approved_by_name
            FROM reservation_financial_attributions rfa
            LEFT JOIN users u_cu ON u_cu.id = rfa.credited_user_id
@@ -332,9 +332,9 @@ class FinancialAttributionService {
         .query(
           `SELECT rae.*,
                   u_prev.name AS previous_user_name,
-                  ag_prev.full_name AS previous_agent_name,
+                  ag_prev.name AS previous_agent_name,
                   u_new.name AS new_user_name,
-                  ag_new.full_name AS new_agent_name,
+                  ag_new.name AS new_agent_name,
                   u_op.name AS operational_assignee_name,
                   u_init.name AS initiated_by_name,
                   u_app.name AS approved_by_name
