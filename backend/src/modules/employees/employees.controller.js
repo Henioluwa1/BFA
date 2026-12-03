@@ -487,9 +487,15 @@ class EmployeesController {
     try {
       const cardIdentifier = req.params.cardId || req.params.id;
       const pdfBuffer = await EmployeeIdCardsService.generateIdCardPDF(cardIdentifier, req);
+      const { buildDownloadFilename, buildContentDisposition } = require('../../core/utils/downloadFilename');
+      const filename = buildDownloadFilename({
+        title: 'Employee_ID_Card',
+        documentNumber: cardIdentifier,
+        extension: 'pdf',
+      });
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Length', pdfBuffer.length);
-      res.setHeader('Content-Disposition', `attachment; filename="bfa-id-card-${cardIdentifier}.pdf"`);
+      res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
       return res.status(200).send(pdfBuffer);
     } catch (err) {
       next(err);

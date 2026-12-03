@@ -1,6 +1,7 @@
 const ReportsService = require('./reports.service');
 const CentralReportingService = require('./centralReporting.service');
 const ApiResponse = require('../../utils/apiResponse');
+const { buildDownloadFilename, buildContentDisposition } = require('../../core/utils/downloadFilename');
 
 class ReportsController {
   static async getReservations(req, res, next) {
@@ -33,8 +34,15 @@ class ReportsController {
         ];
 
         const csvContent = ReportsService.toCSV(headers, data);
+        const filename = buildDownloadFilename({
+          title: 'Reservation_Register',
+          filter: propertyId && propertyId !== 'all' ? `Property_${propertyId}` : '',
+          startDate: fromDate,
+          endDate: toDate,
+          extension: 'csv',
+        });
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="bfa-reservations-report-${Date.now()}.csv"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
         return res.status(200).send(csvContent);
       }
 
@@ -69,14 +77,28 @@ class ReportsController {
         ];
 
         const csvContent = ReportsService.toCSV(headers, data.reservations);
+        const filename = buildDownloadFilename({
+          title: 'Financial_Transactions_Report',
+          filter: propertyId && propertyId !== 'all' ? `Property_${propertyId}` : '',
+          startDate: fromDate,
+          endDate: toDate,
+          extension: 'csv',
+        });
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="bfa-financial-report-${Date.now()}.csv"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
         return res.status(200).send(csvContent);
       }
 
       if (format === 'pdf') {
+        const filename = buildDownloadFilename({
+          title: 'Financial_Executive_Summary',
+          filter: propertyId && propertyId !== 'all' ? `Property_${propertyId}` : '',
+          startDate: fromDate,
+          endDate: toDate,
+          extension: 'pdf',
+        });
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="bfa-financial-summary-${Date.now()}.pdf"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
         const label = propertyId && propertyId !== 'all' ? `Property #${propertyId}` : (req.user?.propertyId ? `Property #${req.user.propertyId}` : 'All Properties');
         const pdfStream = ReportsService.generateFinancialPDF(data, label);
         return pdfStream.pipe(res);
@@ -117,8 +139,15 @@ class ReportsController {
         ];
 
         const csvContent = ReportsService.toCSV(headers, data);
+        const filename = buildDownloadFilename({
+          title: 'Guest_Payments_Report',
+          filter: propertyId && propertyId !== 'all' ? `Property_${propertyId}` : '',
+          startDate: fromDate,
+          endDate: toDate,
+          extension: 'csv',
+        });
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="bfa-payments-report-${Date.now()}.csv"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
         return res.status(200).send(csvContent);
       }
 
@@ -159,8 +188,15 @@ class ReportsController {
         ];
 
         const csvContent = ReportsService.toCSV(headers, data);
+        const filename = buildDownloadFilename({
+          title: 'Operating_Expenses_Report',
+          filter: category || (propertyId && propertyId !== 'all' ? `Property_${propertyId}` : ''),
+          startDate: fromDate,
+          endDate: toDate,
+          extension: 'csv',
+        });
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="bfa-expenses-report-${Date.now()}.csv"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
         return res.status(200).send(csvContent);
       }
 
@@ -199,8 +235,13 @@ class ReportsController {
         ];
 
         const csvContent = ReportsService.toCSV(headers, data);
+        const filename = buildDownloadFilename({
+          title: 'Agent_Performance_Report',
+          filter: propertyId && propertyId !== 'all' ? `Property_${propertyId}` : '',
+          extension: 'csv',
+        });
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="bfa-agents-report-${Date.now()}.csv"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
         return res.status(200).send(csvContent);
       }
 
@@ -243,14 +284,28 @@ class ReportsController {
         ];
 
         const csvContent = ReportsService.toCSV(headers, data);
+        const filename = buildDownloadFilename({
+          title: 'Agent_Commissions_Report',
+          filter: agentId ? `Agent_${agentId}` : (propertyId && propertyId !== 'all' ? `Property_${propertyId}` : ''),
+          startDate: fromDate,
+          endDate: toDate,
+          extension: 'csv',
+        });
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="bfa-commissions-report-${Date.now()}.csv"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
         return res.status(200).send(csvContent);
       }
 
       if (format === 'pdf') {
+        const filename = buildDownloadFilename({
+          title: 'Agent_Commissions_Report',
+          filter: agentId ? `Agent_${agentId}` : (propertyId && propertyId !== 'all' ? `Property_${propertyId}` : ''),
+          startDate: fromDate,
+          endDate: toDate,
+          extension: 'pdf',
+        });
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="bfa-commissions-report-${Date.now()}.pdf"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
         const pdfStream = ReportsService.generateCommissionsPDF(data, agentId ? `Agent #${agentId}` : 'All Agents');
         return pdfStream.pipe(res);
       }
@@ -294,8 +349,15 @@ class ReportsController {
         ];
 
         const csvContent = ReportsService.toCSV(headers, data);
+        const filename = buildDownloadFilename({
+          title: 'Maintenance_Work_Order_Report',
+          filter: propertyId && propertyId !== 'all' ? `Property_${propertyId}` : '',
+          startDate: fromDate,
+          endDate: toDate,
+          extension: 'csv',
+        });
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="bfa-maintenance-report-${Date.now()}.csv"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
         return res.status(200).send(csvContent);
       }
 
@@ -333,8 +395,15 @@ class ReportsController {
         ];
 
         const csvContent = ReportsService.toCSV(headers, data);
+        const filename = buildDownloadFilename({
+          title: 'Housekeeping_Inspections_Report',
+          filter: propertyId && propertyId !== 'all' ? `Property_${propertyId}` : '',
+          startDate: fromDate,
+          endDate: toDate,
+          extension: 'csv',
+        });
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="bfa-inspections-report-${Date.now()}.csv"`);
+        res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
         return res.status(200).send(csvContent);
       }
 
@@ -387,12 +456,21 @@ class ReportsController {
         data = await CentralReportingService.getDailyReport(req.user, date, propertyId);
       }
 
+      const reportTitle = title || (type === 'monthly' ? 'Monthly_Operational_Report' : 'Daily_Operational_Report');
       const pdfBuffer = await CentralReportingService.generateReportPdf(
         data,
         title || (type === 'monthly' ? 'MONTHLY OPERATIONAL REPORT' : 'DAILY OPERATIONAL REPORT')
       );
+      const filename = buildDownloadFilename({
+        title: reportTitle,
+        filter: propertyId && propertyId !== 'all' ? `Property_${propertyId}` : '',
+        month,
+        year,
+        asOfDate: date,
+        extension: 'pdf',
+      });
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `inline; filename="BFA_Operational_Report_${Date.now()}.pdf"`);
+      res.setHeader('Content-Disposition', buildContentDisposition(filename, true));
       return res.send(pdfBuffer);
     } catch (err) {
       next(err);

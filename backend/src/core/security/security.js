@@ -77,6 +77,7 @@ const corsMiddleware = cors({
     return callback(new Error(`Not allowed by CORS: ${origin}`));
   },
   credentials: config.cors.credentials,
+  exposedHeaders: ['Content-Disposition'],
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: [
     'Content-Type',

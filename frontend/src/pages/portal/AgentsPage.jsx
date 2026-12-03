@@ -317,14 +317,18 @@ export default function AgentsPage() {
   };
 
   // Export CSV
-  const handleExportCSV = () => {
+  const handleExportCSV = async () => {
+    const { buildDownloadFilename } = await import('../../utils/downloadFilename');
+    const propFilter = propertyFilter !== 'all' ? `Property_${propertyFilter}` : '';
     if (activeTab === 'directory') {
-      reportService.downloadCSV('agents', `bfa-agents-${Date.now()}.csv`, {
+      const filename = buildDownloadFilename({ title: 'Agent_Performance_Report', filter: propFilter, extension: 'csv' });
+      reportService.downloadCSV('agents', filename, {
         propertyId: propertyFilter !== 'all' ? propertyFilter : undefined,
       });
       addToast('Agents directory CSV downloaded.', 'success');
     } else {
-      reportService.downloadCSV('commissions', `bfa-commissions-${Date.now()}.csv`, {
+      const filename = buildDownloadFilename({ title: 'Agent_Commissions_Report', filter: propFilter, extension: 'csv' });
+      reportService.downloadCSV('commissions', filename, {
         propertyId: propertyFilter !== 'all' ? propertyFilter : undefined,
       });
       addToast('Commissions ledger CSV downloaded.', 'success');

@@ -75,8 +75,9 @@ class CrmController {
   static async exportReport(req, res, next) {
     try {
       const out = await CrmService.exportReport(req.query, req.user, req);
+      const { buildContentDisposition } = require('../../core/utils/downloadFilename');
       res.setHeader('Content-Type', out.contentType);
-      res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+      res.setHeader('Content-Disposition', buildContentDisposition(out.filename, false));
       return res.status(200).send(out.buffer);
     } catch (e) {
       return next(e);

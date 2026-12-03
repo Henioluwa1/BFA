@@ -913,7 +913,25 @@ class OperationsAnalyticsService {
         }
       };
       flatten(payload);
-      return { contentType: 'text/csv', filename: `bfa-${type}-report.csv`, buffer: Buffer.from(lines.join('\r\n'), 'utf8') };
+      const { buildDownloadFilename } = require('../../core/utils/downloadFilename');
+      const analyticsTitles = {
+        executive: 'Executive_Operations_Dashboard',
+        property: 'Property_Comparison_Report',
+        housekeeping: 'Housekeeping_Performance_Report',
+        maintenance: 'Maintenance_Work_Order_Report',
+        workforce: 'Workforce_Performance_Report',
+        inventory: 'Inventory_Stock_Movement_Report',
+        procurement: 'Procurement_Analytics_Report',
+        financial: 'Financial_Cost_Analytics_Report',
+      };
+      const filename = buildDownloadFilename({
+        title: analyticsTitles[String(type).toLowerCase()] || `Operations_${type}_Report`,
+        filter: propId ? `Property_${propId}` : '',
+        startDate: payload.period?.fromDate,
+        endDate: payload.period?.toDate,
+        extension: 'csv',
+      });
+      return { contentType: 'text/csv', filename, buffer: Buffer.from(lines.join('\r\n'), 'utf8') };
     }
 
     const pdfBuf = await new Promise((resolve, reject) => {
@@ -954,7 +972,25 @@ class OperationsAnalyticsService {
       doc.end();
     });
 
-    return { contentType: 'application/pdf', filename: `bfa-${type}-report.pdf`, buffer: pdfBuf };
+    const { buildDownloadFilename } = require('../../core/utils/downloadFilename');
+    const analyticsTitles = {
+      executive: 'Executive_Operations_Dashboard',
+      property: 'Property_Comparison_Report',
+      housekeeping: 'Housekeeping_Performance_Report',
+      maintenance: 'Maintenance_Work_Order_Report',
+      workforce: 'Workforce_Performance_Report',
+      inventory: 'Inventory_Stock_Movement_Report',
+      procurement: 'Procurement_Analytics_Report',
+      financial: 'Financial_Cost_Analytics_Report',
+    };
+    const filename = buildDownloadFilename({
+      title: analyticsTitles[String(type).toLowerCase()] || `Operations_${type}_Report`,
+      filter: propId ? `Property_${propId}` : '',
+      startDate: payload.period?.fromDate,
+      endDate: payload.period?.toDate,
+      extension: 'pdf',
+    });
+    return { contentType: 'application/pdf', filename, buffer: pdfBuf };
   }
 }
 

@@ -135,11 +135,17 @@ export default function StayExtensionsWorkspaceTab({ activePropertyId, user }) {
   const handleDownloadPdf = async (ext) => {
     try {
       const res = await extensionService.downloadPdf(ext.id);
+      const { buildDownloadFilename, extractFilenameFromHeaders } = await import('../../utils/downloadFilename');
+      const fallback = buildDownloadFilename({
+        title: 'Stay_Extension_Receipt',
+        documentNumber: ext.extension_reference,
+        extension: 'pdf',
+      });
       const blob = new Blob([res.data], { type: 'application/pdf' });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${ext.extension_reference}.pdf`;
+      a.download = extractFilenameFromHeaders(res.headers, fallback);
       document.body.appendChild(a);
       a.click();
       a.remove();

@@ -193,11 +193,24 @@ export default function Stage29GuestCrmHub() {
   const handleExportReport = async (format) => {
     try {
       const res = await crmService.exportReportBlob({ reportType, format, propertyId: propParam });
+      const { buildDownloadFilename, extractFilenameFromHeaders } = await import('../../utils/downloadFilename');
+      const crmTitles = {
+        feedback: 'Guest_Feedback_Report',
+        complaints: 'Guest_Complaints_Report',
+        profiles: 'Guest_CRM_Directory_Report',
+        guests: 'Guest_CRM_Directory_Report',
+        activity: 'Guest_CRM_Activity_Report',
+      };
+      const fallback = buildDownloadFilename({
+        title: crmTitles[String(reportType).toLowerCase()] || `Guest_CRM_${reportType}_Report`,
+        filter: propParam ? `Property_${propParam}` : '',
+        extension: format,
+      });
       const blob = new Blob([res.data], { type: format === 'pdf' ? 'application/pdf' : 'text/csv' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `bfa-crm-${reportType}.${format}`;
+      a.download = extractFilenameFromHeaders(res.headers, fallback);
       a.click();
       URL.revokeObjectURL(url);
       addToast(`Exported ${reportType} ${format.toUpperCase()}`, 'success');

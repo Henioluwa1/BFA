@@ -702,7 +702,7 @@ export default function FinancialPage() {
   };
 
   // Export Trial Balance CSV
-  const handleExportTrialBalanceCSV = () => {
+  const handleExportTrialBalanceCSV = async () => {
     if (!trialBalance.accounts || trialBalance.accounts.length === 0) {
       addToast('No trial balance records to export.', 'warning');
       return;
@@ -722,16 +722,21 @@ export default function FinancialPage() {
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
+    const { buildDownloadFilename } = await import('../../utils/downloadFilename');
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `trial_balance_${selectedPeriodId || 'all'}_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', buildDownloadFilename({
+      title: 'Trial_Balance_Report',
+      filter: selectedPeriodId ? `Period_${selectedPeriodId}` : 'All_Periods',
+      extension: 'csv',
+    }));
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
   // Export General Ledger CSV
-  const handleExportGlCSV = () => {
+  const handleExportGlCSV = async () => {
     if (!glEntries || glEntries.length === 0) {
       addToast('No General Ledger records to export.', 'warning');
       return;
@@ -752,9 +757,13 @@ export default function FinancialPage() {
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
+    const { buildDownloadFilename } = await import('../../utils/downloadFilename');
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `general_ledger_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', buildDownloadFilename({
+      title: 'General_Ledger_Export',
+      extension: 'csv',
+    }));
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -868,7 +877,10 @@ export default function FinancialPage() {
         </div>
         {!isPersonalOnly && (
           <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <Button variant="secondary" onClick={() => reportService.downloadPDF('financial_report.pdf')}>
+            <Button variant="secondary" onClick={async () => {
+              const { buildDownloadFilename } = await import('../../utils/downloadFilename');
+              reportService.downloadPDF('financial', buildDownloadFilename({ title: 'Financial_Overview', extension: 'pdf' }));
+            }}>
               Export Report (PDF)
             </Button>
             <Button variant="primary" onClick={handleOpenExpenseModal}>

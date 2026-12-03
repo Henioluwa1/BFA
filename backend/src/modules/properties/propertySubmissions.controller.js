@@ -120,11 +120,14 @@ class PropertySubmissionsController {
       const id = parseInt(req.params.id, 10);
       const pdfBuffer = await SubmissionPdfService.generatePdfBuffer(id, req.user);
       const inline = req.query.inline === '1' || req.query.inline === 'true';
+      const { buildDownloadFilename, buildContentDisposition } = require('../../core/utils/downloadFilename');
+      const filename = buildDownloadFilename({
+        title: 'Property_Approval_Submission',
+        documentNumber: `SUB-${id}`,
+        extension: 'pdf',
+      });
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader(
-        'Content-Disposition',
-        `${inline ? 'inline' : 'attachment'}; filename="BFA-Submission-${id}.pdf"`
-      );
+      res.setHeader('Content-Disposition', buildContentDisposition(filename, inline));
       return res.send(pdfBuffer);
     } catch (err) {
       next(err);

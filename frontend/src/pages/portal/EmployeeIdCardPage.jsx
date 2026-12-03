@@ -249,7 +249,13 @@ export default function EmployeeIdCardPage() {
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `BFA_STAFF_BADGE_${selectedEmployee?.staff_code || selectedEmpId}.pdf`);
+      const { buildDownloadFilename, extractFilenameFromHeaders } = await import('../../utils/downloadFilename');
+      const fallback = buildDownloadFilename({
+        title: 'Employee_ID_Card',
+        documentNumber: selectedEmployee?.staff_code || `EMP-${selectedEmpId}`,
+        extension: 'pdf',
+      });
+      link.setAttribute('download', extractFilenameFromHeaders(res?.headers, fallback));
       document.body.appendChild(link);
       link.click();
       link.remove();

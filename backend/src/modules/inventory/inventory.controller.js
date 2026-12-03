@@ -109,8 +109,14 @@ class InventoryController {
   static async downloadPOPdf(req, res, next) {
     try {
       const pdfBuf = await ProcurementService.generatePOPdfBuffer(req.params.poId, req.user);
+      const { buildDownloadFilename, buildContentDisposition } = require('../../core/utils/downloadFilename');
+      const filename = buildDownloadFilename({
+        title: 'Purchase_Order',
+        documentNumber: `PO-${req.params.poId}`,
+        extension: 'pdf',
+      });
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `inline; filename="PO-${req.params.poId}.pdf"`);
+      res.setHeader('Content-Disposition', buildContentDisposition(filename, true));
       return res.send(pdfBuf);
     } catch (e) {
       return next(e);

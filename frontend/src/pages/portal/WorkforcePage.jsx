@@ -299,11 +299,17 @@ export default function WorkforcePage() {
         if (!res.ok) throw new Error('Download failed');
         return res.blob();
       })
-      .then((blob) => {
+      .then(async (blob) => {
+        const { buildDownloadFilename } = await import('../../utils/downloadFilename');
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `bfa_timesheets_${timesheetStart}_to_${timesheetEnd}.csv`;
+        a.download = buildDownloadFilename({
+          title: 'Workforce_Timesheet_Report',
+          startDate: timesheetStart,
+          endDate: timesheetEnd,
+          extension: 'csv',
+        });
         document.body.appendChild(a);
         a.click();
         a.remove();

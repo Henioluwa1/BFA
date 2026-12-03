@@ -276,13 +276,20 @@ export default function ReportsPage() {
   const handleDownloadOperationalPdf = async (type = 'DAILY') => {
     try {
       addToast('Preparing high-resolution operational PDF...', 'info');
+      const { buildDownloadFilename } = await import('../../utils/downloadFilename');
       const params = {
         type,
         date: type === 'DAILY' ? operationalDate : undefined,
         month: type === 'MONTHLY' ? operationalMonth : undefined,
         propertyId: propertyFilter !== 'all' ? propertyFilter : undefined,
       };
-      const filename = `BFA-Operational-${type}-${operationalDate}.pdf`;
+      const filename = buildDownloadFilename({
+        title: type === 'MONTHLY' ? 'Monthly_Operational_Report' : 'Daily_Operational_Report',
+        filter: propertyFilter !== 'all' ? `Property_${propertyFilter}` : '',
+        asOfDate: type === 'DAILY' ? operationalDate : undefined,
+        period: type === 'MONTHLY' ? operationalMonth : undefined,
+        extension: 'pdf',
+      });
       await reportService.downloadOperationalPdf(params, filename);
       addToast('Operational PDF downloaded successfully', 'success');
     } catch (err) {
@@ -964,8 +971,25 @@ export default function ReportsPage() {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => {
-                  const filename = `bfa-${legacyReportType}-report-${Date.now()}.csv`;
+                onClick={async () => {
+                  const { buildDownloadFilename } = await import('../../utils/downloadFilename');
+                  const legacyTitles = {
+                    reservations: 'Reservation_Register',
+                    financial: 'Financial_Transactions_Report',
+                    payments: 'Guest_Payments_Report',
+                    expenses: 'Operating_Expenses_Report',
+                    agents: 'Agent_Performance_Report',
+                    commissions: 'Agent_Commissions_Report',
+                    maintenance: 'Maintenance_Work_Order_Report',
+                    inspections: 'Housekeeping_Inspections_Report',
+                  };
+                  const filename = buildDownloadFilename({
+                    title: legacyTitles[legacyReportType] || `${legacyReportType}_Report`,
+                    filter: propertyFilter !== 'all' ? `Property_${propertyFilter}` : '',
+                    startDate: legacyFromDate || undefined,
+                    endDate: legacyToDate || undefined,
+                    extension: 'csv',
+                  });
                   const params = {
                     propertyId: propertyFilter !== 'all' ? propertyFilter : undefined,
                     fromDate: legacyFromDate || undefined,

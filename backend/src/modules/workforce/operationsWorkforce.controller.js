@@ -78,8 +78,14 @@ class OperationsWorkforceController {
   static async downloadAssignmentPdf(req, res, next) {
     try {
       const pdfBuffer = await RosterAssignmentService.generateAssignmentNoticePdf(req.user, req.params.id);
+      const { buildDownloadFilename, buildContentDisposition } = require('../../core/utils/downloadFilename');
+      const filename = buildDownloadFilename({
+        title: 'Staff_Assignment_Notice',
+        documentNumber: `ASG-${req.params.id}`,
+        extension: 'pdf',
+      });
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `inline; filename="Assignment_Notice_${req.params.id}.pdf"`);
+      res.setHeader('Content-Disposition', buildContentDisposition(filename, true));
       return res.send(pdfBuffer);
     } catch (err) {
       next(err);

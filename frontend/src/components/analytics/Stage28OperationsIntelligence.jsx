@@ -4,6 +4,7 @@ import Card from '../ui/Card';
 import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 import { analyticsService } from '../../services/api';
+import { buildDownloadFilename, extractFilenameFromHeaders } from '../../utils/downloadFilename';
 import { useProperty } from '../../context/PropertyContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -93,15 +94,36 @@ export default function Stage28OperationsIntelligence() {
 
   const handleExport = async (format) => {
     try {
-      const blob = await analyticsService.exportReportBlob({
+      const reportKey = subTab === 'bottlenecks' ? 'executive' : subTab;
+      const res = await analyticsService.exportReportBlob({
         ...queryParams,
-        reportType: subTab === 'bottlenecks' ? 'executive' : subTab,
+        reportType: reportKey,
         format,
       });
+      const analyticsTitles = {
+        executive: 'Executive_Operations_Dashboard',
+        property: 'Property_Comparison_Report',
+        housekeeping: 'Housekeeping_Performance_Report',
+        maintenance: 'Maintenance_Work_Order_Report',
+        workforce: 'Workforce_Performance_Report',
+        inventory: 'Inventory_Stock_Movement_Report',
+        procurement: 'Procurement_Analytics_Report',
+        financial: 'Financial_Cost_Analytics_Report',
+      };
+      const fallback = buildDownloadFilename({
+        title: analyticsTitles[reportKey] || `Operations_${reportKey}_Report`,
+        filter: activePropertyId && activePropertyId !== 'all' ? `Property_${activePropertyId}` : '',
+        startDate: queryParams.fromDate,
+        endDate: queryParams.toDate,
+        extension: format,
+      });
+      const blob = res?.data instanceof Blob
+        ? res.data
+        : new Blob([res?.data || res], { type: format === 'pdf' ? 'application/pdf' : 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `bfa-${subTab}-report.${format}`;
+      a.download = extractFilenameFromHeaders(res?.headers, fallback);
       a.click();
       URL.revokeObjectURL(url);
       addToast(`Exported ${subTab} ${format.toUpperCase()} report`, 'success');

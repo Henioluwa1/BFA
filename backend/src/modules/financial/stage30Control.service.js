@@ -871,7 +871,30 @@ class Stage30ControlService {
         }
       };
       walk(report.data);
-      return { contentType: 'text/csv', filename: `bfa-${report.metadata.reportType}.csv`, buffer: Buffer.from(lines.join('\r\n'), 'utf8') };
+      const { buildDownloadFilename } = require('../../core/utils/downloadFilename');
+      const finTitles = {
+        'financial-overview': 'Financial_Overview',
+        overview: 'Financial_Overview',
+        'income-statement': 'Income_Statement',
+        'balance-sheet': 'Balance_Sheet',
+        'cash-flow': 'Cash_Flow_Statement',
+        'revenue-control': 'Revenue_Control_Report',
+        reconciliation: 'Financial_Reconciliation_Report',
+        receivables: 'Accounts_Receivable_Report',
+        payables: 'Accounts_Payable_Report',
+        'budget-variance': 'Budget_Variance_Report',
+        'tax-summary': 'Tax_Compliance_Summary',
+        'trial-balance': 'Trial_Balance_Report',
+        'general-ledger': 'General_Ledger_Export',
+      };
+      const rType = String(report.metadata.reportType || 'financial').toLowerCase();
+      const filename = buildDownloadFilename({
+        title: finTitles[rType] || `Financial_${rType}_Report`,
+        startDate: report.metadata.period?.fromDate,
+        endDate: report.metadata.period?.toDate,
+        extension: 'csv',
+      });
+      return { contentType: 'text/csv', filename, buffer: Buffer.from(lines.join('\r\n'), 'utf8') };
     }
 
     const pdfBuf = await new Promise((resolve, reject) => {
@@ -889,7 +912,30 @@ class Stage30ControlService {
       doc.fontSize(8.5).text(JSON.stringify(report.data, null, 2));
       doc.end();
     });
-    return { contentType: 'application/pdf', filename: `bfa-${report.metadata.reportType}.pdf`, buffer: pdfBuf };
+    const { buildDownloadFilename } = require('../../core/utils/downloadFilename');
+    const finTitles = {
+      'financial-overview': 'Financial_Overview',
+      overview: 'Financial_Overview',
+      'income-statement': 'Income_Statement',
+      'balance-sheet': 'Balance_Sheet',
+      'cash-flow': 'Cash_Flow_Statement',
+      'revenue-control': 'Revenue_Control_Report',
+      reconciliation: 'Financial_Reconciliation_Report',
+      receivables: 'Accounts_Receivable_Report',
+      payables: 'Accounts_Payable_Report',
+      'budget-variance': 'Budget_Variance_Report',
+      'tax-summary': 'Tax_Compliance_Summary',
+      'trial-balance': 'Trial_Balance_Report',
+      'general-ledger': 'General_Ledger_Export',
+    };
+    const rType = String(report.metadata.reportType || 'financial').toLowerCase();
+    const filename = buildDownloadFilename({
+      title: finTitles[rType] || `Financial_${rType}_Report`,
+      startDate: report.metadata.period?.fromDate,
+      endDate: report.metadata.period?.toDate,
+      extension: 'pdf',
+    });
+    return { contentType: 'application/pdf', filename, buffer: pdfBuf };
   }
 }
 

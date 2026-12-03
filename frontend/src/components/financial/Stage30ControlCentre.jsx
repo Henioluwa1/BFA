@@ -267,11 +267,34 @@ export default function Stage30ControlCentre({ propertyFilter, fromDate, toDate 
   const handleExport = async (format) => {
     try {
       const res = await financialService.exportStage30ReportBlob({ ...params, reportType, format });
+      const { buildDownloadFilename, extractFilenameFromHeaders } = await import('../../utils/downloadFilename');
+      const finTitles = {
+        'financial-overview': 'Financial_Overview',
+        overview: 'Financial_Overview',
+        'income-statement': 'Income_Statement',
+        'balance-sheet': 'Balance_Sheet',
+        'cash-flow': 'Cash_Flow_Statement',
+        'revenue-control': 'Revenue_Control_Report',
+        reconciliation: 'Financial_Reconciliation_Report',
+        receivables: 'Accounts_Receivable_Report',
+        payables: 'Accounts_Payable_Report',
+        'budget-variance': 'Budget_Variance_Report',
+        'tax-summary': 'Tax_Compliance_Summary',
+        'trial-balance': 'Trial_Balance_Report',
+        'general-ledger': 'General_Ledger_Export',
+      };
+      const rKey = String(reportType || 'financial').toLowerCase();
+      const fallback = buildDownloadFilename({
+        title: finTitles[rKey] || `Financial_${rKey}_Report`,
+        startDate: params?.fromDate,
+        endDate: params?.toDate,
+        extension: format,
+      });
       const blob = new Blob([res.data], { type: format === 'pdf' ? 'application/pdf' : 'text/csv' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `bfa-${reportType}.${format}`;
+      a.download = extractFilenameFromHeaders(res.headers, fallback);
       a.click();
       URL.revokeObjectURL(url);
       addToast(`Exported ${reportType} ${format.toUpperCase()}`, 'success');

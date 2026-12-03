@@ -270,12 +270,18 @@ export default function EmployeeProfilePage({ isSelf = false, isSelfService = fa
   const handleDownloadPDF = async () => {
     if (!activeCard) return;
     try {
+      const { buildDownloadFilename, extractFilenameFromHeaders } = await import('../../utils/downloadFilename');
       const res = await employeeService.downloadIdCardPDF(activeCard.id);
       const blob = res instanceof Blob ? res : new Blob([res.data || res], { type: 'application/pdf' });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `BFA_STAFF_BADGE_${employee?.employee_code || activeCard.id}.pdf`);
+      const fallback = buildDownloadFilename({
+        title: 'Employee_ID_Card',
+        documentNumber: employee?.employee_code || `CARD-${activeCard.id}`,
+        extension: 'pdf',
+      });
+      link.setAttribute('download', extractFilenameFromHeaders(res?.headers, fallback));
       document.body.appendChild(link);
       link.click();
       link.remove();

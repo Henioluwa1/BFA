@@ -146,8 +146,14 @@ class ExtensionsController {
     try {
       const ext = await ExtensionsService.getById(req.params.id, req.user);
       const pdfBuffer = await ExtensionsService.generateExtensionPdfBuffer(req.params.id, req.user);
+      const { buildDownloadFilename, buildContentDisposition } = require('../../core/utils/downloadFilename');
+      const filename = buildDownloadFilename({
+        title: 'Stay_Extension_Receipt',
+        documentNumber: ext.extension_reference,
+        extension: 'pdf',
+      });
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="${ext.extension_reference}.pdf"`);
+      res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
       res.send(pdfBuffer);
     } catch (err) {
       next(err);

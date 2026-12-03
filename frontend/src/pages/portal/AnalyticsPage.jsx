@@ -106,8 +106,16 @@ export default function AnalyticsPage() {
   }, [viewMode, activeTab, propertyFilter, fromDate, toDate]);
 
   // Export Executive PDF
-  const handleExportPDF = () => {
-    reportService.downloadPDF('financial', `bfa-executive-summary-${Date.now()}.pdf`, {
+  const handleExportPDF = async () => {
+    const { buildDownloadFilename } = await import('../../utils/downloadFilename');
+    const filename = buildDownloadFilename({
+      title: 'Financial_Executive_Summary',
+      filter: propertyFilter !== 'all' ? `Property_${propertyFilter}` : '',
+      startDate: fromDate,
+      endDate: toDate,
+      extension: 'pdf',
+    });
+    reportService.downloadPDF('financial', filename, {
       propertyId: propertyFilter !== 'all' ? propertyFilter : undefined,
       fromDate,
       toDate,
@@ -116,7 +124,8 @@ export default function AnalyticsPage() {
   };
 
   // Export Tab CSV
-  const handleExportCSV = () => {
+  const handleExportCSV = async () => {
+    const { buildDownloadFilename } = await import('../../utils/downloadFilename');
     const reportMapping = {
       overview: 'financial',
       reservations: 'reservations',
@@ -124,8 +133,22 @@ export default function AnalyticsPage() {
       agents: 'agents',
       operations: 'maintenance',
     };
+    const titleMapping = {
+      overview: 'Financial_Overview_Analytics',
+      reservations: 'Reservation_Analytics_Report',
+      apartments: 'Apartment_Occupancy_Analytics',
+      agents: 'Agent_Performance_Analytics',
+      operations: 'Maintenance_Operations_Analytics',
+    };
     const reportType = reportMapping[activeTab] || 'financial';
-    reportService.downloadCSV(reportType, `bfa-${activeTab}-analytics-${Date.now()}.csv`, {
+    const filename = buildDownloadFilename({
+      title: titleMapping[activeTab] || `${activeTab}_Analytics_Report`,
+      filter: propertyFilter !== 'all' ? `Property_${propertyFilter}` : '',
+      startDate: fromDate,
+      endDate: toDate,
+      extension: 'csv',
+    });
+    reportService.downloadCSV(reportType, filename, {
       propertyId: propertyFilter !== 'all' ? propertyFilter : undefined,
       fromDate,
       toDate,

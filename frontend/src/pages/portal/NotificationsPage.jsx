@@ -240,11 +240,16 @@ export default function NotificationsPage() {
                         className="btn btn-sm btn-secondary"
                         onClick={async () => {
                           try {
+                            const { buildDownloadFilename } = await import('../../utils/downloadFilename');
                             const blob = await propertySubmissionService.downloadSubmissionPdf(notif.source_entity_id);
                             const url = window.URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
                             const a = document.createElement('a');
                             a.href = url;
-                            a.download = `BFA-Submission-${notif.source_entity_id}.pdf`;
+                            a.download = buildDownloadFilename({
+                              title: 'Property_Approval_Submission',
+                              documentNumber: `SUB-${notif.source_entity_id}`,
+                              extension: 'pdf',
+                            });
                             document.body.appendChild(a);
                             a.click();
                             a.remove();

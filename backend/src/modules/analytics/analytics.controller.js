@@ -96,8 +96,9 @@ class AnalyticsController {
   static async exportManagementReport(req, res, next) {
     try {
       const out = await OperationsAnalyticsService.exportManagementReport(req.query, req.user, req);
+      const { buildContentDisposition } = require('../../core/utils/downloadFilename');
       res.setHeader('Content-Type', out.contentType);
-      res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+      res.setHeader('Content-Disposition', buildContentDisposition(out.filename, false));
       return res.send(out.buffer);
     } catch (e) {
       return next(e);

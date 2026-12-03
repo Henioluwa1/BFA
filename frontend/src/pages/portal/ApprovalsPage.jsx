@@ -88,11 +88,16 @@ export default function ApprovalsPage() {
 
   const handleDownloadPdf = async (submissionId, code) => {
     try {
+      const { buildDownloadFilename } = await import('../../utils/downloadFilename');
       const blob = await propertySubmissionService.downloadSubmissionPdf(submissionId);
       const url = window.URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${code || `BFA-Submission-${submissionId}`}.pdf`;
+      a.download = buildDownloadFilename({
+        title: 'Property_Approval_Submission',
+        documentNumber: code || `SUB-${submissionId}`,
+        extension: 'pdf',
+      });
       document.body.appendChild(a);
       a.click();
       a.remove();

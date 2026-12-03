@@ -1331,7 +1331,20 @@ class CrmService {
         }
       };
       walk(payload);
-      return { contentType: 'text/csv', filename: `bfa-crm-${reportType}.csv`, buffer: Buffer.from(lines.join('\r\n'), 'utf8') };
+      const { buildDownloadFilename } = require('../../core/utils/downloadFilename');
+      const crmTitles = {
+        feedback: 'Guest_Feedback_Report',
+        complaints: 'Guest_Complaints_Report',
+        profiles: 'Guest_CRM_Directory_Report',
+        guests: 'Guest_CRM_Directory_Report',
+        activity: 'Guest_CRM_Activity_Report',
+      };
+      const filename = buildDownloadFilename({
+        title: crmTitles[String(reportType).toLowerCase()] || `Guest_CRM_${reportType}_Report`,
+        filter: payload.propertyScopeId ? `Property_${payload.propertyScopeId}` : '',
+        extension: 'csv',
+      });
+      return { contentType: 'text/csv', filename, buffer: Buffer.from(lines.join('\r\n'), 'utf8') };
     }
 
     const pdfBuf = await new Promise((resolve, reject) => {
@@ -1347,7 +1360,20 @@ class CrmService {
       doc.fontSize(9.5).text(JSON.stringify(payload, null, 2));
       doc.end();
     });
-    return { contentType: 'application/pdf', filename: `bfa-crm-${reportType}.pdf`, buffer: pdfBuf };
+    const { buildDownloadFilename } = require('../../core/utils/downloadFilename');
+    const crmTitles = {
+      feedback: 'Guest_Feedback_Report',
+      complaints: 'Guest_Complaints_Report',
+      profiles: 'Guest_CRM_Directory_Report',
+      guests: 'Guest_CRM_Directory_Report',
+      activity: 'Guest_CRM_Activity_Report',
+    };
+    const filename = buildDownloadFilename({
+      title: crmTitles[String(reportType).toLowerCase()] || `Guest_CRM_${reportType}_Report`,
+      filter: payload.propertyScopeId ? `Property_${payload.propertyScopeId}` : '',
+      extension: 'pdf',
+    });
+    return { contentType: 'application/pdf', filename, buffer: pdfBuf };
   }
 }
 

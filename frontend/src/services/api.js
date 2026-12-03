@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { buildDownloadFilename, extractFilenameFromHeaders } from '../utils/downloadFilename';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
@@ -368,29 +369,38 @@ export const reportService = {
   getCommissions: (params) => api.get('/reports/commissions', { params }),
   getMaintenance: (params) => api.get('/reports/maintenance', { params }),
   getInspections: (params) => api.get('/reports/inspections', { params }),
-  downloadCSV: (type, filename = 'report.csv', params = {}) => {
+  downloadCSV: (type, filename, params = {}) => {
+    const fallback = filename || buildDownloadFilename({ title: `${type}_Report`, startDate: params.fromDate, endDate: params.toDate, extension: 'csv' });
     return api.get(`/reports/${type}`, { params: { ...params, format: 'csv' }, responseType: 'blob' }).then((res) => {
+      const resolvedName = extractFilenameFromHeaders(res.headers, fallback);
       const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/csv;charset=utf-8;' }));
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', filename);
+      link.setAttribute('download', resolvedName);
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
     });
   },
-  downloadPDF: (type = 'financial', filename = 'report.pdf', params = {}) => {
-    // If first argument looks like a filename (ends in .pdf) and second arg is absent, handle gracefully
+  downloadPDF: (type = 'financial', filename, params = {}) => {
     let actualType = type;
     let actualFilename = filename;
     if (typeof type === 'string' && type.endsWith('.pdf')) {
       actualType = 'financial';
       actualFilename = type;
     }
+    const fallback = actualFilename || buildDownloadFilename({ title: `${actualType}_Executive_Summary`, startDate: params.fromDate, endDate: params.toDate, extension: 'pdf' });
     return api.get(`/reports/${actualType}`, { params: { ...params, format: 'pdf' }, responseType: 'blob' }).then((res) => {
+      const resolvedName = extractFilenameFromHeaders(res.headers, fallback);
       const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
-      window.open(url, '_blank');
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', resolvedName);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
     });
   },
 
@@ -400,12 +410,14 @@ export const reportService = {
   finalizeOperationalSnapshot: (data) => api.post('/reports/operational/finalize', data),
   requestOperationalReport: (data) => api.post('/reports/operational/requests', data),
   listOperationalReportRequests: (params) => api.get('/reports/operational/requests', { params }),
-  downloadOperationalPdf: (params = {}, filename = 'operational-report.pdf') => {
+  downloadOperationalPdf: (params = {}, filename) => {
+    const fallback = filename || buildDownloadFilename({ title: 'Operational_Report', asOfDate: params.date, month: params.month, extension: 'pdf' });
     return api.get('/reports/operational/pdf', { params, responseType: 'blob' }).then((res) => {
+      const resolvedName = extractFilenameFromHeaders(res.headers, fallback);
       const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', filename);
+      link.setAttribute('download', resolvedName);
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -816,12 +828,14 @@ export const operationsService = {
   createAssignment: (data) => api.post('/workforce/assignments', data),
   updateAssignmentStatus: (id, data) => api.patch(`/workforce/assignments/${id}/status`, data),
   getAssignmentPdfUrl: (id) => `/api/v1/workforce/assignments/${id}/pdf`,
-  downloadAssignmentPdf: (id, filename = `assignment-${id}.pdf`) => {
+  downloadAssignmentPdf: (id, filename) => {
+    const fallback = filename || buildDownloadFilename({ title: 'Staff_Assignment_Notice', documentNumber: `ASG-${id}`, extension: 'pdf' });
     return api.get(`/workforce/assignments/${id}/pdf`, { responseType: 'blob' }).then((res) => {
+      const resolvedName = extractFilenameFromHeaders(res.headers, fallback);
       const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', filename);
+      link.setAttribute('download', resolvedName);
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -964,7 +978,10 @@ export const centralOperationsService = {
       throw new Error('The downloaded document is corrupted or not a valid PDF.');
     }
 
-    const safeFilename = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+    const fallbackName = filename.endsWith('.pdf')
+      ? filename
+      : buildDownloadFilename({ title: 'Operations_Memorandum', documentNumber: filename, extension: 'pdf' });
+    const safeFilename = extractFilenameFromHeaders(res.headers, fallbackName);
     const blobUrl = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
 
     if (memoIdOrOpts?.preview || memoIdOrOpts?.action === 'preview') {

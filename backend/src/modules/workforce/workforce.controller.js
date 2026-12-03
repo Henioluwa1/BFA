@@ -461,8 +461,16 @@ class WorkforceController {
       }, req.user);
 
       const csv = TimesheetService.generateCsv(data);
+      const { buildDownloadFilename, buildContentDisposition } = require('../../core/utils/downloadFilename');
+      const filename = buildDownloadFilename({
+        title: 'Workforce_Timesheet_Report',
+        filter: req.query.department || (req.query.propertyId ? `Property_${req.query.propertyId}` : ''),
+        startDate: req.query.startDate,
+        endDate: req.query.endDate,
+        extension: 'csv',
+      });
       res.setHeader('Content-Type', 'text/csv');
-      res.setHeader('Content-Disposition', `attachment; filename="bfa_timesheet_${req.query.startDate}_to_${req.query.endDate}.csv"`);
+      res.setHeader('Content-Disposition', buildContentDisposition(filename, false));
       return res.status(200).send(csv);
     } catch (err) {
       next(err);
