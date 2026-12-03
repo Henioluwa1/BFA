@@ -1,5 +1,6 @@
 const FrontOfficeRepository = require('./frontOffice.repository');
 const ReservationsService = require('../reservations/reservations.service');
+const FinancialAttributionService = require('../financial/financialAttribution.service');
 const { ForbiddenError } = require('../../core/errors/apiError');
 
 class FrontOfficeService {
@@ -194,6 +195,17 @@ class FrontOfficeService {
         oldValues: { assigned_staff_id: reservation.assigned_staff_id },
         newValues: { assigned_staff_id: target.id, reason: reason || 'Manager reassignment' },
       });
+
+      await FinancialAttributionService.recordOperationalReassignment(
+        {
+          reservationId: reservation.id,
+          previousAssigneeId: reservation.assigned_staff_id || null,
+          newAssigneeId: target.id,
+          actorId: req?.user?.id || null,
+          reason: reason || 'Manager operational reassignment (financial credit preserved)',
+        },
+        conn
+      );
 
       return { reservationId: reservation.id, assignedStaffId: target.id, assignedStaffName: target.name };
     });

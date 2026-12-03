@@ -16,6 +16,13 @@ router.get('/overview', requireRoles(...overviewRoles), FinancialController.getO
 router.get('/my-contribution', requireRoles(...overviewRoles), FinancialController.getMyContribution);
 router.get('/staff-options', requireRoles(...allowedRoles), FinancialController.getStaffOptions);
 
+// Auditable Reservation Attribution, History & Controlled Transfer Workflows
+router.get('/reservations/:reservationId/attribution', requireRoles(...overviewRoles), FinancialController.getReservationAttribution);
+router.post('/reservations/:reservationId/attribution/transfer-requests', requireRoles(...writeRoles), FinancialController.requestAttributionTransfer);
+router.get('/attribution/transfer-requests', requireRoles(...allowedRoles), FinancialController.listAttributionTransferRequests);
+router.post('/attribution/transfer-requests/:requestId/review', requireRoles(...writeRoles), FinancialController.reviewAttributionTransfer);
+router.get('/attribution/unattributed', requireRoles(...allowedRoles), FinancialController.listUnattributedBookings);
+
 // General / Subledger Entries
 router.get('/ledger', requireRoles(...allowedRoles), FinancialController.getLedger);
 

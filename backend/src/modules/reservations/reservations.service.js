@@ -11,6 +11,7 @@ const logger = require('../../utils/logger');
 const { broadcastOperationalEvent } = require('../../core/socket/socketEmitter');
 const EmployeesRepository = require('../employees/employees.repository');
 const ReceptionistMonitorService = require('../frontOffice/receptionistMonitor.service');
+const FinancialAttributionService = require('../financial/financialAttribution.service');
 
 /**
  * Deadlock retry helper with jitter for high-concurrency reservation operations
@@ -417,6 +418,20 @@ class ReservationsService {
       }
 
       const reservationId = await ReservationsRepository.create(newReservationData, conn);
+
+      // 11b. Record persistent initial financial attribution transactionally
+      await FinancialAttributionService.recordInitialAttribution(
+        {
+          reservationId,
+          source: newReservationData.source,
+          agentId,
+          createdByUserId: req?.user?.id || null,
+          actorRole: req?.user?.role || 'PUBLIC_GUEST',
+          operationalAssigneeId: newReservationData.assigned_staff_id || null,
+          req,
+        },
+        conn
+      );
 
       // 12. Record initial status history
       await ReservationsRepository.recordStatusHistory(
@@ -1642,6 +1657,17 @@ class ReservationsService {
         entityId: id,
         newValues: { assigned_staff_id: userId, status: newStatus },
       });
+
+      await FinancialAttributionService.recordOperationalReassignment(
+        {
+          reservationId: id,
+          previousAssigneeId: reservation.assigned_staff_id || null,
+          newAssigneeId: userId,
+          actorId: userId,
+          reason: 'Front desk claim / acceptance (operational assignment only)',
+        },
+        conn
+      );
 
       const claimedReservation = await ReservationsRepository.findById(id, conn);
 

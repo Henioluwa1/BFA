@@ -15,6 +15,7 @@ import {
 import { frontOfficeService } from '../../services/api';
 import { formatNaira } from '../../utils/currency';
 import ClientBookingDetailsPanel, { extractClientBookingDetails } from './ClientBookingDetailsPanel';
+import ReservationAttributionPanel from '../financial/ReservationAttributionPanel';
 import './BookingDetailsModal.css';
 
 export default function BookingDetailsModal({
@@ -280,6 +281,8 @@ export default function BookingDetailsModal({
                   <div className="bfa-bdm-note">Special Requests: {r.special_requests}</div>
                 )}
               </section>
+
+              <ReservationAttributionPanel reservationId={r.id} propertyId={r.property_id} />
 
               {/* B. Client Information */}
               <section className="bfa-bdm-card">

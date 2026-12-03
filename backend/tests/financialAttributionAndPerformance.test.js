@@ -1,5 +1,6 @@
 jest.mock('../src/db/pool', () => ({
   query: jest.fn(),
+  withTransaction: jest.fn(),
 }));
 
 const pool = require('../src/db/pool');
@@ -180,5 +181,91 @@ describe('Financial Overview Attribution, RBAC & Performance Integration', () =>
     expect(adminPerf.financialContribution.bookedValue).toBe(120000);
     expect(adminPerf.financialContribution.successfulBookingsCount).toBe(2);
     expect(adminPerf.financialContribution.completedStaysCount).toBe(1);
+  });
+
+  test('12-19. Initial attribution, reassignment preservation, split validation, and SoD transfer approval', async () => {
+    const queries = [];
+    const mockConn = {
+      query: jest.fn(async (sql, params) => {
+        queries.push({ sql, params });
+        if (sql.includes('SELECT id FROM reservation_attribution_events')) return [];
+        if (sql.includes('SELECT id FROM users WHERE agent_id')) return [{ id: 6 }];
+        if (sql.includes('INSERT INTO reservation_financial_attributions')) return [{ id: 101 }];
+        if (sql.includes('INSERT INTO reservation_attribution_events')) return [{ id: 201 }];
+        if (sql.includes('FOR UPDATE')) {
+          return [{
+            id: 55,
+            request_code: 'ATTR-TEST-1',
+            reservation_id: 1,
+            request_type: 'TRANSFER',
+            current_user_id: 4,
+            proposed_user_id: 5,
+            effective_at: '2026-12-03T12:00:00.000Z',
+            reason: 'Correction',
+            status: 'PENDING',
+            requested_by_id: 3,
+          }];
+        }
+        if (sql.includes('SELECT * FROM reservations WHERE id = ?')) return [{ id: 1, property_id: 1, source: 'DIRECT' }];
+        if (sql.includes('UPDATE financial_attribution_transfer_requests')) return [{ id: 55, status: 'APPROVED' }];
+        return [];
+      }),
+    };
+    pool.withTransaction.mockImplementation(async (fn) => fn(mockConn));
+
+    // Agent-originated booking gets AGENT_ORIGINATED
+    await FinancialAttributionService.recordInitialAttribution(
+      { reservationId: 88, source: 'AGENT', agentId: 1, createdByUserId: 6, actorRole: 'AGENT' },
+      mockConn
+    );
+    expect(queries.some((q) => q.sql.includes('INSERT INTO reservation_financial_attributions') && q.params.includes('AGENT_ORIGINATED'))).toBe(true);
+
+    // Operational reassignment records event WITHOUT touching reservation_financial_attributions
+    queries.length = 0;
+    await FinancialAttributionService.recordOperationalReassignment(
+      { reservationId: 88, previousAssigneeId: 4, newAssigneeId: 5, actorId: 3, reason: 'Shift handoff' },
+      mockConn
+    );
+    expect(queries.some((q) => q.sql.includes('OPERATIONAL_REASSIGNMENT'))).toBe(true);
+    expect(queries.some((q) => q.sql.includes('reservation_financial_attributions'))).toBe(false);
+
+    // Split allocation != 100% is rejected
+    pool.query.mockImplementation(async (sql) => {
+      if (sql.includes('FROM reservations WHERE id = ?')) return [{ id: 1, property_id: 1 }];
+      if (sql.includes('FROM users u')) return [{ id: 4, property_id: 1, role: 'RECEPTIONIST' }];
+      return [];
+    });
+    await expect(
+      FinancialAttributionService.requestAttributionTransfer(
+        1,
+        {
+          requestType: 'SPLIT_ALLOCATION',
+          proposedAllocations: [
+            { userId: 4, allocationPct: 40 },
+            { userId: 5, allocationPct: 40 },
+          ],
+          reason: 'Invalid split test',
+        },
+        { id: 2, role: 'ADMIN' }
+      )
+    ).rejects.toThrow(/100%/);
+
+    // Requester (#3) cannot approve their own transfer (#55)
+    await expect(
+      FinancialAttributionService.reviewAttributionTransfer(
+        55,
+        { decision: 'APPROVED' },
+        { id: 3, role: 'MANAGER', propertyId: 1 }
+      )
+    ).rejects.toThrow(/Separation of duties/);
+
+    // Different authorized approver (#2 ADMIN) succeeds and closes old attribution
+    const approved = await FinancialAttributionService.reviewAttributionTransfer(
+      55,
+      { decision: 'APPROVED', reviewNotes: 'Verified' },
+      { id: 2, role: 'ADMIN' }
+    );
+    expect(approved.status).toBe('APPROVED');
+    expect(queries.some((q) => q.sql.includes('UPDATE reservation_financial_attributions') && q.sql.includes('is_active = FALSE'))).toBe(true);
   });
 });

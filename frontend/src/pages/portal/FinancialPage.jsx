@@ -80,6 +80,8 @@ export default function FinancialPage() {
   const [toDate, setToDate] = useState('');
   const [staffFilter, setStaffFilter] = useState('all');
   const [staffOptions, setStaffOptions] = useState([]);
+  const [transferRequests, setTransferRequests] = useState([]);
+  const [unattributedBookings, setUnattributedBookings] = useState([]);
   const [searchFilter, setSearchFilter] = useState(() => searchParams.get('search') || '');
   const prevSearchParamRef = useRef(searchParams.get('search'));
 
@@ -234,7 +236,21 @@ export default function FinancialPage() {
     loadAccountingMetadata();
   }, [isPersonalOnly]);
 
-  // Load authorized staff options for Manager+ overview filter
+  // Load authorized staff options & attribution governance for Manager+ overview
+  const loadAttributionGovernance = () => {
+    if (isPersonalOnly) return;
+    const params = { propertyId: propertyFilter !== 'all' ? propertyFilter : undefined };
+    Promise.all([
+      financialService.listAttributionTransferRequests(params).catch(() => ({ data: [] })),
+      financialService.listUnattributedBookings(params).catch(() => ({ data: [] })),
+    ]).then(([trRes, unRes]) => {
+      const trs = trRes.data?.data || trRes.data || [];
+      const uns = unRes.data?.data || unRes.data || [];
+      setTransferRequests(Array.isArray(trs) ? trs : []);
+      setUnattributedBookings(Array.isArray(uns) ? uns : []);
+    });
+  };
+
   useEffect(() => {
     if (isPersonalOnly) {
       setStaffOptions([]);
@@ -247,7 +263,22 @@ export default function FinancialPage() {
         setStaffOptions(Array.isArray(list) ? list : []);
       })
       .catch(() => setStaffOptions([]));
+    loadAttributionGovernance();
   }, [isPersonalOnly, propertyFilter]);
+
+  const handleReviewAttributionTransfer = async (requestId, decision) => {
+    try {
+      await financialService.reviewAttributionTransfer(requestId, {
+        decision,
+        reviewNotes: `${decision} from Financial Overview`,
+      });
+      addToast(`Attribution transfer request ${decision.toLowerCase()}.`, 'success');
+      loadAttributionGovernance();
+      fetchOverview();
+    } catch (err) {
+      addToast(err.response?.data?.error?.message || err.message || 'Review failed.', 'error');
+    }
+  };
 
   const handleDatePresetChange = (preset) => {
     setDatePreset(preset);
@@ -1291,6 +1322,59 @@ export default function FinancialPage() {
             <div style={{ padding: '0.75rem 1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
               ℹ <strong>Historical Unattributed Records:</strong> {overview.unattributedSummary.unattributedBookingsCount} booking(s) totaling {formatNaira(overview.unattributedSummary.unattributedBookedValue)} have no recorded staff/agent attribution and are retained under company totals without arbitrary staff assignment.
             </div>
+          )}
+
+          {(transferRequests.length > 0 || unattributedBookings.length > 0) && (
+            <Card>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700 }}>Attribution Governance &amp; Credit Transfers</h3>
+                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                  <Badge status="info">{transferRequests.filter((t) => t.status === 'PENDING').length} pending request(s)</Badge>
+                  <Badge status="warning">{unattributedBookings.length} unattributed</Badge>
+                </div>
+              </div>
+              {transferRequests.length > 0 && (
+                <div style={{ overflowX: 'auto', marginBottom: '0.75rem' }}>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Request</th>
+                        <th>Booking</th>
+                        <th>Type</th>
+                        <th>Proposed</th>
+                        <th>Reason</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {transferRequests.slice(0, 15).map((tr) => {
+                        const isSelf = Number(tr.requested_by_id) === Number(user?.id);
+                        const canReview = ['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'].includes(userRole) && tr.status === 'PENDING';
+                        return (
+                          <tr key={tr.id}>
+                            <td><strong>{tr.request_code}</strong></td>
+                            <td>{tr.reservation_code}</td>
+                            <td>{tr.request_type}</td>
+                            <td>{tr.proposed_user_name || `User #${tr.proposed_user_id}`}</td>
+                            <td>{tr.reason}</td>
+                            <td><Badge status={tr.status === 'APPROVED' ? 'success' : tr.status === 'REJECTED' ? 'error' : 'warning'}>{tr.status}</Badge></td>
+                            <td>
+                              {canReview ? (
+                                <div style={{ display: 'flex', gap: '0.35rem' }}>
+                                  <Button size="small" variant="primary" disabled={isSelf} onClick={() => handleReviewAttributionTransfer(tr.id, 'APPROVED')}>Approve</Button>
+                                  <Button size="small" variant="secondary" disabled={isSelf} onClick={() => handleReviewAttributionTransfer(tr.id, 'REJECTED')}>Reject</Button>
+                                </div>
+                              ) : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
           )}
           {/* Charts Row 1 */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.5rem' }}>

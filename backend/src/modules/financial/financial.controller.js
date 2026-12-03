@@ -70,6 +70,61 @@ class FinancialController {
     }
   }
 
+  static async getReservationAttribution(req, res, next) {
+    try {
+      const data = await FinancialAttributionService.getReservationAttributionDetails(req.params.reservationId, req.user);
+      return ApiResponse.success(res, { data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async requestAttributionTransfer(req, res, next) {
+    try {
+      const data = await FinancialAttributionService.requestAttributionTransfer(
+        req.params.reservationId,
+        req.body,
+        req.user,
+        req
+      );
+      return ApiResponse.success(res, { statusCode: 201, message: 'Attribution transfer request submitted.', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async listAttributionTransferRequests(req, res, next) {
+    try {
+      const data = await FinancialAttributionService.listTransferRequests(req.user, req.query);
+      return ApiResponse.success(res, { data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async reviewAttributionTransfer(req, res, next) {
+    try {
+      const data = await FinancialAttributionService.reviewAttributionTransfer(
+        req.params.requestId,
+        req.body,
+        req.user,
+        req
+      );
+      return ApiResponse.success(res, { message: 'Attribution transfer request reviewed.', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async listUnattributedBookings(req, res, next) {
+    try {
+      const data = await FinancialAttributionService.listUnattributedReservations(req.user, req.query);
+      return ApiResponse.success(res, { data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async getLedger(req, res, next) {
     try {
       const ledger = await FinancialService.getLedger({
