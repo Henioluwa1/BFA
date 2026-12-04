@@ -308,7 +308,7 @@ class ReportsService {
     // 4. Monthly trends
     let mPaySql = `
       SELECT 
-        DATE_FORMAT(COALESCE(pt.paid_at, pt.created_at), '%Y-%m') as period,
+        TO_CHAR(COALESCE(pt.paid_at, pt.created_at), 'YYYY-MM') as period,
         COALESCE(SUM(CASE WHEN pt.parent_transaction_id IS NULL AND pt.amount > 0 AND pt.status IN ('SUCCESS', 'COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED') THEN pt.amount ELSE 0 END), 0) as gross_collected,
         COALESCE(SUM(CASE WHEN pt.parent_transaction_id IS NULL THEN COALESCE(pt.refund_amount, 0) ELSE 0 END), 0) as total_refunded
       FROM payment_transactions pt
@@ -328,12 +328,12 @@ class ReportsService {
       mPaySql += ' AND DATE(COALESCE(pt.paid_at, pt.created_at)) <= ?';
       mPayParams.push(toDate);
     }
-    mPaySql += ` GROUP BY DATE_FORMAT(COALESCE(pt.paid_at, pt.created_at), '%Y-%m') ORDER BY period ASC`;
+    mPaySql += ` GROUP BY TO_CHAR(COALESCE(pt.paid_at, pt.created_at), 'YYYY-MM') ORDER BY period ASC`;
     const mPayRows = await pool.query(mPaySql, mPayParams);
 
     let mResSql = `
       SELECT 
-        DATE_FORMAT(r.check_in_date, '%Y-%m') as period,
+        TO_CHAR(r.check_in_date, 'YYYY-MM') as period,
         COALESCE(SUM(r.total_amount), 0) as booked_revenue
       FROM reservations r
       WHERE r.status NOT IN ('CANCELLED')
@@ -351,12 +351,12 @@ class ReportsService {
       mResSql += ' AND r.check_in_date <= ?';
       mResParams.push(toDate);
     }
-    mResSql += ` GROUP BY DATE_FORMAT(r.check_in_date, '%Y-%m') ORDER BY period ASC`;
+    mResSql += ` GROUP BY TO_CHAR(r.check_in_date, 'YYYY-MM') ORDER BY period ASC`;
     const mResRows = await pool.query(mResSql, mResParams);
 
     let mExpSql = `
       SELECT 
-        DATE_FORMAT(e.expense_date, '%Y-%m') as period,
+        TO_CHAR(e.expense_date, 'YYYY-MM') as period,
         COALESCE(SUM(e.amount), 0) as approved_expenses
       FROM expenses e
       WHERE e.status = 'APPROVED'
@@ -374,7 +374,7 @@ class ReportsService {
       mExpSql += ' AND e.expense_date <= ?';
       mExpParams.push(toDate);
     }
-    mExpSql += ` GROUP BY DATE_FORMAT(e.expense_date, '%Y-%m') ORDER BY period ASC`;
+    mExpSql += ` GROUP BY TO_CHAR(e.expense_date, 'YYYY-MM') ORDER BY period ASC`;
     const mExpRows = await pool.query(mExpSql, mExpParams);
 
     const periodsSet = new Set();
@@ -822,7 +822,7 @@ class ReportsService {
     // Summary Box
     doc.rect(50, 125, 495, 90).fillAndStroke('#f4f5f7', '#d0d5dd');
 
-    const s = financialData.summary;
+    const s = financialData?.summary || {};
     doc
       .fillColor('#1a1d21')
       .fontSize(11)
@@ -838,7 +838,7 @@ class ReportsService {
       .text(`Total Outstanding: ${formatNaira(s.totalOutstanding)}`, 65, 190)
       .text(`Operational Expenses: ${formatNaira(s.totalExpenses)}`, 280, 160)
       .text(`Net Operating Profit: ${formatNaira(s.netProfit)}`, 280, 175)
-      .text(`Total Stays (1 Night Policy): ${s.reservationCount}`, 280, 190);
+      .text(`Total Stays (1 Night Policy): ${s.reservationCount ?? 0}`, 280, 190);
 
     // Reservations Detail Table Header
     doc
@@ -863,17 +863,20 @@ class ReportsService {
     y += 20;
 
     doc.font(defaultFont).fontSize(8);
-    (financialData.reservations || []).slice(0, 20).forEach((r, idx) => {
+    (financialData?.reservations || []).slice(0, 20).forEach((r, idx) => {
       const bg = idx % 2 === 0 ? '#ffffff' : '#f8f9fa';
+      const checkInStr = r.check_in_date
+        ? (r.check_in_date instanceof Date ? r.check_in_date.toISOString().slice(0, 10) : String(r.check_in_date).slice(0, 10))
+        : 'N/A';
       doc.rect(50, y, 495, 18).fill(bg);
       doc
         .fillColor('#22262c')
-        .text(r.reservation_code, 55, y + 4)
+        .text(r.reservation_code || 'N/A', 55, y + 4)
         .text((r.property_name || '').substring(0, 18), 140, y + 4)
         .text((r.tenant_name || '').substring(0, 20), 240, y + 4)
-        .text(r.check_in_date, 350, y + 4)
+        .text(checkInStr, 350, y + 4)
         .text(formatNaira(r.total_amount), 420, y + 4)
-        .text(r.status, 495, y + 4);
+        .text(r.status || 'N/A', 495, y + 4);
 
       y += 18;
     });
