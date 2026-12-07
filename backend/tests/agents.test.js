@@ -32,14 +32,14 @@ describe('Agent Management & Attribution Tests (Phase 9 - Part C)', () => {
     agentToken = agRes.body.data.token;
 
     // Clean up test agents
-    await pool.query('DELETE FROM agents WHERE email LIKE "%autotest.agent%"');
+    await pool.query(`DELETE FROM agents WHERE email LIKE '%autotest.agent%'`);
   });
 
   afterAll(async () => {
     if (testReservationId) {
-      await pool.query('DELETE FROM reservations WHERE id = ?', [testReservationId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [testReservationId]);
     }
-    await pool.query('DELETE FROM agents WHERE email LIKE "%autotest.agent%"');
+    await pool.query(`DELETE FROM agents WHERE email LIKE '%autotest.agent%'`);
     await pool.closePool();
   });
 

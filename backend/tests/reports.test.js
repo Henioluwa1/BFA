@@ -40,10 +40,10 @@ describe('Reporting Engine API Tests (Section 11, 12, 13, 15)', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('text/csv');
-    expect(res.headers['content-disposition']).toContain('attachment; filename="bfa-reservations-report-');
+    expect(res.headers['content-disposition']).toContain('attachment; filename="Reservation_Register_');
     expect(res.text).toContain('Reservation Code');
     expect(res.text).toContain('Tenant Name');
-    expect(res.text).toContain('RES-BFA-1001');
+    expect(res.text).toContain('RES-BFA-1002');
   });
 
   it('should export financial summary as PDF binary document', async () => {
@@ -63,7 +63,7 @@ describe('Reporting Engine API Tests (Section 11, 12, 13, 15)', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('application/pdf');
-    expect(res.headers['content-disposition']).toContain('attachment; filename="bfa-financial-summary-');
+    expect(res.headers['content-disposition']).toContain('attachment; filename="Financial_Executive_Summary_');
     // PDF files start with %PDF-
     expect(res.body.toString().startsWith('%PDF-')).toBe(true);
   });

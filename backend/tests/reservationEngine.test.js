@@ -33,12 +33,12 @@ describe('Authoritative Central Reservation Engine Tests (Section 16-32, 41, 58)
       agentToken = agRes.body.data.token;
     }
     // Clean up future test dates
-    await pool.query('DELETE FROM booking_authentications WHERE reservation_id IN (SELECT id FROM reservations WHERE check_in_date >= "2029-01-01")');
-    await pool.query('DELETE FROM payment_transactions WHERE reservation_id IN (SELECT id FROM reservations WHERE check_in_date >= "2029-01-01")');
-    await pool.query('DELETE FROM reservation_status_history WHERE reservation_id IN (SELECT id FROM reservations WHERE check_in_date >= "2029-01-01")');
-    await pool.query('DELETE FROM reservations WHERE check_in_date >= "2029-01-01"');
-    await pool.query('DELETE FROM maintenance_requests WHERE apartment_id = ? AND status NOT IN ("RESOLVED", "CANCELLED")', [testApartmentId]);
-    await pool.query('UPDATE apartments SET status = "AVAILABLE", housekeeping_status = "INSPECTED_READY", maintenance_status = "OPERATIONAL" WHERE id = ?', [testApartmentId]);
+    await pool.query(`DELETE FROM booking_authentications WHERE reservation_id IN (SELECT id FROM reservations WHERE check_in_date >= '2029-01-01')`);
+    await pool.query(`DELETE FROM payment_transactions WHERE reservation_id IN (SELECT id FROM reservations WHERE check_in_date >= '2029-01-01')`);
+    await pool.query(`DELETE FROM reservation_status_history WHERE reservation_id IN (SELECT id FROM reservations WHERE check_in_date >= '2029-01-01')`);
+    await pool.query(`DELETE FROM reservations WHERE check_in_date >= '2029-01-01'`);
+    await pool.query(`DELETE FROM maintenance_requests WHERE apartment_id = ? AND status NOT IN ('RESOLVED', 'CANCELLED')`, [testApartmentId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE', housekeeping_status = 'INSPECTED_READY', maintenance_status = 'OPERATIONAL' WHERE id = ?`, [testApartmentId]);
   });
 
   afterAll(async () => {
@@ -50,8 +50,8 @@ describe('Authoritative Central Reservation Engine Tests (Section 16-32, 41, 58)
       await pool.query(`DELETE FROM reservations WHERE id IN (${placeholders})`, createdReservationIds);
     }
     // Restore apartment 1 status to AVAILABLE
-    await pool.query('DELETE FROM maintenance_requests WHERE apartment_id = ? AND status NOT IN ("RESOLVED", "CANCELLED")', [testApartmentId]);
-    await pool.query('UPDATE apartments SET status = "AVAILABLE", housekeeping_status = "INSPECTED_READY", maintenance_status = "OPERATIONAL" WHERE id = ?', [testApartmentId]);
+    await pool.query(`DELETE FROM maintenance_requests WHERE apartment_id = ? AND status NOT IN ('RESOLVED', 'CANCELLED')`, [testApartmentId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE', housekeeping_status = 'INSPECTED_READY', maintenance_status = 'OPERATIONAL' WHERE id = ?`, [testApartmentId]);
     await pool.closePool();
   });
 
@@ -164,7 +164,7 @@ describe('Authoritative Central Reservation Engine Tests (Section 16-32, 41, 58)
     expect(checkInRes.body.data.checked_in_at).toBeDefined();
 
     // Verify unit status shifted to OCCUPIED in database
-    const [unitAfterCheckIn] = await pool.query('SELECT status FROM apartments WHERE id = ?', [testApartmentId]);
+    const [unitAfterCheckIn] = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [testApartmentId]);
     expect(unitAfterCheckIn.status).toBe('OCCUPIED');
 
     // 3. Perform Check-Out
@@ -177,7 +177,7 @@ describe('Authoritative Central Reservation Engine Tests (Section 16-32, 41, 58)
     expect(checkOutRes.body.data.checked_out_at).toBeDefined();
 
     // Section 29 Operational Workflow: Unit transitions to DIRTY for housekeeping
-    const [unitAfterCheckOut] = await pool.query('SELECT status FROM apartments WHERE id = ?', [testApartmentId]);
+    const [unitAfterCheckOut] = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [testApartmentId]);
     expect(unitAfterCheckOut.status).toBe('DIRTY');
   });
 

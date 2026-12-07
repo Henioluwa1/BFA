@@ -25,15 +25,15 @@ describe('Migration 024 — Payment Status ENUM & Fresh-Install Integrity', () =
   afterEach(async () => {
     if (createdTxnIds.length > 0) {
       for (const id of createdTxnIds) {
-        await pool.query('DELETE FROM payment_transactions WHERE id = ?', [id]);
+        await pool.query(`DELETE FROM payment_transactions WHERE id = ?`, [id]);
       }
       createdTxnIds = [];
     }
-    await pool.query('DELETE FROM payment_transactions WHERE transaction_reference LIKE "TXN_MIG024_%"');
+    await pool.query(`DELETE FROM payment_transactions WHERE transaction_reference LIKE 'TXN_MIG024_%'`);
   });
 
   afterAll(async () => {
-    await pool.query('DELETE FROM payment_transactions WHERE transaction_reference LIKE "TXN_MIG024_%"');
+    await pool.query(`DELETE FROM payment_transactions WHERE transaction_reference LIKE 'TXN_MIG024_%'`);
     if (pool.getPool) {
       await pool.getPool().end();
     }
@@ -62,7 +62,7 @@ describe('Migration 024 — Payment Status ENUM & Fresh-Install Integrity', () =
     const txnId = insertRes.insertId;
     createdTxnIds.push(txnId);
 
-    const rows = await pool.query('SELECT id, transaction_reference, status, amount FROM payment_transactions WHERE id = ?', [txnId]);
+    const rows = await pool.query(`SELECT id, transaction_reference, status, amount FROM payment_transactions WHERE id = ?`, [txnId]);
     expect(rows.length).toBe(1);
     expect(rows[0].status).toBe('PARTIALLY_REFUNDED');
     expect(parseFloat(rows[0].amount)).toBe(75000.00);
@@ -79,7 +79,7 @@ describe('Migration 024 — Payment Status ENUM & Fresh-Install Integrity', () =
       `, [ref, st]);
       createdTxnIds.push(res.insertId);
 
-      const rows = await pool.query('SELECT status FROM payment_transactions WHERE id = ?', [res.insertId]);
+      const rows = await pool.query(`SELECT status FROM payment_transactions WHERE id = ?`, [res.insertId]);
       expect(rows[0].status).toBe(st);
     }
   });

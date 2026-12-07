@@ -4,6 +4,14 @@
 -- ============================================================================
 
 -- 1. Ensure Inventory, Opening Balance & Refund Liability COA accounts + mappings exist
+-- Earlier chart-of-accounts seed rows use explicit IDs. Advance the serial sequence
+-- before inserting rows without IDs so a clean migration does not reuse ID 1.
+SELECT setval(
+  pg_get_serial_sequence('chart_of_accounts', 'id'),
+  COALESCE((SELECT MAX(id) FROM chart_of_accounts), 1),
+  EXISTS (SELECT 1 FROM chart_of_accounts)
+);
+
 INSERT INTO chart_of_accounts (account_code, account_name, account_type, account_subtype, normal_balance, is_posting_allowed, is_active)
 VALUES
   ('1300', 'Inventory & Consumables Asset', 'ASSET', 'CURRENT_ASSET', 'DEBIT', TRUE, TRUE),

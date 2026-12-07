@@ -50,11 +50,11 @@ function NavigateToFinancial() {
   return <Navigate to={`/app/financial${location.search}`} replace />;
 }
 
-// Public Pages (Statically bundled for zero-latency public discovery)
+// Keep the primary homepage eager; split secondary public flows by route.
 import LandingPage from './pages/landing/LandingPage';
-import ExplorePropertiesPage from './pages/landing/ExplorePropertiesPage';
-import PropertyDetailPage from './pages/landing/PropertyDetailPage';
-import TrackStayPage from './pages/landing/TrackStayPage';
+const ExplorePropertiesPage = lazy(() => import('./pages/landing/ExplorePropertiesPage'));
+const PropertyDetailPage = lazy(() => import('./pages/landing/PropertyDetailPage'));
+const TrackStayPage = lazy(() => import('./pages/landing/TrackStayPage'));
 const LoginPage = lazy(() => import('./pages/portal/LoginPage'));
 const AboutPage = lazy(() => import('./pages/landing/AboutPage'));
 const ContactPage = lazy(() => import('./pages/landing/ContactPage'));
@@ -143,11 +143,11 @@ function App() {
                       <Route path="guests" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF']}><GuestsPage /></ProtectedRoute>} />
                       <Route path="tenants" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF']}><GuestsPage /></ProtectedRoute>} />
                       <Route path="apartments" element={<ProtectedRoute allowedRoles={['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF']}><ApartmentsPage /></ProtectedRoute>} />
-                      <Route path="financial" element={<ProtectedRoute allowedRoles={['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'STAFF', 'RECEPTIONIST', 'AGENT']}><FinancialPage /></ProtectedRoute>} />
-                      <Route path="financials" element={<ProtectedRoute allowedRoles={['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'STAFF', 'RECEPTIONIST', 'AGENT']}><NavigateToFinancial /></ProtectedRoute>} />
+                      <Route path="financial" element={<ProtectedRoute allowedRoles={['OWNER', 'ADMIN', 'OPERATIONS_MANAGER', 'STAFF', 'RECEPTIONIST', 'AGENT']}><FinancialPage /></ProtectedRoute>} />
+                      <Route path="financials" element={<ProtectedRoute allowedRoles={['OWNER', 'ADMIN', 'OPERATIONS_MANAGER', 'STAFF', 'RECEPTIONIST', 'AGENT']}><NavigateToFinancial /></ProtectedRoute>} />
                       <Route path="reports" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF']}><ReportsPage /></ProtectedRoute>} />
                       <Route path="analytics" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF']}><AnalyticsPage /></ProtectedRoute>} />
-                      <Route path="agents" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER']}><AgentsPage /></ProtectedRoute>} />
+                      <Route path="agents" element={<ProtectedRoute allowedRoles={['OWNER', 'ADMIN']}><AgentsPage /></ProtectedRoute>} />
                       <Route path="employees" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER']}><EmployeesPage /></ProtectedRoute>} />
                       <Route path="employees/:id" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER']}><EmployeeProfilePage /></ProtectedRoute>} />
                       <Route path="employees/:id/id-card" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER']}><EmployeeIdCardPage /></ProtectedRoute>} />

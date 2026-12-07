@@ -29,14 +29,14 @@ describe('Property & Unit Inspection Workflow Tests (Phase 6 - Section 29-36)', 
     agentToken = agRes.body.data.token;
 
     // Clean up test inspections
-    await pool.query('DELETE FROM inspections WHERE inspection_code LIKE "%TEST%"');
+    await pool.query(`DELETE FROM inspections WHERE inspection_code LIKE '%TEST%'`);
   });
 
   afterAll(async () => {
     if (createdInspectionId) {
-      await pool.query('DELETE FROM inspections WHERE id = ?', [createdInspectionId]);
+      await pool.query(`DELETE FROM inspections WHERE id = ?`, [createdInspectionId]);
     }
-    await pool.query('DELETE FROM inspections WHERE inspection_code LIKE "%TEST%"');
+    await pool.query(`DELETE FROM inspections WHERE inspection_code LIKE '%TEST%'`);
     await pool.closePool();
   });
 

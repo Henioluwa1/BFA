@@ -35,11 +35,21 @@ class LeaveService {
 
     const start = new Date(data.start_date);
     const end = new Date(data.end_date);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new ValidationError('start_date and end_date must be valid dates.');
+    }
     if (start > end) {
       throw new ValidationError('start_date cannot be later than end_date.');
     }
 
     const employee = await this.resolveEmployeeFromUser(user);
+    const propertyId = employee.property_id || user.propertyId || null;
+    if (!propertyId) {
+      throw new ForbiddenError('Your employee record must be assigned to a property before requesting leave.');
+    }
+    if (employee.property_id && user.propertyId && String(employee.property_id) !== String(user.propertyId)) {
+      throw new ForbiddenError('Your employee assignment does not match your authorized property.');
+    }
     const totalDays = Math.max(1, Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1);
 
     // Verify leave category
@@ -59,22 +69,24 @@ class LeaveService {
     }
 
     const requestCode = `LV-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 1000)}`;
-    const requestId = await WorkforceRepository.createLeaveRequest({
-      request_code: requestCode,
-      employee_id: employee.id,
-      property_id: employee.property_id || user.propertyId || 1,
-      leave_category_id: data.leave_category_id,
-      start_date: data.start_date,
-      end_date: data.end_date,
-      total_days: totalDays,
-      reason: data.reason,
-      document_url: data.document_url || null,
-      status: totalDays > 5 ? 'PENDING_ADMIN' : 'PENDING_MANAGER', // Escalate automatically if > 5 days
-    });
+    let requestId;
+    await pool.withTransaction(async (conn) => {
+      requestId = await WorkforceRepository.createLeaveRequest({
+        request_code: requestCode,
+        employee_id: employee.id,
+        property_id: propertyId,
+        leave_category_id: data.leave_category_id,
+        start_date: data.start_date,
+        end_date: data.end_date,
+        total_days: totalDays,
+        reason: data.reason,
+        document_url: data.document_url || null,
+        status: totalDays > 5 ? 'PENDING_ADMIN' : 'PENDING_MANAGER',
+      }, conn);
 
-    // Update pending days in balance
-    await WorkforceRepository.updateLeaveBalance(employee.id, data.leave_category_id, start.getFullYear(), {
-      pendingDaysDelta: totalDays,
+      await WorkforceRepository.updateLeaveBalance(employee.id, data.leave_category_id, start.getFullYear(), {
+        pendingDaysDelta: totalDays,
+      }, conn);
     });
 
     const created = await WorkforceRepository.getLeaveRequestById(requestId);
@@ -110,8 +122,9 @@ class LeaveService {
     }
 
     const role = (user.role || '').toUpperCase();
-    const isOpsManager = role === 'OPERATIONS_MANAGER' || role === 'MANAGER';
-    if (!['ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(role) && !isOpsManager) {
+    const isOpsManager = role === 'OPERATIONS_MANAGER';
+    const isAdmin = role === 'ADMIN';
+    if (!isAdmin && !isOpsManager) {
       throw new ForbiddenError('Unauthorized to review leave requests.');
     }
 
@@ -124,17 +137,10 @@ class LeaveService {
       // DEF-B11 Remediation: Enforce strict 5-day approval ceiling.
       // Operations Managers may approve requests of 1–5 days inclusive.
       // Requests exceeding 5 days (including 6-14 days and 15+ days) require Administrator approval.
-      if (action === 'APPROVED') {
-        if (leave.total_days > 5) {
-          throw new ForbiddenError(
-            `Leave request of ${leave.total_days} days exceeds Operations Manager delegated authority limit of 5 days. Requests exceeding 5 days must be ESCALATED to Administrator.`
-          );
-        }
-        if (leave.status === 'PENDING_ADMIN') {
-          throw new ForbiddenError(
-            `Leave request has status PENDING_ADMIN and requires Administrator approval. Operations Managers cannot approve requests pending Administrator review.`
-          );
-        }
+      if (leave.total_days > 5 || leave.status === 'PENDING_ADMIN') {
+        throw new ForbiddenError(
+          `Leave requests exceeding 5 days require Administrator review. Operations Managers cannot review request #${id}.`
+        );
       }
     }
 
@@ -160,7 +166,7 @@ class LeaveService {
         finalStatus = 'PENDING_ADMIN';
       }
     } else {
-      // ADMIN or OWNER
+      // Only ADMIN handles requests exceeding the Operations Manager's 5-day limit.
       updateData.admin_reviewed_by_id = user.id;
       updateData.admin_decision = action === 'ESCALATED' ? 'APPROVED' : action;
       updateData.admin_notes = notes;
@@ -211,8 +217,8 @@ class LeaveService {
     if (!leave) throw new NotFoundError(`Leave request #${id} not found.`);
 
     const role = (user.role || '').toUpperCase();
-    const isOpsManager = role === 'OPERATIONS_MANAGER' || role === 'MANAGER';
-    if (!['ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(role) && !isOpsManager) {
+    const isOpsManager = role === 'OPERATIONS_MANAGER';
+    if (!['ADMIN', 'OPERATIONS_MANAGER'].includes(role)) {
       throw new ForbiddenError('Unauthorized to escalate leave requests.');
     }
 

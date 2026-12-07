@@ -33,22 +33,22 @@ describe('Maintenance & Operations Workflow Tests (Phase 7)', () => {
     agentToken = agRes.body.data.token;
 
     // Clean up test maintenance records
-    await pool.query('DELETE FROM maintenance_requests WHERE issue_title LIKE "%Automated Test%"');
+    await pool.query(`DELETE FROM maintenance_requests WHERE issue_title LIKE '%Automated Test%'`);
   });
 
   afterAll(async () => {
     if (testMaintenanceId) {
-      await pool.query('DELETE FROM maintenance_requests WHERE id = ?', [testMaintenanceId]);
+      await pool.query(`DELETE FROM maintenance_requests WHERE id = ?`, [testMaintenanceId]);
     }
-    await pool.query('DELETE FROM maintenance_requests WHERE issue_title LIKE "%Automated Test%"');
+    await pool.query(`DELETE FROM maintenance_requests WHERE issue_title LIKE '%Automated Test%'`);
     // Restore apartment 1 status to AVAILABLE
-    await pool.query('UPDATE apartments SET status = "AVAILABLE" WHERE id = ?', [testApartmentId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE' WHERE id = ?`, [testApartmentId]);
     await pool.closePool();
   });
 
   test('1. Create maintenance work order and verify unit transitions to MAINTENANCE', async () => {
     // Ensure unit starts in AVAILABLE
-    await pool.query('UPDATE apartments SET status = "AVAILABLE" WHERE id = ?', [testApartmentId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE' WHERE id = ?`, [testApartmentId]);
 
     const payload = {
       property_id: testPropertyId,
@@ -76,7 +76,7 @@ describe('Maintenance & Operations Workflow Tests (Phase 7)', () => {
     testMaintenanceId = res.body.data.id;
 
     // Verify unit status was automatically updated to MAINTENANCE
-    const aptRows = await pool.query('SELECT status FROM apartments WHERE id = ?', [testApartmentId]);
+    const aptRows = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [testApartmentId]);
     expect(aptRows[0].status).toBe('MAINTENANCE');
   });
 
@@ -165,7 +165,7 @@ describe('Maintenance & Operations Workflow Tests (Phase 7)', () => {
     expect(res.body.data.resolved_at).toBeTruthy();
 
     // Verify unit operational state transitioned to CLEANING
-    const aptRows = await pool.query('SELECT status FROM apartments WHERE id = ?', [testApartmentId]);
+    const aptRows = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [testApartmentId]);
     expect(aptRows[0].status).toBe('CLEANING');
   });
 

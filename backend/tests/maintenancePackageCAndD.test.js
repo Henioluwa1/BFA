@@ -74,9 +74,9 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
     agentToken = agentRes.body.data.token;
 
     // Cleanup old test data
-    await pool.query('DELETE FROM maintenance_requests WHERE issue_title LIKE "%PackageCD Test%"');
-    await pool.query('DELETE FROM employees WHERE employee_code = "EMP-TEST-CD-01"');
-    await pool.query('DELETE FROM users WHERE email = "tech.cd@bfa.com"');
+    await pool.query(`DELETE FROM maintenance_requests WHERE issue_title LIKE '%PackageCD Test%'`);
+    await pool.query(`DELETE FROM employees WHERE employee_code = 'EMP-TEST-CD-01'`);
+    await pool.query(`DELETE FROM users WHERE email = 'tech.cd@bfa.com'`);
 
     // Create a technician user and linked employee
     const uRes = await pool.query(
@@ -110,20 +110,20 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
 
   afterAll(async () => {
     if (testWorkOrderId) {
-      await pool.query('DELETE FROM maintenance_requests WHERE id = ?', [testWorkOrderId]);
+      await pool.query(`DELETE FROM maintenance_requests WHERE id = ?`, [testWorkOrderId]);
     }
     if (testSecondOrderId) {
-      await pool.query('DELETE FROM maintenance_requests WHERE id = ?', [testSecondOrderId]);
+      await pool.query(`DELETE FROM maintenance_requests WHERE id = ?`, [testSecondOrderId]);
     }
-    await pool.query('DELETE FROM maintenance_requests WHERE issue_title LIKE "%PackageCD Test%"');
+    await pool.query(`DELETE FROM maintenance_requests WHERE issue_title LIKE '%PackageCD Test%'`);
     if (testAttachmentId) {
-      await pool.query('DELETE FROM operational_evidence_attachments WHERE id = ?', [testAttachmentId]);
+      await pool.query(`DELETE FROM operational_evidence_attachments WHERE id = ?`, [testAttachmentId]);
     }
     if (testEmployeeId) {
-      await pool.query('DELETE FROM employees WHERE id = ?', [testEmployeeId]);
+      await pool.query(`DELETE FROM employees WHERE id = ?`, [testEmployeeId]);
     }
     if (testTechnicianUserId) {
-      await pool.query('DELETE FROM users WHERE id = ?', [testTechnicianUserId]);
+      await pool.query(`DELETE FROM users WHERE id = ?`, [testTechnicianUserId]);
     }
     await pool.closePool();
   });
@@ -203,7 +203,7 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
 
       // Verify audit log
       const auditRows = await pool.query(
-        'SELECT * FROM audit_logs WHERE action = "MAINTENANCE_EVIDENCE_ATTACHED" AND entity_id = ? ORDER BY id DESC LIMIT 1',
+        `SELECT * FROM audit_logs WHERE action = 'MAINTENANCE_EVIDENCE_ATTACHED' AND entity_id = ? ORDER BY id DESC LIMIT 1`,
         [String(testWorkOrderId)]
       );
       expect(auditRows.length).toBeGreaterThan(0);
@@ -272,7 +272,7 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
 
       // Verify audit event
       const auditRows = await pool.query(
-        'SELECT * FROM audit_logs WHERE action = "MAINTENANCE_EVIDENCE_EXEMPTION" AND entity_id = ? ORDER BY id DESC LIMIT 1',
+        `SELECT * FROM audit_logs WHERE action = 'MAINTENANCE_EVIDENCE_EXEMPTION' AND entity_id = ? ORDER BY id DESC LIMIT 1`,
         [String(testWorkOrderId)]
       );
       expect(auditRows.length).toBeGreaterThan(0);
@@ -311,7 +311,7 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
       expect(mgrDelRes.body.success).toBe(true);
 
       // Verify deleted from database
-      const rows = await pool.query('SELECT id FROM operational_evidence_attachments WHERE id = ?', [testAttachmentId]);
+      const rows = await pool.query(`SELECT id FROM operational_evidence_attachments WHERE id = ?`, [testAttachmentId]);
       expect(rows.length).toBe(0);
 
       // Verify deleted from disk
@@ -320,7 +320,7 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
 
       // Verify audit event
       const auditRows = await pool.query(
-        'SELECT * FROM audit_logs WHERE action = "MAINTENANCE_EVIDENCE_PURGED" AND entity_id = ? ORDER BY id DESC LIMIT 1',
+        `SELECT * FROM audit_logs WHERE action = 'MAINTENANCE_EVIDENCE_PURGED' AND entity_id = ? ORDER BY id DESC LIMIT 1`,
         [String(testAttachmentId)]
       );
       expect(auditRows.length).toBeGreaterThan(0);
@@ -349,7 +349,7 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
       expect([404, 422]).toContain(invalidAptRes.status);
 
       // Verify unit 1 status is MAINTENANCE (due to testWorkOrderId created in beforeAll)
-      const aptRows = await pool.query('SELECT status FROM apartments WHERE id = 1');
+      const aptRows = await pool.query(`SELECT status FROM apartments WHERE id = 1`);
       expect(aptRows[0].status).toBe('MAINTENANCE');
     });
 
@@ -364,7 +364,7 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
 
       // Verify audit event
       const auditRows = await pool.query(
-        'SELECT * FROM audit_logs WHERE action = "MAINTENANCE_STARTED" AND entity_id = ? ORDER BY id DESC LIMIT 1',
+        `SELECT * FROM audit_logs WHERE action = 'MAINTENANCE_STARTED' AND entity_id = ? ORDER BY id DESC LIMIT 1`,
         [String(testWorkOrderId)]
       );
       expect(auditRows.length).toBeGreaterThan(0);
@@ -402,8 +402,8 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
       expect(assign2Res.body.data.assigned_to_id).toBe(tech2Id);
 
       // Cleanup tech 2
-      await pool.query('DELETE FROM employees WHERE employee_code = "EMP-TEST-CD-02"');
-      await pool.query('DELETE FROM users WHERE id = ?', [tech2Id]);
+      await pool.query(`DELETE FROM employees WHERE employee_code = 'EMP-TEST-CD-02'`);
+      await pool.query(`DELETE FROM users WHERE id = ?`, [tech2Id]);
     });
 
     test('2.4 Multi-maintenance unit protection: Resolving work order does NOT transition unit to CLEANING if another blocking work order is active', async () => {
@@ -445,7 +445,7 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
       expect(resolve1Res.body.data.status).toBe('RESOLVED');
 
       // Unit 1 MUST STILL BE in MAINTENANCE because second blocking work order is OPEN!
-      const aptCheck1 = await pool.query('SELECT status FROM apartments WHERE id = 1');
+      const aptCheck1 = await pool.query(`SELECT status FROM apartments WHERE id = 1`);
       expect(aptCheck1[0].status).toBe('MAINTENANCE');
 
       // Now resolve the second work order with written exemption
@@ -460,7 +460,7 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
       expect(resolve2Res.status).toBe(200);
 
       // Now ALL blocking work orders are cleared -> Unit 1 MUST transition to CLEANING!
-      const aptCheck2 = await pool.query('SELECT status FROM apartments WHERE id = 1');
+      const aptCheck2 = await pool.query(`SELECT status FROM apartments WHERE id = 1`);
       expect(aptCheck2[0].status).toBe('CLEANING');
     });
 
@@ -492,7 +492,7 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
       expect(adminDelRes.body.success).toBe(true);
 
       // Verify work order is deleted
-      const orderRows = await pool.query('SELECT id FROM maintenance_requests WHERE id = ?', [testSecondOrderId]);
+      const orderRows = await pool.query(`SELECT id FROM maintenance_requests WHERE id = ?`, [testSecondOrderId]);
       expect(orderRows.length).toBe(0);
 
       // CRITICAL PRESERVATION CHECK: Evidence attachment row still exists!
@@ -507,14 +507,14 @@ describe('Stage 2.5B Packages C & D — Authenticated Evidence APIs & Work Order
 
       // Verify audit log for work order deletion
       const auditRows = await pool.query(
-        'SELECT * FROM audit_logs WHERE action = "MAINTENANCE_DELETED" AND entity_id = ? ORDER BY id DESC LIMIT 1',
+        `SELECT * FROM audit_logs WHERE action = 'MAINTENANCE_DELETED' AND entity_id = ? ORDER BY id DESC LIMIT 1`,
         [String(testSecondOrderId)]
       );
       expect(auditRows.length).toBeGreaterThan(0);
       expect(auditRows[0].action).toBe('MAINTENANCE_DELETED');
 
       // Cleanup attachment record and file
-      await pool.query('DELETE FROM operational_evidence_attachments WHERE id = ?', [snapshotAttachmentId]);
+      await pool.query(`DELETE FROM operational_evidence_attachments WHERE id = ?`, [snapshotAttachmentId]);
       testSecondOrderId = null;
     });
   });

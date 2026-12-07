@@ -10,8 +10,8 @@ const {
 } = require('../../core/errors/apiError');
 
 const PERSONAL_ONLY_ROLES = ['STAFF', 'RECEPTIONIST', 'AGENT'];
-const MANAGEMENT_FINANCE_ROLES = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
-const TRANSFER_ACTION_ROLES = ['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
+const MANAGEMENT_FINANCE_ROLES = ['OWNER', 'ADMIN', 'OPERATIONS_MANAGER'];
+const TRANSFER_ACTION_ROLES = ['ADMIN', 'OPERATIONS_MANAGER'];
 
 function rowsOf(res) {
   if (!res) return [];

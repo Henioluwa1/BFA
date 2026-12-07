@@ -12,48 +12,48 @@ const router = express.Router();
 router.use(requireAuth);
 
 // List & Detail (Restricted to authorized front office, management, and agents)
-router.get('/', requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'RECEPTIONIST', 'AGENT'), ReservationsController.getAll);
-router.get('/:id', requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'RECEPTIONIST', 'AGENT'), ReservationsController.getById);
-router.get('/:id/history', requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'RECEPTIONIST'), ReservationsController.getHistory);
+router.get('/', requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'AGENT'), ReservationsController.getAll);
+router.get('/:id', requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'AGENT'), ReservationsController.getById);
+router.get('/:id/history', requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST'), ReservationsController.getHistory);
 
 // Create Reservation (internal front desk / management / agent)
-router.post('/', requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'RECEPTIONIST', 'AGENT'), ReservationsController.create);
+router.post('/', requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'AGENT'), ReservationsController.create);
 
 // Update Reservation
 router.put(
   '/:id',
-  requireRoles('ADMIN', 'MANAGER', 'OWNER', 'SUPER_ADMIN', 'RECEPTIONIST'),
+  requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'OWNER', 'SUPER_ADMIN', 'RECEPTIONIST'),
   ReservationsController.update
 );
 
 // Lifecycle Actions
 router.post(
   '/:id/confirm',
-  requireRoles('ADMIN', 'MANAGER', 'OWNER', 'SUPER_ADMIN', 'RECEPTIONIST'),
+  requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'OWNER', 'SUPER_ADMIN', 'RECEPTIONIST'),
   ReservationsController.confirm
 );
 
 router.post(
   '/:id/cancel',
-  requireRoles('ADMIN', 'MANAGER', 'OWNER', 'SUPER_ADMIN', 'RECEPTIONIST', 'AGENT'),
+  requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'OWNER', 'SUPER_ADMIN', 'RECEPTIONIST', 'AGENT'),
   ReservationsController.cancel
 );
 
 router.post(
   '/:id/check-in',
-  requireRoles('ADMIN', 'MANAGER', 'OWNER', 'SUPER_ADMIN', 'RECEPTIONIST'),
+  requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'OWNER', 'SUPER_ADMIN', 'RECEPTIONIST'),
   ReservationsController.checkIn
 );
 
 router.post(
   '/:id/check-out',
-  requireRoles('ADMIN', 'MANAGER', 'OWNER', 'SUPER_ADMIN', 'RECEPTIONIST'),
+  requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'OWNER', 'SUPER_ADMIN', 'RECEPTIONIST'),
   ReservationsController.checkOut
 );
 
 router.post(
   '/:id/no-show',
-  requireRoles('ADMIN', 'MANAGER', 'OWNER', 'SUPER_ADMIN', 'RECEPTIONIST'),
+  requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'OWNER', 'SUPER_ADMIN', 'RECEPTIONIST'),
   ReservationsController.noShow
 );
 

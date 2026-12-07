@@ -428,8 +428,12 @@ class AnalyticsRepository {
 
     const inspRows = await pool.query(inspSql, inspParams);
 
+    const maintenance = { ...(mntRows[0] || {}) };
+    const role = String(user?.role || '').toUpperCase();
+    if (!['OWNER', 'ADMIN', 'OPERATIONS_MANAGER'].includes(role)) delete maintenance.total_spent;
+
     return {
-      maintenance: mntRows[0] || {},
+      maintenance,
       inspections: inspRows[0] || {},
     };
   }

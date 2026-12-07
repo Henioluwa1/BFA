@@ -904,7 +904,7 @@ class ChatService {
   }
 
   /**
-   * Notify the authorized Management Group (Manager, Owner, Admin, Ops Manager) on property/apartment submission events
+   * Notify only the submitter and property approval roles on submission events.
    */
   static async notifyManagementGroupOnSubmission({
     submission,
@@ -913,14 +913,15 @@ class ChatService {
     submittedByUser,
     eventType = 'SUBMITTED',
     proposedRate = null,
+    eventKey = null,
   }) {
     const recipientRows = await pool.query(
       `SELECT id, name, role, property_id
        FROM users
        WHERE status = 'ACTIVE'
          AND (
-           role IN ('OWNER', 'ADMIN', 'SUPER_ADMIN')
-           OR (role IN ('OPERATIONS_MANAGER', 'MANAGER') AND (property_id IS NULL OR property_id = ?))
+           role = 'OWNER'
+           OR (role = 'OPERATIONS_MANAGER' AND (property_id IS NULL OR property_id = ?))
          )`,
       [submission.property_id]
     );
@@ -928,6 +929,7 @@ class ChatService {
     const recipientIds = Array.from(
       new Set([
         ...recipientRows.map((r) => Number(r.id)),
+        Number(submission.submitted_by_id),
         Number(submittedByUser.id),
       ])
     ).filter((id) => id > 0);
@@ -947,18 +949,21 @@ class ChatService {
       ? `${propertyName} — ${apartmentName || 'Apartment Unit'}`
       : propertyName;
     const evtKey = String(eventType || 'SUBMITTED').toUpperCase();
-    const eventReferenceId = `SUBMISSION:${submission.id}:${evtKey}`;
+    const eventReferenceId = eventKey || `SUBMISSION:${submission.id}:${evtKey}`;
     const deepLinkUrl = `/app/approvals?submission=${submission.id}`;
 
     let heading = isApt
-      ? 'NEW APARTMENT SUBMITTED — APPROVAL REQUIRED'
-      : 'NEW PROPERTY SUBMITTED — APPROVAL REQUIRED';
+      ? 'NEW APARTMENT APPROVAL NEEDED — REVIEW BEFORE PUBLISHING'
+      : 'NEW PROPERTY APPROVAL NEEDED — REVIEW BEFORE PUBLISHING';
     let bodyText =
       'A new apartment has been submitted for review. Please open the apartment approval details to inspect the information, review the proposed rate, and take the required action.';
 
     if (evtKey === 'APPROVED') {
       heading = `${isApt ? 'APARTMENT' : 'PROPERTY'} SUBMISSION APPROVED`;
       bodyText = `Both Owner and Operations Manager have approved ${subject}. Ready for authorized publication.`;
+    } else if (evtKey === 'PENDING_OPS_APPROVAL') {
+      heading = 'OWNER APPROVED — OPERATIONS REVIEW REQUIRED';
+      bodyText = `The Owner approved ${subject}. Operations Manager review is now required before publication.`;
     } else if (evtKey === 'PUBLISHED') {
       heading = `${isApt ? 'APARTMENT' : 'PROPERTY'} PUBLISHED TO PUBLIC WEBSITE`;
       bodyText = `${subject} is now published and live for public booking.`;

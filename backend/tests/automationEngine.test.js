@@ -62,7 +62,7 @@ describe('Phase 12A — Secure Intelligent Operations Automation Engine Test Sui
     ownerToken = ownRes.body.data.token;
 
     // Check for an apartment under property 2 (for cross-property testing)
-    const apt2 = await pool.query('SELECT id FROM apartments WHERE property_id != 1 LIMIT 1');
+    const apt2 = await pool.query(`SELECT id FROM apartments WHERE property_id != 1 LIMIT 1`);
     if (apt2.length > 0) {
       crossPropertyApartmentId = apt2[0].id;
     } else {
@@ -75,25 +75,25 @@ describe('Phase 12A — Secure Intelligent Operations Automation Engine Test Sui
     }
 
     // Check for an existing reservation for details query
-    const resv = await pool.query('SELECT id FROM reservations WHERE status != "CANCELLED" LIMIT 1');
+    const resv = await pool.query(`SELECT id FROM reservations WHERE status != 'CANCELLED' LIMIT 1`);
     // Clean up any test records from prior runs
-    await pool.query('DELETE FROM booking_authentications WHERE reservation_id IN (SELECT id FROM reservations WHERE tenant_email = "autouser@example.com")');
-    await pool.query('DELETE FROM payment_transactions WHERE reservation_id IN (SELECT id FROM reservations WHERE tenant_email = "autouser@example.com")');
-    await pool.query('DELETE FROM reservation_status_history WHERE reservation_id IN (SELECT id FROM reservations WHERE tenant_email = "autouser@example.com")');
-    await pool.query('DELETE FROM reservations WHERE tenant_email = "autouser@example.com"');
-    await pool.query('DELETE FROM automation_confirmations WHERE parameters_payload LIKE "%autouser@example.com%"');
+    await pool.query(`DELETE FROM booking_authentications WHERE reservation_id IN (SELECT id FROM reservations WHERE tenant_email = 'autouser@example.com')`);
+    await pool.query(`DELETE FROM payment_transactions WHERE reservation_id IN (SELECT id FROM reservations WHERE tenant_email = 'autouser@example.com')`);
+    await pool.query(`DELETE FROM reservation_status_history WHERE reservation_id IN (SELECT id FROM reservations WHERE tenant_email = 'autouser@example.com')`);
+    await pool.query(`DELETE FROM reservations WHERE tenant_email = 'autouser@example.com'`);
+    await pool.query(`DELETE FROM automation_confirmations WHERE parameters_payload::text LIKE '%autouser@example.com%'`);
   });
 
   afterAll(async () => {
     // Clean up any test records created
-    await pool.query('DELETE FROM booking_authentications WHERE reservation_id IN (SELECT id FROM reservations WHERE tenant_email = "autouser@example.com")');
-    await pool.query('DELETE FROM payment_transactions WHERE reservation_id IN (SELECT id FROM reservations WHERE tenant_email = "autouser@example.com")');
-    await pool.query('DELETE FROM reservation_status_history WHERE reservation_id IN (SELECT id FROM reservations WHERE tenant_email = "autouser@example.com")');
-    await pool.query('DELETE FROM reservations WHERE tenant_email = "autouser@example.com"');
-    await pool.query('DELETE FROM automation_confirmations WHERE parameters_payload LIKE "%autouser@example.com%"');
+    await pool.query(`DELETE FROM booking_authentications WHERE reservation_id IN (SELECT id FROM reservations WHERE tenant_email = 'autouser@example.com')`);
+    await pool.query(`DELETE FROM payment_transactions WHERE reservation_id IN (SELECT id FROM reservations WHERE tenant_email = 'autouser@example.com')`);
+    await pool.query(`DELETE FROM reservation_status_history WHERE reservation_id IN (SELECT id FROM reservations WHERE tenant_email = 'autouser@example.com')`);
+    await pool.query(`DELETE FROM reservations WHERE tenant_email = 'autouser@example.com'`);
+    await pool.query(`DELETE FROM automation_confirmations WHERE parameters_payload::text LIKE '%autouser@example.com%'`);
 
     if (crossPropertyApartmentId && crossPropertyApartmentId > 100) {
-      await pool.query('DELETE FROM apartments WHERE id = ?', [crossPropertyApartmentId]);
+      await pool.query(`DELETE FROM apartments WHERE id = ?`, [crossPropertyApartmentId]);
     }
     await pool.closePool();
   });
@@ -339,7 +339,7 @@ describe('Phase 12A — Secure Intelligent Operations Automation Engine Test Sui
     });
 
     it('blocks Agent from retrieving reservations outside permitted ownership scope (HTTP 404)', async () => {
-      const rows = await pool.query('SELECT id FROM reservations WHERE agent_id IS NULL OR agent_id != 1 LIMIT 1');
+      const rows = await pool.query(`SELECT id FROM reservations WHERE agent_id IS NULL OR agent_id != 1 LIMIT 1`);
       if (rows.length > 0) {
         const foreignResvId = rows[0].id;
         const res = await request(app)
@@ -716,7 +716,7 @@ describe('Phase 12A — Secure Intelligent Operations Automation Engine Test Sui
 
       // Verify that in the database, exactly 1 reservation was created
       const dbCheck = await pool.query(
-        'SELECT COUNT(*) as count FROM reservations WHERE tenant_name = "Race Condition Guest"'
+        `SELECT COUNT(*) as count FROM reservations WHERE tenant_name = 'Race Condition Guest'`
       );
       expect(dbCheck[0].count).toBe(1);
     });

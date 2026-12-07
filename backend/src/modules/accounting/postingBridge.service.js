@@ -202,7 +202,7 @@ class PostingBridgeService {
           `SELECT COALESCE(SUM(jl.credit), 0) AS total_ar_credited
            FROM journal_lines jl
            JOIN journal_entries je ON jl.journal_entry_id = je.id
-           JOIN payment_transactions pt ON je.source_id = CAST(pt.id AS CHAR)
+           JOIN payment_transactions pt ON je.source_id = CAST(pt.id AS ${pool.isPostgres() ? 'TEXT' : 'CHAR'})
            WHERE je.source_type = 'PAYMENT'
              AND pt.reservation_id = ?
              AND je.status = 'POSTED'
@@ -793,6 +793,7 @@ class PostingBridgeService {
         return rec;
       }
 
+      let totalNightDec = Number(reservation.total_amount || 0);
       try {
         // 2. Resolve account mappings
       const creditMapping = await this.resolveAccountMapping('ACCOMMODATION_REVENUE', conn);
@@ -803,7 +804,7 @@ class PostingBridgeService {
       const nights = Math.max(1, reservation.nights || 1);
       const nightRate = parseFloat(reservation.total_amount) / nights;
       const totalNightCents = toMinorUnits(nightRate, 'Night Rate');
-      const totalNightDec = toDecimalNumber(totalNightCents);
+      totalNightDec = toDecimalNumber(totalNightCents);
 
       // Calculate cumulative net advance payments available for accommodation (excluding security deposits)
       const payRows = await executeQuery(
@@ -812,7 +813,9 @@ class PostingBridgeService {
          FROM payment_transactions pt
          WHERE pt.reservation_id = ?
            AND pt.status IN ('SUCCESS', 'PARTIALLY_REFUNDED')
-           AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(pt.metadata, '$.isSecurityDeposit')), 'false') != 'true'`,
+           AND ${pool.isPostgres()
+             ? "COALESCE(pt.metadata->>'isSecurityDeposit', 'false') <> 'true'"
+             : "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(pt.metadata, '$.isSecurityDeposit')), 'false') != 'true'"}`,
         [reservation.id]
       );
 
@@ -1589,12 +1592,13 @@ class PostingBridgeService {
    * Batch synchronize unposted approved operational expenses to the General Ledger
    */
   static async syncUnpostedExpenses({ propertyId = null } = {}, { user = null, req = null } = {}) {
+    const sourceEntityIdSql = pool.isPostgres() ? 'CAST(e.id AS TEXT)' : 'CAST(e.id AS CHAR)';
     let sql = `
       SELECT e.*
       FROM expenses e
       LEFT JOIN accounting_subledger_posting_records pr 
         ON pr.source_module = 'EXPENSES' 
-       AND pr.source_entity_id = CAST(e.id AS CHAR)
+       AND pr.source_entity_id = ${sourceEntityIdSql}
        AND pr.status = 'POSTED'
       WHERE e.status = 'APPROVED' AND pr.id IS NULL
     `;

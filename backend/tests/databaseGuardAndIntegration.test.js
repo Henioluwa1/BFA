@@ -1,7 +1,7 @@
 /**
  * Database Guard, Test Isolation, Foreign Key Behavior, and Anomaly Visibility Integration Suite
  * 
- * Target Database: bfa_apartments_test_db (MariaDB on port 3306)
+ * Target Database: an isolated local PostgreSQL database configured by TEST_PGDATABASE
  * Strict Constraint: bfa_apartments_db must NEVER be targeted.
  */
 
@@ -11,6 +11,7 @@ const pool = require('../src/db/pool');
 const { assertTestDatabase, isTestDatabase } = require('../src/db/databaseGuard');
 const FinancialService = require('../src/modules/financial/financial.service');
 const ReportsService = require('../src/modules/reports/reports.service');
+const TEST_DATABASE = process.env.TEST_PGDATABASE || 'bfa_apartments_test_db';
 
 describe('Database Guard, MariaDB Isolation & Financial Anomaly Visibility', () => {
   let createdPaymentIds = [];
@@ -25,12 +26,12 @@ describe('Database Guard, MariaDB Isolation & Financial Anomaly Visibility', () 
       createdPaymentIds = [];
     }
     // Clean any test transactions
-    await pool.query('DELETE FROM payment_transactions WHERE transaction_reference LIKE "TXN_INTEG_%"');
+    await pool.query(`DELETE FROM payment_transactions WHERE transaction_reference LIKE 'TXN_INTEG_%'`);
   });
 
   afterAll(async () => {
-    // Final check: ensure no test records left behind in bfa_apartments_test_db
-    await pool.query('DELETE FROM payment_transactions WHERE transaction_reference LIKE "TXN_INTEG_%"');
+    // Final check: ensure no test records left behind in the isolated test database
+    await pool.query(`DELETE FROM payment_transactions WHERE transaction_reference LIKE 'TXN_INTEG_%'`);
     if (pool.getPool) {
       await pool.getPool().end();
     }
@@ -65,16 +66,18 @@ describe('Database Guard, MariaDB Isolation & Financial Anomaly Visibility', () 
     });
   });
 
-  describe('2. Active MariaDB Connection Isolation', () => {
-    it('should be connected to bfa_apartments_test_db, NOT bfa_apartments_db', async () => {
-      const [dbResult] = await pool.query('SELECT DATABASE() as current_db');
-      expect(dbResult.current_db).toBe('bfa_apartments_test_db');
+  describe('2. Active PostgreSQL Connection Isolation', () => {
+    it('should be connected to the configured test database, NOT the production database', async () => {
+      const [dbResult] = await pool.query('SELECT current_database() as current_db');
+      expect(dbResult.current_db).toBe(TEST_DATABASE);
       expect(dbResult.current_db).not.toBe('bfa_apartments_db');
     });
 
-    it('should verify bfa_apartments_test_db has complete schema migrated', async () => {
-      const tables = await pool.query('SHOW TABLES');
-      // Schema contains 49 core tables from migrations 001 through 023
+    it('should verify the isolated test database has the current schema migrated', async () => {
+      const tables = await pool.query(
+        `SELECT table_name FROM information_schema.tables
+         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`
+      );
       expect(tables.length).toBeGreaterThanOrEqual(40);
     });
   });
@@ -218,7 +221,7 @@ describe('Database Guard, MariaDB Isolation & Financial Anomaly Visibility', () 
 
     it('returns RECONCILED with zero anomalies when dataset is clean', async () => {
       // Clean up any remaining transactions first
-      await pool.query('DELETE FROM payment_transactions WHERE transaction_reference LIKE "TXN_INTEG_%"');
+      await pool.query(`DELETE FROM payment_transactions WHERE transaction_reference LIKE 'TXN_INTEG_%'`);
       
       const orphans = await pool.query('SELECT COUNT(*) as count FROM payment_transactions WHERE parent_transaction_id IS NULL AND amount < 0');
       if (orphans[0].count === 0) {

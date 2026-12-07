@@ -56,23 +56,23 @@ describe('Booking Workflow, Bank Transfer Verification & Receptionist Dispatch I
     testApartmentRate = parseFloat(apts[0]?.rate_per_night || 160000);
 
     // Reset status to AVAILABLE
-    await pool.query('UPDATE apartments SET status = "AVAILABLE" WHERE id = ?', [testApartmentId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE' WHERE id = ?`, [testApartmentId]);
 
     // Clean up test reservations
-    await pool.query('DELETE FROM reservations WHERE tenant_email = ?', [guestEmail]);
+    await pool.query(`DELETE FROM reservations WHERE tenant_email = ?`, [guestEmail]);
   });
 
   afterAll(async () => {
     if (createdReservationId) {
-      await pool.query('DELETE FROM reservation_staff_assignments WHERE reservation_id = ?', [createdReservationId]);
-      await pool.query('DELETE FROM operational_evidence_attachments WHERE reservation_id = ?', [createdReservationId]);
-      await pool.query('DELETE FROM payment_receipts WHERE reservation_id = ?', [createdReservationId]);
-      await pool.query('DELETE FROM booking_authentications WHERE reservation_id = ?', [createdReservationId]);
-      await pool.query('DELETE FROM reservation_status_history WHERE reservation_id = ?', [createdReservationId]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [createdReservationId]);
+      await pool.query(`DELETE FROM reservation_staff_assignments WHERE reservation_id = ?`, [createdReservationId]);
+      await pool.query(`DELETE FROM operational_evidence_attachments WHERE reservation_id = ?`, [createdReservationId]);
+      await pool.query(`DELETE FROM payment_receipts WHERE reservation_id = ?`, [createdReservationId]);
+      await pool.query(`DELETE FROM booking_authentications WHERE reservation_id = ?`, [createdReservationId]);
+      await pool.query(`DELETE FROM reservation_status_history WHERE reservation_id = ?`, [createdReservationId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [createdReservationId]);
     }
-    await pool.query('DELETE FROM reservations WHERE tenant_email = ?', [guestEmail]);
-    await pool.query('DELETE FROM reservations WHERE reservation_code LIKE "BFA-WFTEST-%"');
+    await pool.query(`DELETE FROM reservations WHERE tenant_email = ?`, [guestEmail]);
+    await pool.query(`DELETE FROM reservations WHERE reservation_code LIKE 'BFA-WFTEST-%'`);
   });
 
   test('1. GET /api/v1/public/payment-config: returns authorized Zenith Bank corporate settlement details', async () => {
@@ -162,7 +162,7 @@ describe('Booking Workflow, Bank Transfer Verification & Receptionist Dispatch I
     expect(b.hasProofUploaded).toBe(true);
 
     // Verify database row
-    const [row] = await pool.query('SELECT status, payment_status, payment_proof_path FROM reservations WHERE id = ?', [createdReservationId]);
+    const [row] = await pool.query(`SELECT status, payment_status, payment_proof_path FROM reservations WHERE id = ?`, [createdReservationId]);
     expect(row.status).toBe('PENDING_REVIEW');
     expect(row.payment_status).toBe('PROOF_UPLOADED');
     expect(row.payment_proof_path).toBeTruthy();
@@ -254,7 +254,7 @@ describe('Booking Workflow, Bank Transfer Verification & Receptionist Dispatch I
     expect(approveRes.status).toBe(200);
     expect(approveRes.body.success).toBe(true);
 
-    const [dbRow] = await pool.query('SELECT status, payment_status, paid_amount FROM reservations WHERE id = ?', [createdReservationId]);
+    const [dbRow] = await pool.query(`SELECT status, payment_status, paid_amount FROM reservations WHERE id = ?`, [createdReservationId]);
     expect(dbRow.status).toBe('CONFIRMED');
     expect(dbRow.payment_status).toBe('VERIFIED');
     expect(parseFloat(dbRow.paid_amount)).toBeGreaterThan(0);
@@ -311,7 +311,7 @@ describe('Booking Workflow, Bank Transfer Verification & Receptionist Dispatch I
     expect(declineRes.status).toBe(200);
     expect(declineRes.body.success).toBe(true);
 
-    const [dbRow] = await pool.query('SELECT status, payment_status, decline_reason FROM reservations WHERE id = ?', [declineResId]);
+    const [dbRow] = await pool.query(`SELECT status, payment_status, decline_reason FROM reservations WHERE id = ?`, [declineResId]);
     expect(dbRow.status).toBe('DECLINED');
     expect(dbRow.payment_status).toBe('REJECTED');
     expect(dbRow.decline_reason).toContain('TRANSFER_NOT_FOUND');
@@ -330,8 +330,8 @@ describe('Booking Workflow, Bank Transfer Verification & Receptionist Dispatch I
     expect(guestLookup.body.data.authCode).toBeNull();
 
     // Clean up
-    await pool.query('DELETE FROM reservation_status_history WHERE reservation_id = ?', [declineResId]);
-    await pool.query('DELETE FROM reservations WHERE id = ?', [declineResId]);
+    await pool.query(`DELETE FROM reservation_status_history WHERE reservation_id = ?`, [declineResId]);
+    await pool.query(`DELETE FROM reservations WHERE id = ?`, [declineResId]);
   });
 
   test('13. Self-Service Guest Cancellation: Submitting cancellation transitions booking to CANCELLED', async () => {
@@ -347,7 +347,7 @@ describe('Booking Workflow, Bank Transfer Verification & Receptionist Dispatch I
     expect(cancelRes.status).toBe(200);
     expect(cancelRes.body.success).toBe(true);
 
-    const [dbRow] = await pool.query('SELECT status, cancellation_reason FROM reservations WHERE id = ?', [createdReservationId]);
+    const [dbRow] = await pool.query(`SELECT status, cancellation_reason FROM reservations WHERE id = ?`, [createdReservationId]);
     expect(dbRow.status).toBe('CANCELLED');
     expect(dbRow.cancellation_reason).toContain('CHANGE_OF_PLANS');
   });

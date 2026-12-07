@@ -6,7 +6,9 @@ class AnalyticsService {
       ...query,
       user: req?.user,
     });
-    if (String(req?.user?.role || '').toUpperCase() === 'SUPER_ADMIN' && result) {
+    const role = String(req?.user?.role || '').toUpperCase();
+    const hasFinancialAccess = ['OWNER', 'ADMIN', 'OPERATIONS_MANAGER'].includes(role);
+    if (!hasFinancialAccess && result) {
       if (result.summary) {
         const {
           adr, revPar, totalRevenue, grossCollected, totalRefunded,
@@ -31,17 +33,23 @@ class AnalyticsService {
   }
 
   static async getApartments(query, req = null) {
-    return AnalyticsRepository.getApartments({
+    const rows = await AnalyticsRepository.getApartments({
       ...query,
       user: req?.user,
     });
+    const role = String(req?.user?.role || '').toUpperCase();
+    if (['OWNER', 'ADMIN', 'OPERATIONS_MANAGER'].includes(role)) return rows;
+    return rows.map(({ revenue_generated, maintenance_cost, adr, rev_par, ...row }) => row);
   }
 
   static async getAgents(query, req = null) {
-    return AnalyticsRepository.getAgents({
+    const rows = await AnalyticsRepository.getAgents({
       ...query,
       user: req?.user,
     });
+    const role = String(req?.user?.role || '').toUpperCase();
+    if (['OWNER', 'ADMIN', 'OPERATIONS_MANAGER', 'AGENT'].includes(role)) return rows;
+    return rows.map(({ commission_rate, commission_type, total_volume_brought, total_commission_generated, paid_commission, pending_commission, ...row }) => row);
   }
 
   static async getOperations(query, req = null) {

@@ -87,7 +87,7 @@ describe('Historical Attribution Review, Notification Scoping & Chat Governance'
       HistoricalAttributionReviewService.reviewCorrectionProposal(
         2,
         { decision: 'APPROVED' },
-        { id: 3, role: 'MANAGER', propertyId: 1 }
+        { id: 3, role: 'OPERATIONS_MANAGER', propertyId: 1 }
       )
     ).rejects.toThrow(/Separation of duties/);
 

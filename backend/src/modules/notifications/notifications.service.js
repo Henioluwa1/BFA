@@ -70,6 +70,17 @@ class NotificationsService {
     const rows = await pool.query('SELECT * FROM notifications WHERE id = ?', [id]);
     if (rows.length === 0) throw new NotFoundError(`Notification #${id} not found.`);
 
+    const notification = rows[0];
+    const isRecipient = Number(notification.recipient_id) === Number(user.id) ||
+      (!notification.recipient_id && notification.recipient_role &&
+        String(notification.recipient_role).toUpperCase() === String(user.role || '').toUpperCase()) ||
+      (!notification.recipient_id && !notification.recipient_role &&
+        String(notification.audience_scope || 'TARGETED').toUpperCase() === 'PUBLIC');
+    if (!isRecipient) {
+      const { ForbiddenError } = require('../../core/errors/apiError');
+      throw new ForbiddenError('You are not authorized to update this notification.');
+    }
+
     await pool.query('UPDATE notifications SET is_read = 1, read_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
     return { success: true, message: `Notification #${id} marked as read.`, id: parseInt(id, 10), isRead: true };
   }
@@ -121,6 +132,7 @@ class NotificationsService {
     linkUrl = null,
     channel = 'IN_APP',
     audienceScope = 'TARGETED',
+    idempotencyKey = null,
   }) {
     const resolvedRecipientId = recipientId || userId || null;
     let normalizedPriority = 'MEDIUM';
@@ -132,8 +144,8 @@ class NotificationsService {
 
     const result = await pool.query(
       `INSERT INTO notifications 
-       (recipient_id, recipient_role, property_id, title, message, category, priority, source_entity_type, source_entity_id, link_url, channel, audience_scope)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (recipient_id, recipient_role, property_id, title, message, category, priority, source_entity_type, source_entity_id, link_url, channel, audience_scope, idempotency_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         resolvedRecipientId,
         recipientRole,
@@ -147,8 +159,14 @@ class NotificationsService {
         linkUrl,
         channel,
         String(audienceScope || 'TARGETED').toUpperCase(),
+        idempotencyKey ? String(idempotencyKey).slice(0, 190) : null,
       ]
-    );
+    ).catch(async (err) => {
+      if (!idempotencyKey || !['ER_DUP_ENTRY', '23505'].includes(err.code)) throw err;
+      const rows = await pool.query('SELECT id FROM notifications WHERE idempotency_key = ? LIMIT 1', [String(idempotencyKey).slice(0, 190)]);
+      if (!rows[0]) throw err;
+      return { insertId: rows[0].id };
+    });
     return result.insertId;
   }
 

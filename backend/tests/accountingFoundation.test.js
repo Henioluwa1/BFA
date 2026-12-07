@@ -49,7 +49,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
     agentToken = agentRes.body?.data?.token || '';
 
     // Clean up any lingering test records
-    const testJournals = await pool.query('SELECT id FROM journal_entries WHERE description LIKE "%Automated Test%" OR description LIKE "%REVERSAL%"');
+    const testJournals = await pool.query(`SELECT id FROM journal_entries WHERE description LIKE '%Automated Test%' OR description LIKE '%REVERSAL%'`);
     if (testJournals.length > 0) {
       const ids = testJournals.map((j) => j.id);
       const placeholders = ids.map(() => '?').join(',');
@@ -61,7 +61,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
 
     // 2. Fetch sample accounts
     const accounts = await pool.query(
-      'SELECT id, account_code, is_posting_allowed FROM chart_of_accounts WHERE account_code IN ("1010", "1020", "1000", "4010")'
+      `SELECT id, account_code, is_posting_allowed FROM chart_of_accounts WHERE account_code IN ('1010', '1020', '1000', '4010')`
     );
     for (const acc of accounts) {
       if (acc.account_code === '1010') cashAccountId = acc.id;
@@ -71,7 +71,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
     }
 
     // 3. Fetch accounting periods
-    const periods = await pool.query('SELECT id, period_name, status FROM accounting_periods ORDER BY id ASC');
+    const periods = await pool.query(`SELECT id, period_name, status FROM accounting_periods ORDER BY id ASC`);
     const openPeriod = periods.find((p) => p.status === 'OPEN');
     openPeriodId = openPeriod ? openPeriod.id : periods[0].id;
 
@@ -89,7 +89,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
 
   afterAll(async () => {
     // Clean up test accounting records created in tests
-    const testJournals = await pool.query('SELECT id FROM journal_entries WHERE description LIKE "%Automated Test%" OR description LIKE "%REVERSAL%"');
+    const testJournals = await pool.query(`SELECT id FROM journal_entries WHERE description LIKE '%Automated Test%' OR description LIKE '%REVERSAL%'`);
     if (testJournals.length > 0) {
       const ids = testJournals.map((j) => j.id);
       const placeholders = ids.map(() => '?').join(',');
@@ -98,8 +98,8 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
       await pool.query(`UPDATE journal_entries SET reversal_of_journal_id = NULL, reversed_by_journal_id = NULL WHERE id IN (${placeholders})`, ids);
       await pool.query(`DELETE FROM journal_entries WHERE id IN (${placeholders})`, ids);
     }
-    await pool.query('DELETE FROM accounting_periods WHERE period_name LIKE "TEST-%"');
-    await pool.query('DELETE FROM chart_of_accounts WHERE account_code LIKE "999%"');
+    await pool.query(`DELETE FROM accounting_periods WHERE period_name LIKE 'TEST-%'`);
+    await pool.query(`DELETE FROM chart_of_accounts WHERE account_code LIKE '999%'`);
     await pool.closePool();
   });
 
@@ -349,7 +349,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
     expect(rejectRes.body.data.status).toBe('REJECTED');
 
     // Confirm neither draft nor rejected created GL entries
-    const glRows = await pool.query('SELECT * FROM general_ledger_entries WHERE journal_entry_id = ?', [jId]);
+    const glRows = await pool.query(`SELECT * FROM general_ledger_entries WHERE journal_entry_id = ?`, [jId]);
     expect(glRows.length).toBe(0);
 
     // Rejected cannot be posted
@@ -403,7 +403,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
 
     // Verify audit log exists
     const auditRows = await pool.query(
-      'SELECT * FROM audit_logs WHERE action = "ACCOUNTING_PERIOD_REOPEN" AND entity_id = ? ORDER BY id DESC LIMIT 1',
+      `SELECT * FROM audit_logs WHERE action = 'ACCOUNTING_PERIOD_REOPEN' AND entity_id = ? ORDER BY id DESC LIMIT 1`,
       [closedPeriodId]
     );
     expect(auditRows.length).toBe(1);
@@ -447,7 +447,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
     // Must return original journal without duplicate creation
     expect(secondRes.body.data.id).toBe(firstJournalId);
 
-    const countRows = await pool.query('SELECT COUNT(*) AS total FROM journal_entries WHERE idempotency_key = ?', [idempotencyKey]);
+    const countRows = await pool.query(`SELECT COUNT(*) AS total FROM journal_entries WHERE idempotency_key = ?`, [idempotencyKey]);
     expect(Number(countRows[0].total)).toBe(1);
   });
 
@@ -486,7 +486,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
    * Requirement 12: Posted journals cannot be silently modified or deleted
    * ------------------------------------------------------------------------- */
   test('12. Posted journals cannot be edited', async () => {
-    const postedRows = await pool.query('SELECT id FROM journal_entries WHERE status = "POSTED" LIMIT 1');
+    const postedRows = await pool.query(`SELECT id FROM journal_entries WHERE status = 'POSTED' LIMIT 1`);
     expect(postedRows.length).toBeGreaterThan(0);
     const postedId = postedRows[0].id;
 
@@ -572,7 +572,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
    * Requirement 15: Property-level authorization restricts manager property attribution
    * ------------------------------------------------------------------------- */
   test('15. Property-level authorization restricts manager property attribution', async () => {
-    const properties = await pool.query('SELECT id FROM properties ORDER BY id ASC LIMIT 2');
+    const properties = await pool.query(`SELECT id FROM properties ORDER BY id ASC LIMIT 2`);
     if (properties.length >= 2) {
       const jwt = require('jsonwebtoken');
       const config = require('../src/config');
@@ -610,7 +610,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
    * Requirement 16 (Phase 1.1): Null propertyId blocked for Manager, allowed for Admin
    * ------------------------------------------------------------------------- */
   test('16. Property Scope: Manager cannot create null property lines; Admin can create company-level lines', async () => {
-    const properties = await pool.query('SELECT id FROM properties ORDER BY id ASC LIMIT 1');
+    const properties = await pool.query(`SELECT id FROM properties ORDER BY id ASC LIMIT 1`);
     const jwt = require('jsonwebtoken');
     const config = require('../src/config');
     const restrictedManagerToken = jwt.sign(
@@ -665,7 +665,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
    * Requirement 17 (Phase 1.1): Property boundary isolation (No mixed-property leak)
    * ------------------------------------------------------------------------- */
   test('17. Property Isolation: Restricted manager cannot view mixed-property or foreign journals', async () => {
-    const properties = await pool.query('SELECT id FROM properties ORDER BY id ASC LIMIT 2');
+    const properties = await pool.query(`SELECT id FROM properties ORDER BY id ASC LIMIT 2`);
     if (properties.length >= 2) {
       // Admin creates mixed-property journal
       const mixedRes = await request(app)
@@ -712,7 +712,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
    * ------------------------------------------------------------------------- */
   test('18. Dynamic Capabilities: Disabling ACCOUNTING_JOURNAL_CREATE blocks requests with 403', async () => {
     // 1. Temporarily disable capability
-    await pool.query('UPDATE capabilities SET is_enabled = 0 WHERE name = "ACCOUNTING_JOURNAL_CREATE"');
+    await pool.query(`UPDATE capabilities SET is_enabled = 0 WHERE name = 'ACCOUNTING_JOURNAL_CREATE'`);
 
     // 2. Attempt to create journal -> Must return 403 CAPABILITY_RESTRICTED
     const blockedRes = await request(app)
@@ -732,7 +732,7 @@ describe('Double-Entry Accounting Foundation Tests (Phase 1)', () => {
     expect(blockedRes.body.error.code).toBe('CAPABILITY_RESTRICTED');
 
     // 3. Re-enable capability
-    await pool.query('UPDATE capabilities SET is_enabled = 1 WHERE name = "ACCOUNTING_JOURNAL_CREATE"');
+    await pool.query(`UPDATE capabilities SET is_enabled = 1 WHERE name = 'ACCOUNTING_JOURNAL_CREATE'`);
 
     // 4. Creation now succeeds
     const allowedRes = await request(app)

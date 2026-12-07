@@ -5,6 +5,14 @@ const { formatNaira } = require('../../utils/currency');
 const { UnauthorizedError, ForbiddenError } = require('../../core/errors/apiError');
 
 class ReportsService {
+  static assertFinancialReportAccess(user) {
+    if (!user) return;
+    const role = String(user.role || '').toUpperCase();
+    if (!['OWNER', 'ADMIN', 'OPERATIONS_MANAGER'].includes(role)) {
+      throw new ForbiddenError(`Access denied: Role '${role}' is not authorized to view financial reports.`);
+    }
+  }
+
   /**
    * Convert JSON rows to RFC 4180 compliant CSV string
    */
@@ -146,6 +154,7 @@ class ReportsService {
    * - Expenses reflect authoritative approved operational disbursements.
    */
   static async getFinancialReport({ propertyId, fromDate, toDate, user = null } = {}) {
+    this.assertFinancialReportAccess(user);
     let effectivePropertyId = null;
     if (user) {
       effectivePropertyId = this.resolveEffectivePropertyScope(user, propertyId);
@@ -440,6 +449,7 @@ class ReportsService {
    * 3. Payment Transactions Report Data
    */
   static async getPaymentsReport({ propertyId, fromDate, toDate, status, user = null } = {}) {
+    this.assertFinancialReportAccess(user);
     let effectivePropertyId = null;
     if (user) {
       effectivePropertyId = this.resolveEffectivePropertyScope(user, propertyId);
@@ -493,6 +503,7 @@ class ReportsService {
    * 4. Expenses Report Data
    */
   static async getExpensesReport({ propertyId, category, status, fromDate, toDate, user = null } = {}) {
+    this.assertFinancialReportAccess(user);
     let effectivePropertyId = null;
     if (user) {
       effectivePropertyId = this.resolveEffectivePropertyScope(user, propertyId);
@@ -739,7 +750,10 @@ class ReportsService {
     }
 
     sql += ' ORDER BY m.created_at DESC';
-    return pool.query(sql, params);
+    const rows = await pool.query(sql, params);
+    const role = String(user?.role || '').toUpperCase();
+    if (['OWNER', 'ADMIN', 'OPERATIONS_MANAGER'].includes(role)) return rows;
+    return rows.map(({ estimated_cost, actual_cost, ...row }) => row);
   }
 
   /**

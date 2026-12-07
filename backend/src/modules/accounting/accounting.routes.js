@@ -7,11 +7,11 @@ const router = express.Router();
 
 router.use(requireAuth);
 
-const viewRoles = ['OWNER', 'ADMIN', 'MANAGER'];
-const postingViewRoles = ['OWNER', 'ADMIN', 'MANAGER', 'STAFF'];
+const viewRoles = ['OWNER', 'ADMIN', 'OPERATIONS_MANAGER'];
+const postingViewRoles = ['OWNER', 'ADMIN', 'OPERATIONS_MANAGER'];
 const coaManageRoles = ['ADMIN'];
 const periodManageRoles = ['ADMIN'];
-const journalCreateRoles = ['OWNER', 'ADMIN', 'MANAGER'];
+const journalCreateRoles = ['OWNER', 'ADMIN'];
 const journalApprovalRoles = ['OWNER', 'ADMIN'];
 const journalPostingRoles = ['OWNER', 'ADMIN'];
 const journalReversalRoles = ['OWNER', 'ADMIN'];
@@ -162,7 +162,7 @@ router.put(
 /* =========================================================================
  * 6. STAGE 3.1 ACCOUNTING OPERATIONS, OPENING BALANCES & RECONCILIATION
  * ========================================================================= */
-const stage31ViewRoles = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
+const stage31ViewRoles = ['OWNER', 'ADMIN', 'OPERATIONS_MANAGER'];
 router.get('/stage31/readiness', requireRoles(...stage31ViewRoles), AccountingController.getReadiness);
 router.post('/stage31/historical-reconciliation/scan', requireRoles('ADMIN'), AccountingController.runHistoricalScan);
 router.get('/stage31/historical-reconciliation', requireRoles(...stage31ViewRoles), AccountingController.listHistoricalItems);
@@ -173,9 +173,9 @@ router.post('/stage31/opening-balances/:id/submit', requireRoles('ADMIN'), Accou
 router.post('/stage31/opening-balances/:id/review', requireRoles('ADMIN', 'OWNER'), AccountingController.reviewOpeningBalance);
 router.post('/stage31/opening-balances/:id/post', requireRoles('ADMIN'), AccountingController.postOpeningBalance);
 router.post('/stage31/subledger-reconciliation/run', requireRoles(...stage31ViewRoles), AccountingController.runSubledgerReconciliation);
-router.post('/stage31/post/supplier-invoice/:id', requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'), AccountingController.postSupplierInvoice);
-router.post('/stage31/post/supplier-payment/:id', requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'), AccountingController.postSupplierPayment);
-router.post('/stage31/post/inventory-consumption/:id', requireRoles('ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'), AccountingController.postInventoryConsumption);
+router.post('/stage31/post/supplier-invoice/:id', requireRoles('ADMIN', 'OPERATIONS_MANAGER'), AccountingController.postSupplierInvoice);
+router.post('/stage31/post/supplier-payment/:id', requireRoles('ADMIN', 'OPERATIONS_MANAGER'), AccountingController.postSupplierPayment);
+router.post('/stage31/post/inventory-consumption/:id', requireRoles('ADMIN', 'OPERATIONS_MANAGER'), AccountingController.postInventoryConsumption);
 
 /* =========================================================================
  * 7. STAGE 3.2 FINANCIAL CLOSE, ADJUSTMENTS & TAX COMPLIANCE

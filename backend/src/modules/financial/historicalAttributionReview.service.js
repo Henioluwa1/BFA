@@ -9,8 +9,8 @@ const {
   ConflictError,
 } = require('../../core/errors/apiError');
 
-const VIEW_ROLES = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
-const ACTION_ROLES = ['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
+const VIEW_ROLES = ['OWNER', 'ADMIN', 'OPERATIONS_MANAGER'];
+const ACTION_ROLES = ['ADMIN', 'OPERATIONS_MANAGER'];
 
 function rowsOf(res) {
   if (!res) return [];

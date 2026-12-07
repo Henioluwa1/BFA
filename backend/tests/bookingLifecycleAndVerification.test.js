@@ -64,37 +64,37 @@ describe('Booking Lifecycle, Payment Proof Verification & Tracking Suite', () =>
     testPropertyId = apts[0].property_id;
 
     // Reset status to AVAILABLE
-    await pool.query('UPDATE apartments SET status = "AVAILABLE" WHERE id IN (?, ?)', [testApartmentId, testSecondApartmentId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE' WHERE id IN (?, ?)`, [testApartmentId, testSecondApartmentId]);
 
     // Clean up any lingering reservations from previous runs
-    const lingering = await pool.query('SELECT id FROM reservations WHERE apartment_id IN (?, ?)', [testApartmentId, testSecondApartmentId]);
+    const lingering = await pool.query(`SELECT id FROM reservations WHERE apartment_id IN (?, ?)`, [testApartmentId, testSecondApartmentId]);
     for (const r of lingering) {
-      await pool.query('DELETE FROM reservation_staff_assignments WHERE reservation_id = ?', [r.id]);
-      await pool.query('DELETE FROM operational_evidence_attachments WHERE reservation_id = ?', [r.id]);
-      await pool.query('DELETE FROM payment_receipts WHERE reservation_id = ?', [r.id]);
-      await pool.query('DELETE FROM payment_transactions WHERE reservation_id = ?', [r.id]);
-      await pool.query('DELETE FROM employee_activities WHERE metadata LIKE ?', [`%"reservationId":${r.id}%`]);
-      await pool.query('DELETE FROM booking_authentications WHERE reservation_id = ?', [r.id]);
-      await pool.query('DELETE FROM reservation_status_history WHERE reservation_id = ?', [r.id]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [r.id]);
+      await pool.query(`DELETE FROM reservation_staff_assignments WHERE reservation_id = ?`, [r.id]);
+      await pool.query(`DELETE FROM operational_evidence_attachments WHERE reservation_id = ?`, [r.id]);
+      await pool.query(`DELETE FROM payment_receipts WHERE reservation_id = ?`, [r.id]);
+      await pool.query(`DELETE FROM payment_transactions WHERE reservation_id = ?`, [r.id]);
+      await pool.query(`DELETE FROM employee_activities WHERE metadata::text LIKE ?`, [`%"reservationId":${r.id}%`]);
+      await pool.query(`DELETE FROM booking_authentications WHERE reservation_id = ?`, [r.id]);
+      await pool.query(`DELETE FROM reservation_status_history WHERE reservation_id = ?`, [r.id]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [r.id]);
     }
   });
 
   afterEach(async () => {
     if (createdReservationIds.length > 0) {
       for (const resId of createdReservationIds) {
-        await pool.query('DELETE FROM reservation_staff_assignments WHERE reservation_id = ?', [resId]);
-        await pool.query('DELETE FROM operational_evidence_attachments WHERE reservation_id = ?', [resId]);
-        await pool.query('DELETE FROM payment_receipts WHERE reservation_id = ?', [resId]);
-        await pool.query('DELETE FROM payment_transactions WHERE reservation_id = ?', [resId]);
-        await pool.query('DELETE FROM employee_activities WHERE metadata LIKE ?', [`%"reservationId":${resId}%`]);
-        await pool.query('DELETE FROM booking_authentications WHERE reservation_id = ?', [resId]);
-        await pool.query('DELETE FROM reservation_status_history WHERE reservation_id = ?', [resId]);
-        await pool.query('DELETE FROM reservations WHERE id = ?', [resId]);
+        await pool.query(`DELETE FROM reservation_staff_assignments WHERE reservation_id = ?`, [resId]);
+        await pool.query(`DELETE FROM operational_evidence_attachments WHERE reservation_id = ?`, [resId]);
+        await pool.query(`DELETE FROM payment_receipts WHERE reservation_id = ?`, [resId]);
+        await pool.query(`DELETE FROM payment_transactions WHERE reservation_id = ?`, [resId]);
+        await pool.query(`DELETE FROM employee_activities WHERE metadata::text LIKE ?`, [`%"reservationId":${resId}%`]);
+        await pool.query(`DELETE FROM booking_authentications WHERE reservation_id = ?`, [resId]);
+        await pool.query(`DELETE FROM reservation_status_history WHERE reservation_id = ?`, [resId]);
+        await pool.query(`DELETE FROM reservations WHERE id = ?`, [resId]);
       }
       createdReservationIds = [];
     }
-    await pool.query('UPDATE apartments SET status = "AVAILABLE" WHERE id IN (?, ?)', [testApartmentId, testSecondApartmentId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE' WHERE id IN (?, ?)`, [testApartmentId, testSecondApartmentId]);
   });
 
   afterAll(async () => {
@@ -179,7 +179,7 @@ describe('Booking Lifecycle, Payment Proof Verification & Tracking Suite', () =>
     expect(booking.reviewNotice).toMatch(/2–5 minutes/i);
 
     // Verify DB record
-    const [dbRes] = await pool.query('SELECT * FROM reservations WHERE id = ?', [booking.id]);
+    const [dbRes] = await pool.query(`SELECT * FROM reservations WHERE id = ?`, [booking.id]);
     expect(dbRes.status).toBe('PENDING_REVIEW');
     expect(dbRes.payment_status).toBe('PROOF_UPLOADED');
     expect(parseFloat(dbRes.paid_amount)).toBe(0.00);
@@ -342,7 +342,7 @@ describe('Booking Lifecycle, Payment Proof Verification & Tracking Suite', () =>
     expect(cancelRes.body.data.cancellationReason).toMatch(/FLIGHT_DELAY_CANCELLATION/);
 
     // Verify DB status
-    const [dbCheck] = await pool.query('SELECT status FROM reservations WHERE id = ?', [resId]);
+    const [dbCheck] = await pool.query(`SELECT status FROM reservations WHERE id = ?`, [resId]);
     expect(dbCheck.status).toBe('CANCELLED');
   });
 });

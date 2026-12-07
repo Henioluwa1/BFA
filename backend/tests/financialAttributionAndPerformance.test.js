@@ -255,7 +255,7 @@ describe('Financial Overview Attribution, RBAC & Performance Integration', () =>
       FinancialAttributionService.reviewAttributionTransfer(
         55,
         { decision: 'APPROVED' },
-        { id: 3, role: 'MANAGER', propertyId: 1 }
+        { id: 3, role: 'OPERATIONS_MANAGER', propertyId: 1 }
       )
     ).rejects.toThrow(/Separation of duties/);
 

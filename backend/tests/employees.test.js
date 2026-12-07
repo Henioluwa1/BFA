@@ -44,26 +44,26 @@ describe('Phase 11: Employee Management, Performance, Profiles, and ID Cards', (
     agentToken = agRes.body.data?.token;
 
     // Cleanup previous autotest employees
-    const testEmps = await pool.query('SELECT id FROM employees WHERE employee_code LIKE "TEST_EMP_%"');
+    const testEmps = await pool.query(`SELECT id FROM employees WHERE employee_code LIKE 'TEST_EMP_%'`);
     for (const emp of testEmps) {
-      await pool.query('DELETE FROM employee_id_cards WHERE employee_id = ?', [emp.id]);
-      await pool.query('DELETE FROM employee_evaluation_scores WHERE evaluation_id IN (SELECT id FROM employee_evaluations WHERE employee_id = ?)', [emp.id]);
-      await pool.query('DELETE FROM employee_evaluations WHERE employee_id = ?', [emp.id]);
-      await pool.query('DELETE FROM employee_activities WHERE employee_id = ?', [emp.id]);
-      await pool.query('DELETE FROM employee_profiles WHERE employee_id = ?', [emp.id]);
-      await pool.query('DELETE FROM employees WHERE id = ?', [emp.id]);
+      await pool.query(`DELETE FROM employee_id_cards WHERE employee_id = ?`, [emp.id]);
+      await pool.query(`DELETE FROM employee_evaluation_scores WHERE evaluation_id IN (SELECT id FROM employee_evaluations WHERE employee_id = ?)`, [emp.id]);
+      await pool.query(`DELETE FROM employee_evaluations WHERE employee_id = ?`, [emp.id]);
+      await pool.query(`DELETE FROM employee_activities WHERE employee_id = ?`, [emp.id]);
+      await pool.query(`DELETE FROM employee_profiles WHERE employee_id = ?`, [emp.id]);
+      await pool.query(`DELETE FROM employees WHERE id = ?`, [emp.id]);
     }
   }, 30000);
 
   afterAll(async () => {
     // Cleanup created test records
     if (createdEmployeeId) {
-      await pool.query('DELETE FROM employee_id_cards WHERE employee_id = ?', [createdEmployeeId]);
-      await pool.query('DELETE FROM employee_evaluation_scores WHERE evaluation_id IN (SELECT id FROM employee_evaluations WHERE employee_id = ?)', [createdEmployeeId]);
-      await pool.query('DELETE FROM employee_evaluations WHERE employee_id = ?', [createdEmployeeId]);
-      await pool.query('DELETE FROM employee_activities WHERE employee_id = ?', [createdEmployeeId]);
-      await pool.query('DELETE FROM employee_profiles WHERE employee_id = ?', [createdEmployeeId]);
-      await pool.query('DELETE FROM employees WHERE id = ?', [createdEmployeeId]);
+      await pool.query(`DELETE FROM employee_id_cards WHERE employee_id = ?`, [createdEmployeeId]);
+      await pool.query(`DELETE FROM employee_evaluation_scores WHERE evaluation_id IN (SELECT id FROM employee_evaluations WHERE employee_id = ?)`, [createdEmployeeId]);
+      await pool.query(`DELETE FROM employee_evaluations WHERE employee_id = ?`, [createdEmployeeId]);
+      await pool.query(`DELETE FROM employee_activities WHERE employee_id = ?`, [createdEmployeeId]);
+      await pool.query(`DELETE FROM employee_profiles WHERE employee_id = ?`, [createdEmployeeId]);
+      await pool.query(`DELETE FROM employees WHERE id = ?`, [createdEmployeeId]);
     }
     await pool.closePool();
   });

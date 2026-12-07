@@ -1,7 +1,7 @@
 /**
  * PostgreSQL Schema Migrator Automated Test Suite
  * Tests checkPgMigrationStatus, runPgMigrations, advisory locking, transaction isolation,
- * error handling/rollback, and SQL file integrity across all 31 PostgreSQL migrations.
+ * error handling/rollback, and SQL file integrity across all PostgreSQL migrations.
  */
 
 const fs = require('fs');
@@ -17,14 +17,14 @@ describe('PostgreSQL Migration Engine (pgMigrator)', () => {
 
   // ─── SQL File Integrity Tests ──────────────────────────────────────────────
   describe('Migration File Integrity & PostgreSQL Compatibility', () => {
-    test('contains exactly 31 versioned SQL migration files', () => {
+    test('contains exactly 58 versioned SQL migration files', () => {
       const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql'));
-      expect(files.length).toBe(31);
+      expect(files.length).toBe(58);
       expect(files[0]).toBe('001_create_schema_migrations.sql');
-      expect(files[files.length - 1]).toBe('031_maintenance_evidence_and_dispatch_verification.sql');
+      expect(files[files.length - 1]).toBe('054_reliable_business_events.sql');
     });
 
-    test('creates exactly 70 distinct database tables across all migrations', () => {
+    test('migration catalog defines the current 171 distinct table names', () => {
       const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql'));
       const tableSet = new Set();
 
@@ -36,7 +36,7 @@ describe('PostgreSQL Migration Engine (pgMigrator)', () => {
         }
       });
 
-      expect(tableSet.size).toBe(70);
+      expect(tableSet.size).toBe(171);
       expect(tableSet.has('properties')).toBe(true);
       expect(tableSet.has('apartments')).toBe(true);
       expect(tableSet.has('reservations')).toBe(true);
@@ -149,8 +149,8 @@ describe('PostgreSQL Migration Engine (pgMigrator)', () => {
 
       expect(status.isUpToDate).toBe(false);
       expect(status.appliedCount).toBe(0);
-      expect(status.pendingCount).toBe(31);
-      expect(status.totalMigrations).toBe(31);
+      expect(status.pendingCount).toBe(58);
+      expect(status.totalMigrations).toBe(58);
       expect(mockClient.release).toHaveBeenCalled();
     });
 
@@ -180,7 +180,7 @@ describe('PostgreSQL Migration Engine (pgMigrator)', () => {
 
       expect(status.isUpToDate).toBe(false);
       expect(status.appliedCount).toBe(2);
-      expect(status.pendingCount).toBe(29);
+      expect(status.pendingCount).toBe(56);
       expect(status.appliedMigrations).toEqual([
         '001_create_schema_migrations.sql',
         '002_create_core_system_tables.sql',
@@ -188,7 +188,7 @@ describe('PostgreSQL Migration Engine (pgMigrator)', () => {
       expect(mockClient.release).toHaveBeenCalled();
     });
 
-    test('returns isUpToDate true when all 31 migrations are recorded', async () => {
+    test('returns isUpToDate true when all 58 migrations are recorded', async () => {
       const allFiles = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql'));
       const mockClient = {
         query: jest.fn().mockImplementation(async (sql) => {
@@ -211,7 +211,7 @@ describe('PostgreSQL Migration Engine (pgMigrator)', () => {
       const status = await checkPgMigrationStatus(mockPool);
 
       expect(status.isUpToDate).toBe(true);
-      expect(status.appliedCount).toBe(31);
+      expect(status.appliedCount).toBe(58);
       expect(status.pendingCount).toBe(0);
       expect(status.pendingMigrations).toEqual([]);
       expect(mockClient.release).toHaveBeenCalled();
@@ -230,7 +230,7 @@ describe('PostgreSQL Migration Engine (pgMigrator)', () => {
             return { rows: [] };
           }
           if (sql.includes('SELECT migration_name FROM schema_migrations')) {
-            // Suppose 001 is already applied, 002-031 are pending
+            // Suppose 001 is already applied and the remaining catalog entries are pending.
             return { rows: [{ migration_name: '001_create_schema_migrations.sql' }] };
           }
           if (sql.includes('SELECT COALESCE(MAX(batch), 0) + 1')) {
@@ -246,7 +246,7 @@ describe('PostgreSQL Migration Engine (pgMigrator)', () => {
 
       const result = await runPgMigrations(mockPool);
 
-      expect(result.appliedCount).toBe(30);
+      expect(result.appliedCount).toBe(57);
       expect(result.batch).toBe(2);
       expect(result.isUpToDate).toBe(true);
 

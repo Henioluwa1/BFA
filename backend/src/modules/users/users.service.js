@@ -30,6 +30,12 @@ const SYSTEM_ROLES = [
     color: 'info',
   },
   {
+    role: 'MANAGER',
+    name: 'Property Manager',
+    desc: 'Property-scoped day-to-day management, submissions, staff coordination, reservations, and assigned operational work.',
+    color: 'info',
+  },
+  {
     role: 'RECEPTIONIST',
     name: 'Reception / Front Desk',
     desc: 'Guest arrivals, departures, check-in/out, front desk claim desk, and payment receipt recording.',
@@ -146,7 +152,7 @@ class UsersService {
 
     const cleanEmail = email.trim().toLowerCase();
     const rawRole = role.toUpperCase();
-    const cleanRole = rawRole === 'MANAGER' ? 'OPERATIONS_MANAGER' : rawRole;
+    const cleanRole = rawRole;
 
     // Check email uniqueness
     const existing = await pool.query('SELECT id FROM users WHERE email = ? LIMIT 1', [cleanEmail]);
@@ -217,8 +223,7 @@ class UsersService {
       }
     }
 
-    let cleanRole = data.role ? data.role.toUpperCase() : existing.role;
-    if (cleanRole === 'MANAGER') cleanRole = 'OPERATIONS_MANAGER';
+    const cleanRole = data.role ? data.role.toUpperCase() : existing.role;
 
     // Self-elevation / self-role change protection
     if (caller && parseInt(caller.id, 10) === parseInt(id, 10) && data.role && cleanRole !== existing.role) {

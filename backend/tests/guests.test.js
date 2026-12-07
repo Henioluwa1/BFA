@@ -28,11 +28,11 @@ describe('Tenants & Guests Domain Tests (Phase 6 - Section 23-28)', () => {
     agentToken = agRes.body.data.token;
 
     // Clean up test guests
-    await pool.query('DELETE FROM guests WHERE email LIKE "%test-guest%" OR email LIKE "%duplicate%"');
+    await pool.query(`DELETE FROM guests WHERE email LIKE '%test-guest%' OR email LIKE '%duplicate%'`);
   });
 
   afterAll(async () => {
-    await pool.query('DELETE FROM guests WHERE email LIKE "%test-guest%" OR email LIKE "%duplicate%"');
+    await pool.query(`DELETE FROM guests WHERE email LIKE '%test-guest%' OR email LIKE '%duplicate%'`);
     await pool.closePool();
   });
 

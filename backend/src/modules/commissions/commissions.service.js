@@ -9,10 +9,27 @@ const logger = require('../../core/logging/logger');
 const pool = require('../../db/pool');
 
 class CommissionsService {
+  static assertCommissionReadAccess(user) {
+    if (!user) return null;
+    const role = String(user.role || '').toUpperCase();
+    if (!['OWNER', 'ADMIN', 'OPERATIONS_MANAGER', 'AGENT'].includes(role)) {
+      throw new ForbiddenError(`Access denied: Role '${role}' cannot view commission records.`);
+    }
+    return role;
+  }
+
+  static assertCommissionManagementAccess(user) {
+    const role = String(user?.role || '').toUpperCase();
+    if (!['OWNER', 'ADMIN'].includes(role)) {
+      throw new ForbiddenError(`Access denied: Role '${role}' cannot manage commission records.`);
+    }
+  }
+
   /**
    * List commissions with filtering and security scoping
    */
   static async listCommissions(query, req = null) {
+    this.assertCommissionReadAccess(req?.user);
     return CommissionsRepository.findAll({
       ...query,
       user: req?.user,
@@ -23,6 +40,7 @@ class CommissionsService {
    * Get single commission by ID with scope validation
    */
   static async getCommissionById(id, req = null) {
+    this.assertCommissionReadAccess(req?.user);
     const commission = await CommissionsRepository.findById(id);
     if (!commission) {
       throw new NotFoundError(`Commission #${id} not found.`);
@@ -154,6 +172,7 @@ class CommissionsService {
    * Authorize / approve a commission
    */
   static async approveCommission(id, req = null) {
+    this.assertCommissionManagementAccess(req?.user);
     const commission = await this.getCommissionById(id, req);
 
     // Check capability: COMMISSION_APPROVAL
@@ -219,6 +238,7 @@ class CommissionsService {
    * Record payout / settlement for an approved commission
    */
   static async recordPayout(id, data, req = null) {
+    this.assertCommissionManagementAccess(req?.user);
     const commission = await this.getCommissionById(id, req);
 
     // Check capability: COMMISSION_PAYOUT
@@ -291,6 +311,7 @@ class CommissionsService {
    * Void a commission record
    */
   static async voidCommission(id, { reason }, req = null) {
+    this.assertCommissionManagementAccess(req?.user);
     if (!reason || reason.trim().length < 3) {
       throw new ValidationError('A void reason is required (minimum 3 characters).');
     }
@@ -355,6 +376,7 @@ class CommissionsService {
    * Summary KPI metrics
    */
   static async getSummary(query, req = null) {
+    this.assertCommissionReadAccess(req?.user);
     return CommissionsRepository.getSummary({
       ...query,
       user: req?.user,

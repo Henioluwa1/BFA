@@ -6,9 +6,9 @@ const router = express.Router();
 
 router.use(requireAuth);
 
-const allowedRoles = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
-const overviewRoles = ['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'STAFF', 'RECEPTIONIST', 'AGENT'];
-const writeRoles = ['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
+const allowedRoles = ['OWNER', 'ADMIN', 'OPERATIONS_MANAGER'];
+const overviewRoles = ['OWNER', 'ADMIN', 'OPERATIONS_MANAGER', 'STAFF', 'RECEPTIONIST', 'AGENT'];
+const writeRoles = ['ADMIN', 'OPERATIONS_MANAGER'];
 const approveRoles = ['ADMIN', 'OWNER'];
 
 // Overview & High-level KPIs (Staff/Receptionist/Agent receive strictly personal attribution)

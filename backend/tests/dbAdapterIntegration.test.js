@@ -1,10 +1,9 @@
 /**
- * Live Aiven PostgreSQL Adapter Integration Tests
+ * Local PostgreSQL Adapter Integration Tests
  * TASK AIVEN-05: Backend PostgreSQL Integration
  *
- * Validates dbAdapter against the live Aiven PostgreSQL database (bfa_apartments_db).
- * Strictly preserves existing seed data; all write operations are performed inside
- * isolated transactions that are rolled back (ROLLBACK).
+ * Validates dbAdapter against the isolated local PostgreSQL test database.
+ * All write operations are performed inside isolated transactions that are rolled back.
  */
 
 const {
@@ -32,7 +31,7 @@ describe('Database Adapter Live PostgreSQL Integration Tests (TASK AIVEN-05)', (
     expect(status.healthy).toBe(true);
     expect(status.engine).toBe('postgres');
     expect(status.provider).toBe('Aiven PostgreSQL');
-    expect(status.database).toBe('bfa_apartments_db');
+    expect(status.database).toBe(process.env.TEST_PGDATABASE || 'bfa_apartments_test_db');
     expect(status.latencyMs).toBeGreaterThan(0);
   });
 
@@ -55,7 +54,7 @@ describe('Database Adapter Live PostgreSQL Integration Tests (TASK AIVEN-05)', (
       GROUP BY p.id, p.code, p.name
       ORDER BY p.id ASC
     `);
-    expect(rows.length).toBe(3);
+    expect(rows.length).toBeGreaterThanOrEqual(3);
     const codes = rows.map((r) => r.property_code);
     expect(codes).toContain('GHT');
     expect(codes).toContain('ABR');

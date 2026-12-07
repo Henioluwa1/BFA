@@ -31,19 +31,19 @@ describe('Financial Management & Operations Ledger Tests (Phase 8)', () => {
     agentToken = agRes.body.data.token;
 
     // Clean up test expense records
-    await pool.query('DELETE FROM expenses WHERE description LIKE "%Automated Test%"');
+    await pool.query(`DELETE FROM expenses WHERE description LIKE '%Automated Test%'`);
     // Reset test reservation balance with sufficient total amount
-    await pool.query('UPDATE reservations SET total_amount = 250000.00, paid_amount = 0.00, payment_status = "PAYMENT_PENDING" WHERE id = ?', [testReservationId]);
+    await pool.query(`UPDATE reservations SET total_amount = 250000.00, paid_amount = 0.00, payment_status = 'PAYMENT_PENDING' WHERE id = ?`, [testReservationId]);
   });
 
   afterAll(async () => {
     if (testExpenseId) {
-      await pool.query('DELETE FROM expenses WHERE id = ?', [testExpenseId]);
+      await pool.query(`DELETE FROM expenses WHERE id = ?`, [testExpenseId]);
     }
-    await pool.query('DELETE FROM expenses WHERE description LIKE "%Automated Test%"');
+    await pool.query(`DELETE FROM expenses WHERE description LIKE '%Automated Test%'`);
     if (testPaymentId) {
       // 1. Delete child refund records FIRST while parent reference is intact
-      await pool.query('DELETE FROM payment_transactions WHERE parent_transaction_id = ?', [testPaymentId]);
+      await pool.query(`DELETE FROM payment_transactions WHERE parent_transaction_id = ?`, [testPaymentId]);
 
       // 2. Clean up test subledger postings and journals in test database
       const subRows = await pool.query(
@@ -53,25 +53,25 @@ describe('Financial Management & Operations Ledger Tests (Phase 8)', () => {
       if (Array.isArray(subRows)) {
         for (const row of subRows) {
           if (row.journal_entry_id) {
-            await pool.query('DELETE FROM general_ledger_entries WHERE journal_entry_id = ?', [row.journal_entry_id]);
-            await pool.query('DELETE FROM journal_lines WHERE journal_entry_id = ?', [row.journal_entry_id]);
-            await pool.query('DELETE FROM journal_entries WHERE id = ?', [row.journal_entry_id]);
+            await pool.query(`DELETE FROM general_ledger_entries WHERE journal_entry_id = ?`, [row.journal_entry_id]);
+            await pool.query(`DELETE FROM journal_lines WHERE journal_entry_id = ?`, [row.journal_entry_id]);
+            await pool.query(`DELETE FROM journal_entries WHERE id = ?`, [row.journal_entry_id]);
           }
         }
       }
-      await pool.query('DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ?', [testPaymentId]);
+      await pool.query(`DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ?`, [testPaymentId]);
 
       // 3. Delete parent payment transaction
-      await pool.query('DELETE FROM payment_transactions WHERE id = ?', [testPaymentId]);
+      await pool.query(`DELETE FROM payment_transactions WHERE id = ?`, [testPaymentId]);
     }
     // Restore reservation 1 baseline
-    await pool.query('UPDATE reservations SET total_amount = 220.00, paid_amount = 220.00, payment_status = "PAYMENT_SUCCESS" WHERE id = ?', [testReservationId]);
+    await pool.query(`UPDATE reservations SET total_amount = 220.00, paid_amount = 220.00, payment_status = 'PAYMENT_SUCCESS' WHERE id = ?`, [testReservationId]);
     await pool.closePool();
   });
 
   test('1. Record payment transaction against reservation and sync paid_amount', async () => {
     // Ensure reservation has balance
-    const resRows = await pool.query('SELECT id, total_amount, paid_amount FROM reservations WHERE id = ?', [testReservationId]);
+    const resRows = await pool.query(`SELECT id, total_amount, paid_amount FROM reservations WHERE id = ?`, [testReservationId]);
     const reservation = resRows[0];
     const outstanding = parseFloat(reservation.total_amount) - parseFloat(reservation.paid_amount);
 
@@ -95,7 +95,7 @@ describe('Financial Management & Operations Ledger Tests (Phase 8)', () => {
     testPaymentId = res.body.data.id;
 
     // Verify reservation paid_amount increased
-    const updatedRes = await pool.query('SELECT paid_amount FROM reservations WHERE id = ?', [testReservationId]);
+    const updatedRes = await pool.query(`SELECT paid_amount FROM reservations WHERE id = ?`, [testReservationId]);
     expect(parseFloat(updatedRes[0].paid_amount)).toBeGreaterThanOrEqual(paymentAmount);
   });
 
@@ -195,7 +195,7 @@ describe('Financial Management & Operations Ledger Tests (Phase 8)', () => {
     expect(res.body.data.void_reason).toMatch(/Duplicate invoice/i);
 
     // Verify row was NOT deleted from DB
-    const expRows = await pool.query('SELECT status, void_reason FROM expenses WHERE id = ?', [testExpenseId]);
+    const expRows = await pool.query(`SELECT status, void_reason FROM expenses WHERE id = ?`, [testExpenseId]);
     expect(expRows.length).toBe(1);
     expect(expRows[0].status).toBe('VOIDED');
   });

@@ -38,24 +38,24 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
     agentToken = agRes.body.data.token;
 
     // Clean up any previous test artifacts
-    await pool.query('DELETE FROM payment_transactions WHERE transaction_reference LIKE "BFA-TEST-%"');
-    await pool.query('DELETE FROM expenses WHERE description LIKE "Automated Test Hardening%"');
-    await pool.query('DELETE FROM maintenance_requests WHERE issue_title LIKE "Hardening Test%"');
+    await pool.query(`DELETE FROM payment_transactions WHERE transaction_reference LIKE 'BFA-TEST-%'`);
+    await pool.query(`DELETE FROM expenses WHERE description LIKE 'Automated Test Hardening%'`);
+    await pool.query(`DELETE FROM maintenance_requests WHERE issue_title LIKE 'Hardening Test%'`);
   });
 
   afterAll(async () => {
     // Clean up test records
     if (testPaymentId) {
-      await pool.query('DELETE FROM payment_transactions WHERE id = ? OR parent_transaction_id = ?', [testPaymentId, testPaymentId]);
+      await pool.query(`DELETE FROM payment_transactions WHERE id = ? OR parent_transaction_id = ?`, [testPaymentId, testPaymentId]);
     }
     if (testReservationId) {
-      await pool.query('DELETE FROM reservations WHERE id = ?', [testReservationId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [testReservationId]);
     }
     if (testExpenseId) {
-      await pool.query('DELETE FROM expenses WHERE id = ?', [testExpenseId]);
+      await pool.query(`DELETE FROM expenses WHERE id = ?`, [testExpenseId]);
     }
-    await pool.query('DELETE FROM maintenance_requests WHERE issue_title LIKE "Hardening Test%"');
-    await pool.query('UPDATE apartments SET status = "AVAILABLE" WHERE id IN (1, 2)');
+    await pool.query(`DELETE FROM maintenance_requests WHERE issue_title LIKE 'Hardening Test%'`);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE' WHERE id IN (1, 2)`);
     await pool.closePool();
   });
 
@@ -132,7 +132,7 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
       expect(res.body.data.remainingRefundable).toBe(70000);
 
       // Verify original transaction is updated to PARTIALLY_REFUNDED
-      const [origTx] = await pool.query('SELECT * FROM payment_transactions WHERE id = ?', [testPaymentId]);
+      const [origTx] = await pool.query(`SELECT * FROM payment_transactions WHERE id = ?`, [testPaymentId]);
       expect(origTx.status).toBe('PARTIALLY_REFUNDED');
       expect(parseFloat(origTx.refund_amount)).toBe(30000);
 
@@ -156,7 +156,7 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
       expect(res.body.success).toBe(true);
       expect(res.body.data.remainingRefundable).toBe(40000);
 
-      const [origTx] = await pool.query('SELECT * FROM payment_transactions WHERE id = ?', [testPaymentId]);
+      const [origTx] = await pool.query(`SELECT * FROM payment_transactions WHERE id = ?`, [testPaymentId]);
       expect(parseFloat(origTx.refund_amount)).toBe(60000);
       expect(origTx.status).toBe('PARTIALLY_REFUNDED');
     });
@@ -170,7 +170,7 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
       expect(res.status).toBe(200);
       expect(res.body.data.remainingRefundable).toBe(0);
 
-      const [origTx] = await pool.query('SELECT * FROM payment_transactions WHERE id = ?', [testPaymentId]);
+      const [origTx] = await pool.query(`SELECT * FROM payment_transactions WHERE id = ?`, [testPaymentId]);
       expect(parseFloat(origTx.refund_amount)).toBe(100000);
       expect(origTx.status).toBe('REFUNDED');
     });
@@ -311,7 +311,7 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
       expect(res.body.data.void_reason).toBe('Duplicate invoice submitted by vendor');
 
       // Verify row still exists in database
-      const [exp] = await pool.query('SELECT * FROM expenses WHERE id = ?', [testExpenseId]);
+      const [exp] = await pool.query(`SELECT * FROM expenses WHERE id = ?`, [testExpenseId]);
       expect(exp).toBeTruthy();
       expect(exp.status).toBe('VOIDED');
     });
@@ -338,7 +338,7 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
   describe('B4: Maintenance & Unit Availability Hardening', () => {
     beforeAll(async () => {
       // Ensure unit starts in AVAILABLE
-      await pool.query('UPDATE apartments SET status = "AVAILABLE" WHERE id = ?', [testMntUnitId]);
+      await pool.query(`UPDATE apartments SET status = 'AVAILABLE' WHERE id = ?`, [testMntUnitId]);
     });
 
     test('19. Non-blocking maintenance creation does not alter AVAILABLE status', async () => {
@@ -356,7 +356,7 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
         });
 
       expect(res.status).toBe(201);
-      const [apt] = await pool.query('SELECT status FROM apartments WHERE id = ?', [testMntUnitId]);
+      const [apt] = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [testMntUnitId]);
       expect(apt.status).toBe('AVAILABLE');
     });
 
@@ -374,7 +374,7 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
         });
       blockingMntId1 = res1.body.data.id;
 
-      const [apt] = await pool.query('SELECT status FROM apartments WHERE id = ?', [testMntUnitId]);
+      const [apt] = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [testMntUnitId]);
       expect(apt.status).toBe('MAINTENANCE');
     });
 
@@ -392,7 +392,7 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
         });
       blockingMntId2 = res2.body.data.id;
 
-      const [apt] = await pool.query('SELECT status FROM apartments WHERE id = ?', [testMntUnitId]);
+      const [apt] = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [testMntUnitId]);
       expect(apt.status).toBe('MAINTENANCE');
     });
 
@@ -408,7 +408,7 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
       expect(res.status).toBe(200);
 
       // Issue 2 is still OPEN and blocking, unit MUST NOT become AVAILABLE or CLEANING
-      const [apt] = await pool.query('SELECT status FROM apartments WHERE id = ?', [testMntUnitId]);
+      const [apt] = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [testMntUnitId]);
       expect(apt.status).toBe('MAINTENANCE');
     });
 
@@ -424,13 +424,13 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
       expect(res.status).toBe(200);
 
       // Now all blocking requests are resolved, unit transitions to CLEANING
-      const [apt] = await pool.query('SELECT status FROM apartments WHERE id = ?', [testMntUnitId]);
+      const [apt] = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [testMntUnitId]);
       expect(apt.status).toBe('CLEANING');
     });
 
     test('24. Unit in CLEANING or MAINTENANCE cannot bypass housekeeping directly to AVAILABLE', async () => {
       // Put unit back into MAINTENANCE
-      await pool.query('UPDATE apartments SET status = "MAINTENANCE" WHERE id = ?', [testMntUnitId]);
+      await pool.query(`UPDATE apartments SET status = 'MAINTENANCE' WHERE id = ?`, [testMntUnitId]);
 
       const res = await request(app)
         .patch(`/api/v1/apartments/${testMntUnitId}/status`)
@@ -454,7 +454,7 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
       );
       const stayId = resRes.insertId;
 
-      await pool.query('UPDATE apartments SET status = "OCCUPIED" WHERE id = ?', [testMntUnitId]);
+      await pool.query(`UPDATE apartments SET status = 'OCCUPIED' WHERE id = ?`, [testMntUnitId]);
 
       const res = await request(app)
         .patch(`/api/v1/apartments/${testMntUnitId}/status`)
@@ -465,8 +465,8 @@ describe('Phase 7+8 Hardening Tests (Financial, Refunds, Expenses, Maintenance I
       expect(res.body.error.message).toMatch(/occupied by active reservation/i);
 
       // Clean up stay
-      await pool.query('DELETE FROM reservations WHERE id = ?', [stayId]);
-      await pool.query('UPDATE apartments SET status = "AVAILABLE" WHERE id = ?', [testMntUnitId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [stayId]);
+      await pool.query(`UPDATE apartments SET status = 'AVAILABLE' WHERE id = ?`, [testMntUnitId]);
     });
   });
 });

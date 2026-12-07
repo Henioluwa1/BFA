@@ -24,9 +24,12 @@ class PropertiesRepository {
     const params = [];
 
     // Server-side property scope enforcement
-    if (user && ['MANAGER', 'RECEPTIONIST', 'STAFF'].includes(user.role) && user.propertyId) {
-      sql += ' AND p.id = ?';
-      params.push(user.propertyId);
+    if (user && ['MANAGER', 'RECEPTIONIST', 'STAFF'].includes(user.role)) {
+      sql += ' AND (p.id = ? OR p.created_by = ?)';
+      params.push(user.propertyId || null, user.id);
+    } else if (user?.role === 'OPERATIONS_MANAGER' && user.propertyId) {
+      sql += ' AND (p.id = ? OR p.created_by = ?)';
+      params.push(user.propertyId, user.id);
     }
 
     if (status && status !== 'ALL') {
@@ -80,7 +83,7 @@ class PropertiesRepository {
   /**
    * Create a new property
    */
-  static async create(data) {
+  static async create(data, transactionConn = null) {
       const sql = `
       INSERT INTO properties (
         name, code, address, city, state, country, description,
@@ -114,7 +117,9 @@ class PropertiesRepository {
       data.created_by || null,
     ];
 
-    const result = await pool.query(sql, params);
+    const result = transactionConn
+      ? (await transactionConn.query(sql, params))[0]
+      : await pool.query(sql, params);
     return result.insertId;
   }
 
@@ -170,8 +175,11 @@ class PropertiesRepository {
   /**
    * Save dynamic building amenities for a property (replaces existing list)
    */
-  static async savePropertyAmenities(propertyId, amenitiesList = []) {
-    await pool.query('DELETE FROM property_amenities WHERE property_id = ?', [propertyId]);
+  static async savePropertyAmenities(propertyId, amenitiesList = [], transactionConn = null) {
+    const query = async (sql, params = []) => transactionConn
+      ? (await transactionConn.query(sql, params))[0]
+      : pool.query(sql, params);
+    await query('DELETE FROM property_amenities WHERE property_id = ?', [propertyId]);
     if (!Array.isArray(amenitiesList) || amenitiesList.length === 0) {
       return [];
     }
@@ -186,7 +194,7 @@ class PropertiesRepository {
           (property_id, name, description, photo_url, media_asset_id, display_order)
         VALUES (?, ?, ?, ?, ?, ?)
       `;
-      const res = await pool.query(sql, [
+      const res = await query(sql, [
         propertyId,
         String(a.name).trim(),
         a.description ? String(a.description).trim() : null,

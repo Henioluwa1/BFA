@@ -41,6 +41,7 @@
   },
   "jest": {
     "testEnvironment": "node",
+    "globalSetup": "<rootDir>/tests/globalSetup.js",
     "testMatch": [
       "**/tests/**/*.test.js"
     ],

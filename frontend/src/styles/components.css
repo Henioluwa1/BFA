@@ -538,10 +538,7 @@ body.light-theme .modal-header,
   max-width: 100%;
   box-sizing: border-box;
   flex: 1;
-}
   overscroll-behavior: contain;
-  box-sizing: border-box;
-  flex: 1;
 }
 
 /* Footer */

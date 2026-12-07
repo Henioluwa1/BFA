@@ -2,70 +2,123 @@ const pool = require('../../db/pool');
 const auditService = require('../../core/audit/audit.service');
 const NotificationsService = require('../notifications/notifications.service');
 const ChatService = require('../chat/chat.service');
+const BusinessEventsService = require('../businessEvents/businessEvents.service');
 const { ValidationError, ForbiddenError, NotFoundError, ConflictError } = require('../../core/errors/apiError');
 
 class PropertySubmissionsService {
-  /**
-   * Dispatch mandatory high-priority notifications to BOTH Owner and Operations Manager
-   */
-  static async notifyReviewers({ submission, propertyName, apartmentName = null, submittedByName, shortDesc = '' }) {
-    const isApt = submission.entity_type === 'APARTMENT';
-    const heading = isApt
-      ? 'NEW APARTMENT APPROVAL NEEDED — REVIEW BEFORE PUBLISHING'
-      : 'NEW PROPERTY APPROVAL NEEDED — REVIEW BEFORE PUBLISHING';
+  static async refreshPendingPropertySubmission({ propertyId, contentSnapshot, user }) {
+    const rows = await pool.query(
+      `SELECT id FROM property_submissions
+       WHERE property_id = ? AND entity_type = 'PROPERTY'
+         AND submission_type = 'NEW_PROPERTY'
+         AND status IN ('PENDING_OWNER_APPROVAL', 'PENDING_OPS_APPROVAL', 'SUBMITTED', 'IN_REVIEW')
+       ORDER BY id DESC LIMIT 1`,
+      [propertyId]
+    );
+    if (!rows.length) return null;
+    const id = rows[0].id;
+    await pool.query(
+      'UPDATE property_submissions SET content_snapshot = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [JSON.stringify(contentSnapshot || {}), id]
+    );
+    return this.getSubmissionById(id, user);
+  }
 
-    const subjectLabel = isApt
-      ? `${propertyName} — ${apartmentName || 'Apartment Unit'}`
-      : propertyName;
+  static async deliverBusinessEvent(event) {
+    const payload = typeof event.payload === 'string' ? JSON.parse(event.payload || '{}') : (event.payload || {});
+    const submission = await this.getSubmissionById(Number(payload.submissionId), null);
+    if (!submission) throw new NotFoundError(`Submission #${payload.submissionId} not found for business event.`);
+    const isApartment = submission.entity_type === 'APARTMENT';
+    const propertyName = submission.property_name || `Property #${submission.property_id}`;
+    const apartmentName = submission.apartment_name
+      ? `${submission.apartment_name}${submission.apartment_number ? ` (#${submission.apartment_number})` : ''}`
+      : null;
+    const eventType = String(event.event_type || '').toUpperCase();
+    const submitterName = submission.submitted_by_name || 'Submitting Manager';
+    const subject = isApartment ? `${propertyName} — ${apartmentName || 'Apartment Unit'}` : propertyName;
+    const recipients = new Map();
+    const addRecipients = async (roleSql, params = []) => {
+      const rows = await pool.query(
+        `SELECT id FROM users WHERE status = 'ACTIVE' AND ${roleSql}`,
+        params
+      );
+      rows.forEach((row) => recipients.set(Number(row.id), row));
+    };
 
-    const message = [
-      `${subjectLabel}`,
-      `Type: ${submission.submission_type} (v${submission.document_version || submission.version_number || 1})`,
-      `Submitted by: ${submittedByName || 'Portal Manager'}`,
-      `Submitted at: ${new Date(submission.submitted_at || Date.now()).toLocaleString('en-NG')}`,
-      `Status: ${submission.status}`,
-      shortDesc ? `Summary: ${String(shortDesc).slice(0, 180)}` : null,
-      `Action Required: Review the complete submission document and PDF before publishing.`,
-    ].filter(Boolean).join(' | ');
-
-    const linkUrl = `/app/approvals?submission=${submission.id}`;
-
-    for (const role of ['OWNER', 'OPERATIONS_MANAGER']) {
-      try {
-        await NotificationsService.dispatchNotification({
-          recipientRole: role,
-          title: heading,
-          message,
-          category: 'APPROVAL',
-          priority: 'CRITICAL',
-          sourceEntityType: 'property_submission',
-          sourceEntityId: String(submission.id),
-          linkUrl,
-        });
-      } catch (err) {
-        console.warn(`Failed to dispatch approval notification to ${role}:`, err.message);
-      }
+    if (submission.submitted_by_id) {
+      const rows = await pool.query('SELECT id FROM users WHERE id = ? AND status = \'ACTIVE\'', [submission.submitted_by_id]);
+      rows.forEach((row) => recipients.set(Number(row.id), row));
+    }
+    if (eventType === 'PROPERTY_SUBMITTED_FOR_APPROVAL' || eventType === 'APARTMENT_SUBMITTED_FOR_APPROVAL') {
+      await addRecipients("role = 'OWNER'");
+      await addRecipients("role = 'OPERATIONS_MANAGER' AND (property_id IS NULL OR property_id = ?)", [submission.property_id]);
+    } else if (eventType === 'PROPERTY_APPROVED_BY_OWNER' || eventType === 'APARTMENT_APPROVED_BY_OWNER') {
+      await addRecipients("role = 'OPERATIONS_MANAGER' AND (property_id IS NULL OR property_id = ?)", [submission.property_id]);
+    } else if (eventType.endsWith('_APPROVED_BY_OPERATIONS_MANAGER')) {
+      await addRecipients("role IN ('OWNER', 'ADMIN')");
+    } else if (eventType.endsWith('_REJECTED') || eventType.endsWith('_CHANGES_REQUESTED')) {
+      await addRecipients("role IN ('OWNER', 'OPERATIONS_MANAGER') AND (property_id IS NULL OR property_id = ?)", [submission.property_id]);
+    } else if (eventType.endsWith('_PUBLISHED')) {
+      await addRecipients("role IN ('OWNER', 'OPERATIONS_MANAGER') AND (property_id IS NULL OR property_id = ?)", [submission.property_id]);
     }
 
-    // Publish idempotent system-generated notification to the Management Chat Group
-    try {
-      const snap = submission.content_snapshot || {};
-      const proposedRate = snap.entered_rate_per_night ?? snap.rate_per_night ?? null;
-      await ChatService.notifyManagementGroupOnSubmission({
-        submission,
-        propertyName,
-        apartmentName,
-        submittedByUser: {
-          id: submission.submitted_by_id,
-          name: submittedByName || 'Portal Manager',
-          role: 'OPERATIONS_MANAGER',
-        },
-        eventType: 'SUBMITTED',
-        proposedRate,
+    const title = eventType === 'PROPERTY_SUBMITTED_FOR_APPROVAL'
+      ? 'NEW PROPERTY APPROVAL REQUIRED'
+      : eventType === 'APARTMENT_SUBMITTED_FOR_APPROVAL'
+        ? 'NEW APARTMENT APPROVAL NEEDED — REVIEW BEFORE PUBLISHING'
+        : eventType.endsWith('_APPROVED_BY_OWNER')
+          ? `${isApartment ? 'APARTMENT' : 'PROPERTY'} APPROVAL REQUIRED — OPERATIONS REVIEW`
+          : eventType.endsWith('_APPROVED_BY_OPERATIONS_MANAGER')
+            ? `${isApartment ? 'APARTMENT' : 'PROPERTY'} APPROVED — AWAITING PUBLICATION`
+            : eventType.endsWith('_REJECTED')
+              ? `${isApartment ? 'APARTMENT' : 'PROPERTY'} SUBMISSION REJECTED`
+              : eventType.endsWith('_CHANGES_REQUESTED')
+                ? `${isApartment ? 'APARTMENT' : 'PROPERTY'} CHANGES REQUESTED`
+                : `${isApartment ? 'APARTMENT' : 'PROPERTY'} PUBLISHED`;
+    const decisionReason = payload.decisionNotes || submission.property_rejection_reason || submission.owner_decision_notes || submission.ops_decision_notes;
+    const description = `${subject} · Submitted by ${submitterName} · ${new Date(submission.submitted_at || Date.now()).toLocaleString('en-NG')} · Status: ${submission.status}${decisionReason ? ` · Reason: ${decisionReason}` : ''}`;
+    const actionRequired = !eventType.endsWith('_PUBLISHED') && !eventType.endsWith('_REJECTED');
+    for (const recipientId of recipients.keys()) {
+      await NotificationsService.dispatchNotification({
+        recipientId,
+        propertyId: submission.property_id,
+        title,
+        message: `${description}${actionRequired ? ' · Action required: review the submission.' : ''}`,
+        category: 'APPROVAL',
+        priority: actionRequired ? 'CRITICAL' : 'HIGH',
+        sourceEntityType: 'property_submission',
+        sourceEntityId: String(submission.id),
+        linkUrl: `/app/approvals?submission=${submission.id}`,
+        idempotencyKey: `${event.event_key}:notification:${recipientId}`,
       });
-    } catch (chatErr) {
-      console.warn('Failed to publish submission event to management chat:', chatErr.message);
     }
+    if (eventType.endsWith('_PUBLISHED') || eventType.endsWith('_REJECTED')) {
+      await pool.query(
+        `UPDATE notifications SET resolved_at = CURRENT_TIMESTAMP
+         WHERE source_entity_type = 'property_submission' AND source_entity_id = ? AND resolved_at IS NULL`,
+        [String(submission.id)]
+      );
+    }
+
+    const proposedRate = submission.content_snapshot?.entered_rate_per_night ?? submission.content_snapshot?.rate_per_night ?? null;
+    await ChatService.notifyManagementGroupOnSubmission({
+      submission,
+      propertyName,
+      apartmentName,
+      submittedByUser: {
+        id: submission.submitted_by_id,
+        name: submitterName,
+        role: submission.submitted_by_role || 'MANAGER',
+      },
+      eventType: eventType === 'PROPERTY_SUBMITTED_FOR_APPROVAL' || eventType === 'APARTMENT_SUBMITTED_FOR_APPROVAL'
+        ? 'SUBMITTED'
+        : eventType.endsWith('_APPROVED_BY_OWNER') ? 'PENDING_OPS_APPROVAL'
+          : eventType.endsWith('_APPROVED_BY_OPERATIONS_MANAGER') ? 'APPROVED'
+            : eventType.endsWith('_PUBLISHED') ? 'PUBLISHED'
+              : eventType.endsWith('_CHANGES_REQUESTED') ? 'CHANGES_REQUESTED' : 'REJECTED',
+      proposedRate,
+      eventKey: event.event_key,
+    });
   }
 
   /**
@@ -80,6 +133,8 @@ class PropertySubmissionsService {
     mediaAssetIds = [],
     user,
     req = null,
+    transactionConn = null,
+    deferDelivery = false,
   }) {
     if (!propertyId) {
       throw new ValidationError('Property ID is required.');
@@ -91,90 +146,102 @@ class PropertySubmissionsService {
       throw new ValidationError(`Invalid submission type: ${submissionType}`);
     }
 
-    const props = await pool.query('SELECT id, name FROM properties WHERE id = ?', [propertyId]);
-    if (props.length === 0) {
-      throw new NotFoundError(`Property #${propertyId} does not exist.`);
-    }
-    const propertyName = props[0].name;
-
-    if (
-      ['OPERATIONS_MANAGER', 'MANAGER'].includes(String(user.role || '').toUpperCase()) &&
-      user.propertyId &&
-      parseInt(user.propertyId, 10) !== parseInt(propertyId, 10)
-    ) {
-      throw new ForbiddenError('Managers can only create submissions for their assigned property.');
-    }
-
-    const maxVerRows = await pool.query(
-      'SELECT MAX(version_number) as max_ver FROM property_submissions WHERE property_id = ?',
-      [propertyId]
-    );
-    const versionNumber = (maxVerRows[0]?.max_ver || 0) + 1;
-    const prefix = resolvedEntityType === 'APARTMENT' ? 'BFA-APT' : 'BFA-SUB';
-    const submissionCode = `${prefix}-${propertyId}-V${versionNumber}-${Date.now().toString(36).toUpperCase()}`;
     const snapshotJson = typeof contentSnapshot === 'string' ? contentSnapshot : JSON.stringify(contentSnapshot || {});
-
-    const result = await pool.query(
-      `INSERT INTO property_submissions (
-        submission_code, property_id, apartment_id, entity_type, version_number, document_version,
-        submission_type, status, content_snapshot, submitted_by_id, submitted_at,
-        admin_review_status, owner_review_status, ops_review_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING_OWNER_APPROVAL', ?, ?, NOW(), 'PENDING', 'PENDING', 'PENDING')`,
-      [
-        submissionCode,
-        propertyId,
-        apartmentId || null,
-        resolvedEntityType,
-        versionNumber,
-        versionNumber,
-        submissionType,
-        snapshotJson,
-        user.id,
-      ]
-    );
-
-    const submissionId = result.insertId;
-
-    if (Array.isArray(mediaAssetIds) && mediaAssetIds.length > 0) {
-      for (const mediaId of mediaAssetIds) {
-        await pool.query(
-          'UPDATE media_assets SET submission_id = ?, is_published = 0 WHERE id = ?',
-          [submissionId, mediaId]
-        );
+    const createRecord = async (conn) => {
+      const [props] = await conn.query('SELECT id, created_by FROM properties WHERE id = ? FOR UPDATE', [propertyId]);
+      if (!props.length) throw new NotFoundError(`Property #${propertyId} does not exist.`);
+      if (['OPERATIONS_MANAGER', 'MANAGER'].includes(String(user.role || '').toUpperCase())) {
+        const propertyScoped = user.propertyId && parseInt(user.propertyId, 10) === parseInt(propertyId, 10);
+        const createdByUser = Number(props[0].created_by) === Number(user.id);
+        const operationsWideScope = String(user.role || '').toUpperCase() === 'OPERATIONS_MANAGER' && !user.propertyId;
+        if (!propertyScoped && !createdByUser && !operationsWideScope) {
+          throw new ForbiddenError('Managers can only create submissions for their assigned or created property.');
+        }
       }
-    }
 
-    const created = await this.getSubmissionById(submissionId, user);
+      if (submissionType === 'NEW_PROPERTY') {
+        const [existing] = await conn.query(
+          `SELECT id, submission_code, version_number FROM property_submissions
+           WHERE property_id = ? AND entity_type = 'PROPERTY' AND submission_type = 'NEW_PROPERTY'
+             AND status IN ('PENDING_OWNER_APPROVAL', 'PENDING_OPS_APPROVAL', 'SUBMITTED', 'IN_REVIEW')
+           ORDER BY id DESC LIMIT 1`,
+          [propertyId]
+        );
+        if (existing.length) return { ...existing[0], reused: true };
+      }
 
-    await this.notifyReviewers({
-      submission: created,
-      propertyName,
-      apartmentName: contentSnapshot?.unit_name
-        ? `${contentSnapshot.unit_name} (#${contentSnapshot.unit_number || ''})`
-        : null,
-      submittedByName: user.name || user.email,
-      shortDesc: contentSnapshot?.description || contentSnapshot?.address || '',
-    });
+      const [maxVersionRows] = await conn.query(
+        'SELECT MAX(version_number) AS max_ver FROM property_submissions WHERE property_id = ?',
+        [propertyId]
+      );
+      const versionNumber = (maxVersionRows[0]?.max_ver || 0) + 1;
+      const prefix = resolvedEntityType === 'APARTMENT' ? 'BFA-APT' : 'BFA-SUB';
+      const submissionCode = `${prefix}-${propertyId}-V${versionNumber}-${Date.now().toString(36).toUpperCase()}`;
+      const [result] = await conn.query(
+        `INSERT INTO property_submissions (
+          submission_code, property_id, apartment_id, entity_type, version_number, document_version,
+          submission_type, status, content_snapshot, submitted_by_id, submitted_at,
+          admin_review_status, owner_review_status, ops_review_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING_OWNER_APPROVAL', ?, ?, NOW(), 'PENDING', 'PENDING', 'PENDING')`,
+        [submissionCode, propertyId, apartmentId || null, resolvedEntityType, versionNumber, versionNumber, submissionType, snapshotJson, user.id]
+      );
+      const submissionId = result.insertId;
 
-    await auditService.log({
-      actorId: user.id,
-      actorEmail: user.email,
-      actorRole: user.role,
-      action: 'PROPERTY_SUBMISSION_CREATED',
-      entityType: 'property_submission',
-      entityId: String(submissionId),
-      newValues: {
-        submissionCode,
+      if (Array.isArray(mediaAssetIds) && mediaAssetIds.length > 0) {
+        for (const mediaId of mediaAssetIds) {
+          await conn.query(
+            `UPDATE media_assets SET submission_id = ?, is_published = 0
+             WHERE id = ? AND entity_type = ? AND entity_id = ?`,
+            [submissionId, mediaId, resolvedEntityType, resolvedEntityType === 'APARTMENT' ? apartmentId : propertyId]
+          );
+        }
+      }
+
+      const eventEntityName = resolvedEntityType === 'APARTMENT' ? 'APARTMENT' : 'PROPERTY';
+      await BusinessEventsService.enqueue(conn, {
+        eventKey: `${eventEntityName}_SUBMISSION_CREATED:${submissionId}`,
+        eventType: `${eventEntityName}_SUBMITTED_FOR_APPROVAL`,
+        ownerModule: resolvedEntityType === 'APARTMENT' ? 'apartments' : 'properties',
+        entityType: 'property_submission',
+        entityId: submissionId,
         propertyId,
-        apartmentId,
-        entityType: resolvedEntityType,
-        versionNumber,
-        submissionType,
-        status: 'PENDING_OWNER_APPROVAL',
-      },
-      requestId: req?.id,
-      ipAddress: req?.ip,
-    });
+        actorUserId: user.id,
+        payload: { submissionId },
+      });
+      return { id: submissionId, submissionCode, versionNumber, reused: false };
+    };
+
+    const createdRecord = transactionConn
+      ? await createRecord(transactionConn)
+      : await pool.withTransaction(createRecord);
+    const created = transactionConn && deferDelivery
+      ? createdRecord
+      : await this.getSubmissionById(createdRecord.id, user);
+
+    if (!transactionConn || !deferDelivery) await BusinessEventsService.processPending({ limit: 20 });
+
+    if (!transactionConn) {
+      await auditService.log({
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'PROPERTY_SUBMISSION_CREATED',
+        entityType: 'property_submission',
+        entityId: String(createdRecord.id),
+        newValues: {
+          submissionCode: createdRecord.submissionCode || created.submission_code,
+          propertyId,
+          apartmentId,
+          entityType: resolvedEntityType,
+          versionNumber: createdRecord.versionNumber || created.version_number,
+          submissionType,
+          status: 'PENDING_OWNER_APPROVAL',
+          reused: Boolean(createdRecord.reused),
+        },
+        requestId: req?.id,
+        ipAddress: req?.ip,
+      });
+    }
 
     return created;
   }
@@ -194,6 +261,8 @@ class PropertySubmissionsService {
         a.approved_rate_per_night,
         a.pricing_status,
         u.name AS submitted_by_name,
+        u.role AS submitted_by_role,
+        p.rejection_reason AS property_rejection_reason,
         owner_u.name AS owner_reviewed_by_name,
         ops_u.name AS ops_reviewed_by_name,
         pub_u.name AS published_by_name,
@@ -213,10 +282,15 @@ class PropertySubmissionsService {
     `;
     const params = [];
 
-    if (
-      ['OPERATIONS_MANAGER', 'MANAGER'].includes(String(user.role || '').toUpperCase()) &&
-      user.propertyId
-    ) {
+    if (String(user.role || '').toUpperCase() === 'MANAGER') {
+      if (user.propertyId) {
+        sql += ' AND (s.property_id = ? OR p.created_by = ?)';
+        params.push(user.propertyId, user.id);
+      } else {
+        sql += ' AND p.created_by = ?';
+        params.push(user.id);
+      }
+    } else if (String(user.role || '').toUpperCase() === 'OPERATIONS_MANAGER' && user.propertyId) {
       sql += ' AND s.property_id = ?';
       params.push(user.propertyId);
     } else if (query.propertyId && query.propertyId !== 'all') {
@@ -257,6 +331,8 @@ class PropertySubmissionsService {
         a.unit_name AS apartment_name,
         a.unit_number AS apartment_number,
         u.name AS submitted_by_name,
+        u.role AS submitted_by_role,
+        p.rejection_reason AS property_rejection_reason,
         owner_u.name AS owner_reviewed_by_name,
         ops_u.name AS ops_reviewed_by_name,
         pub_u.name AS published_by_name
@@ -277,14 +353,16 @@ class PropertySubmissionsService {
 
     const submission = rows[0];
 
-    if (
-      user &&
-      String(user.role || '').toUpperCase() === 'MANAGER' &&
-      submission.submission_type !== 'NEW_PROPERTY' &&
-      user.propertyId &&
-      parseInt(user.propertyId, 10) !== parseInt(submission.property_id, 10)
-    ) {
-      throw new ForbiddenError('You are not authorized to view submissions for another property.');
+    if (user && String(user.role || '').toUpperCase() === 'MANAGER') {
+      if (!user.propertyId || parseInt(user.propertyId, 10) !== parseInt(submission.property_id, 10)) {
+        const propertyRows = await pool.query('SELECT created_by FROM properties WHERE id = ? LIMIT 1', [submission.property_id]);
+        if (!propertyRows[0] || Number(propertyRows[0].created_by) !== Number(user.id)) {
+          throw new ForbiddenError('You are not authorized to view submissions outside your assigned property.');
+        }
+      }
+    } else if (user && String(user.role || '').toUpperCase() === 'OPERATIONS_MANAGER' && user.propertyId &&
+      parseInt(user.propertyId, 10) !== parseInt(submission.property_id, 10)) {
+      throw new ForbiddenError('You are not authorized to view submissions outside your assigned property.');
     }
 
     const comments = await pool.query(
@@ -365,11 +443,8 @@ class PropertySubmissionsService {
         throw new ForbiddenError('You are not authorized to review submissions for another property.');
       }
 
-      if (submission.status === 'PUBLISHED') {
-        throw new ConflictError('Cannot review an already published submission.');
-      }
-      if (submission.status === 'REJECTED') {
-        throw new ConflictError('Submission has already been rejected.');
+      if (['REJECTED', 'PUBLISHED', 'CHANGES_REQUESTED'].includes(submission.status)) {
+        throw new ConflictError(`Submission cannot be reviewed in its current state (${submission.status}).`);
       }
       if (submission.status === 'APPROVED' && action === 'REJECTED') {
         throw new ConflictError('Cannot reject a submission that has already received full approval.');
@@ -383,6 +458,13 @@ class PropertySubmissionsService {
       const isOwner = userRole === 'OWNER';
       const isOps = userRole === 'OPERATIONS_MANAGER';
 
+      if (isOwner && submission.owner_review_status !== 'PENDING') {
+        throw new ConflictError('Owner review is no longer pending for this submission.');
+      }
+      if (isOps && submission.owner_review_status !== 'APPROVED') {
+        throw new ConflictError('Owner approval must be recorded before Operations Manager review.');
+      }
+
       if (isOwner) {
         if (submission.owner_review_status === 'APPROVED') {
           throw new ConflictError('Owner approval has already been recorded for this submission.');
@@ -390,9 +472,6 @@ class PropertySubmissionsService {
       }
 
       if (isOps) {
-        if (submission.owner_review_status !== 'APPROVED' && action === 'APPROVED') {
-          throw new ConflictError('Owner approval must be recorded before Operations Manager approval.');
-        }
         if (submission.ops_review_status === 'APPROVED') {
           throw new ConflictError('Operations Manager approval has already been recorded for this submission.');
         }
@@ -521,45 +600,29 @@ class PropertySubmissionsService {
         );
       }
 
+      const eventEntity = submission.entity_type === 'APARTMENT' ? 'APARTMENT' : 'PROPERTY';
+      const eventSuffix = action === 'REJECTED'
+        ? 'REJECTED'
+        : action === 'CHANGES_REQUESTED'
+          ? 'CHANGES_REQUESTED'
+          : isOwner ? 'APPROVED_BY_OWNER' : 'APPROVED_BY_OPERATIONS_MANAGER';
+      await BusinessEventsService.enqueue(conn, {
+        eventKey: `${eventEntity}_${eventSuffix}:${id}`,
+        eventType: `${eventEntity}_${eventSuffix}`,
+        ownerModule: eventEntity === 'APARTMENT' ? 'apartments' : 'properties',
+        entityType: 'property_submission',
+        entityId: id,
+        propertyId: submission.property_id,
+        actorUserId: user.id,
+        payload: { submissionId: Number(id), decisionNotes: decisionNotes || commentContent || null },
+      });
+
       return { submission, finalStatus, newOwnerStatus, newOpsStatus };
     });
 
     const { submission, finalStatus, newOwnerStatus, newOpsStatus } = txResult;
 
-    // Notify submitter on rejection/changes or full approval (outside transaction lock)
-    if (['REJECTED', 'CHANGES_REQUESTED', 'APPROVED'].includes(finalStatus)) {
-      try {
-        await NotificationsService.dispatchNotification({
-          recipientId: submission.submitted_by_id,
-          title: `SUBMISSION ${finalStatus}: ${submission.submission_code}`,
-          message: `${user.name || userRole} marked submission ${submission.submission_code} as ${action}.${decisionNotes ? ` Notes: ${decisionNotes}` : ''}`,
-          category: 'APPROVAL',
-          priority: finalStatus === 'APPROVED' ? 'HIGH' : 'CRITICAL',
-          sourceEntityType: 'property_submission',
-          sourceEntityId: String(id),
-          linkUrl: `/app/approvals?submission=${id}`,
-        });
-      } catch (err) {
-        console.warn('Submitter notification warning:', err.message);
-      }
-
-      // Also publish status change to management chat group
-      try {
-        const metaRows = await pool.query(
-          'SELECT p.name AS property_name, a.unit_name AS apartment_name FROM property_submissions ps JOIN properties p ON ps.property_id = p.id LEFT JOIN apartments a ON ps.apartment_id = a.id WHERE ps.id = ? LIMIT 1',
-          [id]
-        );
-        const meta = metaRows[0] || {};
-        await ChatService.notifyManagementGroupOnSubmission({
-          submission: { ...submission, status: finalStatus },
-          propertyName: meta.property_name || `Property #${submission.property_id}`,
-          apartmentName: meta.apartment_name || null,
-          submittedByUser: user,
-          eventType: finalStatus,
-        });
-      } catch (_) {}
-    }
-
+    const isStageComplete = action === 'APPROVED';
     await auditService.log({
       actorId: user.id,
       actorEmail: user.email,
@@ -579,20 +642,7 @@ class PropertySubmissionsService {
       ipAddress: req?.ip,
     });
 
-    try {
-      const metaRows = await pool.query(
-        'SELECT p.name AS property_name, a.unit_name AS apartment_name FROM property_submissions ps JOIN properties p ON ps.property_id = p.id LEFT JOIN apartments a ON ps.apartment_id = a.id WHERE ps.id = ? LIMIT 1',
-        [id]
-      );
-      const meta = metaRows[0] || {};
-      await ChatService.notifyManagementGroupOnSubmission({
-        submission: { ...submission, status: 'PUBLISHED' },
-        propertyName: meta.property_name || `Property #${submission.property_id}`,
-        apartmentName: meta.apartment_name || null,
-        submittedByUser: user,
-        eventType: 'PUBLISHED',
-      });
-    } catch (_) {}
+    await BusinessEventsService.processPending({ limit: 20 });
 
     return this.getSubmissionById(id, user);
   }
@@ -705,6 +755,18 @@ class PropertySubmissionsService {
         [user.id, id]
       );
 
+      const eventEntity = sub.entity_type === 'APARTMENT' ? 'APARTMENT' : 'PROPERTY';
+      await BusinessEventsService.enqueue(conn, {
+        eventKey: `${eventEntity}_PUBLISHED:${id}`,
+        eventType: `${eventEntity}_PUBLISHED`,
+        ownerModule: eventEntity === 'APARTMENT' ? 'apartments' : 'properties',
+        entityType: 'property_submission',
+        entityId: id,
+        propertyId: sub.property_id,
+        actorUserId: user.id,
+        payload: { submissionId: Number(id) },
+      });
+
       return sub;
     });
 
@@ -724,6 +786,8 @@ class PropertySubmissionsService {
       requestId: req?.id,
       ipAddress: req?.ip,
     });
+
+    await BusinessEventsService.processPending({ limit: 20 });
 
     try {
       const metaRows = await pool.query(

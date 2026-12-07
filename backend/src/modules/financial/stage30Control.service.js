@@ -10,8 +10,8 @@ const {
   ConflictError,
 } = require('../../core/errors/apiError');
 
-const FINANCIAL_ROLES = ['ADMIN', 'OWNER', 'MANAGER', 'OPERATIONS_MANAGER'];
-const WRITE_ROLES = ['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
+const FINANCIAL_ROLES = ['ADMIN', 'OWNER', 'OPERATIONS_MANAGER'];
+const WRITE_ROLES = ['ADMIN', 'OPERATIONS_MANAGER'];
 const APPROVAL_ROLES = ['ADMIN', 'OWNER'];
 
 function rowsOf(res) {

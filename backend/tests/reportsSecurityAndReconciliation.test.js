@@ -50,16 +50,16 @@ describe('Reports Security Enforcement & Financial Reconciliation Suite (Phases 
     );
 
     // Initial cleanup of any remnant test records
-    await pool.query('DELETE FROM payment_transactions WHERE transaction_reference LIKE "TXN-TEST-%"');
-    await pool.query('DELETE FROM reservations WHERE reservation_code LIKE "RES-TEST-%"');
-    await pool.query('DELETE FROM expenses WHERE expense_code LIKE "EXP-TEST-%"');
+    await pool.query(`DELETE FROM payment_transactions WHERE transaction_reference LIKE 'TXN-TEST-%'`);
+    await pool.query(`DELETE FROM reservations WHERE reservation_code LIKE 'RES-TEST-%'`);
+    await pool.query(`DELETE FROM expenses WHERE expense_code LIKE 'EXP-TEST-%'`);
   });
 
   afterAll(async () => {
     // Clean up all synthetic test rows
-    await pool.query('DELETE FROM payment_transactions WHERE transaction_reference LIKE "TXN-TEST-%"');
-    await pool.query('DELETE FROM reservations WHERE reservation_code LIKE "RES-TEST-%"');
-    await pool.query('DELETE FROM expenses WHERE expense_code LIKE "EXP-TEST-%"');
+    await pool.query(`DELETE FROM payment_transactions WHERE transaction_reference LIKE 'TXN-TEST-%'`);
+    await pool.query(`DELETE FROM reservations WHERE reservation_code LIKE 'RES-TEST-%'`);
+    await pool.query(`DELETE FROM expenses WHERE expense_code LIKE 'EXP-TEST-%'`);
     await pool.closePool();
   });
 

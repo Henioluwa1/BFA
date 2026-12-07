@@ -11,13 +11,13 @@ router.get('/gateways', PaymentsController.getGateways);
 router.post('/process', requireAuth, requireRoles('ADMIN'), PaymentsController.processPayment);
 
 // Get single payment transaction by ID
-router.get('/:id', requireAuth, requireRoles('ADMIN', 'MANAGER', 'OWNER'), PaymentsController.getById);
+router.get('/:id', requireAuth, requireRoles('ADMIN', 'OWNER', 'OPERATIONS_MANAGER'), PaymentsController.getById);
 
-// List payment transactions (Manager, Admin, Owner)
+// List payment transactions (authorized financial readers only)
 router.get(
   '/',
   requireAuth,
-  requireRoles('ADMIN', 'MANAGER', 'OWNER'),
+  requireRoles('ADMIN', 'OWNER', 'OPERATIONS_MANAGER'),
   PaymentsController.getPayments
 );
 

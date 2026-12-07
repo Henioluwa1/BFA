@@ -35,7 +35,6 @@ const FINANCIAL_REPORT_ROLES = [
   'OWNER',
   'ADMIN',
   'OPERATIONS_MANAGER',
-  'MANAGER',
 ];
 
 // ─── Existing Module Reports (Preserved with backward compatibility) ───
@@ -43,7 +42,7 @@ router.get('/reservations', requireAuth, requireRoles('SUPER_ADMIN', 'OWNER', 'A
 router.get('/financial', requireAuth, requireRoles(...FINANCIAL_REPORT_ROLES), ReportsController.getFinancial);
 router.get('/payments', requireAuth, requireRoles(...FINANCIAL_REPORT_ROLES), ReportsController.getPayments);
 router.get('/expenses', requireAuth, requireRoles(...FINANCIAL_REPORT_ROLES), ReportsController.getExpenses);
-router.get('/agents', requireAuth, requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'AGENT'), ReportsController.getAgents);
+router.get('/agents', requireAuth, requireRoles('OWNER', 'ADMIN', 'OPERATIONS_MANAGER', 'AGENT'), ReportsController.getAgents);
 router.get('/commissions', requireAuth, requireRoles(...FINANCIAL_REPORT_ROLES, 'AGENT'), ReportsController.getCommissions);
 router.get('/maintenance', requireAuth, requireRoles(...MANAGEMENT_ROLES), ReportsController.getMaintenance);
 router.get('/inspections', requireAuth, requireRoles(...MANAGEMENT_ROLES), ReportsController.getInspections);

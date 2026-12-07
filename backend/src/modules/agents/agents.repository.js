@@ -246,7 +246,9 @@ class AgentsRepository {
       FROM reservations r
       LEFT JOIN guests g ON r.guest_id = g.id
       WHERE r.agent_id = ?
-      GROUP BY guest_id, client_name, email, phone
+      GROUP BY
+        g.id, g.display_name, r.tenant_name,
+        g.email, r.tenant_email, g.phone, r.tenant_phone
       ORDER BY last_booking_date DESC
     `;
 
@@ -277,26 +279,53 @@ class AgentsRepository {
     const summaryRows = await pool.query(sql, [agentId]);
     const summary = summaryRows[0] || {};
 
+    for (const field of [
+      'total_bookings',
+      'completed_stays',
+      'active_stays',
+      'cancelled_stays',
+      'total_booking_volume',
+      'average_booking_value',
+      'total_commission_generated',
+      'total_commission_paid',
+      'pending_commission',
+      'approved_unpaid_commission',
+    ]) {
+      summary[field] = Number(summary[field] || 0);
+    }
+
     const total = parseInt(summary.total_bookings || 0, 10);
     const cancelled = parseInt(summary.cancelled_stays || 0, 10);
     summary.cancellation_rate = total > 0 ? Number(((cancelled / total) * 100).toFixed(2)) : 0;
 
     // Monthly breakdown (last 6 months)
+    const monthlyLabelSql = pool.isPostgres()
+      ? "TO_CHAR(r.created_at, 'YYYY-MM')"
+      : "DATE_FORMAT(r.created_at, '%Y-%m')";
+    const sixMonthsAgoSql = pool.isPostgres()
+      ? "CURRENT_DATE - INTERVAL '6 months'"
+      : 'DATE_SUB(CURRENT_DATE, INTERVAL 6 MONTH)';
     const monthlySql = `
       SELECT 
-        DATE_FORMAT(r.created_at, '%Y-%m') AS month,
+        ${monthlyLabelSql} AS month,
         COUNT(r.id) AS booking_count,
         COALESCE(SUM(CASE WHEN r.status != 'CANCELLED' THEN r.total_amount ELSE 0 END), 0.00) AS booking_volume,
         COALESCE(SUM(c.commission_amount), 0.00) AS commission_earned
       FROM reservations r
       LEFT JOIN commissions c ON c.reservation_id = r.id AND c.agent_id = r.agent_id
       WHERE r.agent_id = ?
-        AND r.created_at >= DATE_SUB(CURRENT_DATE, INTERVAL 6 MONTH)
+        AND r.created_at >= ${sixMonthsAgoSql}
       GROUP BY month
       ORDER BY month ASC
     `;
 
-    const monthlyBreakdown = await pool.query(monthlySql, [agentId]);
+    const monthlyBreakdownRows = await pool.query(monthlySql, [agentId]);
+    const monthlyBreakdown = monthlyBreakdownRows.map((row) => ({
+      ...row,
+      booking_count: Number(row.booking_count || 0),
+      booking_volume: Number(row.booking_volume || 0),
+      commission_earned: Number(row.commission_earned || 0),
+    }));
 
     return {
       summary,

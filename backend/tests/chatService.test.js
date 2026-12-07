@@ -72,9 +72,9 @@ describe('Phase 4 WP-4.2: Internal Chat Backend Service & Real-Time Engine', () 
   afterAll(async () => {
     // Clean up created test threads, participants, and messages
     if (createdThreadIds.length > 0) {
-      await pool.query('DELETE FROM chat_messages WHERE thread_id IN (?)', [createdThreadIds]);
-      await pool.query('DELETE FROM chat_thread_participants WHERE thread_id IN (?)', [createdThreadIds]);
-      await pool.query('DELETE FROM chat_threads WHERE id IN (?)', [createdThreadIds]);
+      await pool.query(`DELETE FROM chat_messages WHERE thread_id IN (?)`, [createdThreadIds]);
+      await pool.query(`DELETE FROM chat_thread_participants WHERE thread_id IN (?)`, [createdThreadIds]);
+      await pool.query(`DELETE FROM chat_threads WHERE id IN (?)`, [createdThreadIds]);
     }
 
     // Close Socket.IO and HTTP server
@@ -134,11 +134,11 @@ describe('Phase 4 WP-4.2: Internal Chat Backend Service & Real-Time Engine', () 
     });
 
     test('Handshake REJECTED for inactive / suspended staff account', async () => {
-      const userRows = await pool.query('SELECT id, status FROM users WHERE email = "housekeeping@bfa.com"');
+      const userRows = await pool.query(`SELECT id, status FROM users WHERE email = 'housekeeping@bfa.com'`);
       const testUserId = userRows[0].id;
       const originalStatus = userRows[0].status;
 
-      await pool.query('UPDATE users SET status = "INACTIVE" WHERE id = ?', [testUserId]);
+      await pool.query(`UPDATE users SET status = 'INACTIVE' WHERE id = ?`, [testUserId]);
 
       const inactiveToken = jwt.sign(
         { id: testUserId, role: 'STAFF', email: 'housekeeping@bfa.com' },
@@ -149,7 +149,7 @@ describe('Phase 4 WP-4.2: Internal Chat Backend Service & Real-Time Engine', () 
       await expect(connectSocketAsync(inactiveToken)).rejects.toThrow('USER_INACTIVE_OR_SUSPENDED');
 
       // Restore status
-      await pool.query('UPDATE users SET status = ? WHERE id = ?', [originalStatus, testUserId]);
+      await pool.query(`UPDATE users SET status = ? WHERE id = ?`, [originalStatus, testUserId]);
     });
   });
 
@@ -391,7 +391,7 @@ describe('Phase 4 WP-4.2: Internal Chat Backend Service & Real-Time Engine', () 
       expect(delivered.message.content).toBe('Please inspect Unit 102.');
 
       // Verify message is in DB
-      const dbRows = await pool.query('SELECT * FROM chat_messages WHERE id = ?', [sendAck.data.id]);
+      const dbRows = await pool.query(`SELECT * FROM chat_messages WHERE id = ?`, [sendAck.data.id]);
       expect(dbRows.length).toBe(1);
       expect(dbRows[0].content).toBe('Please inspect Unit 102.');
 

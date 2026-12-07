@@ -28,17 +28,18 @@ class ApartmentsService {
   /**
    * Validate user's property scope
    */
-  static validatePropertyScope(user, propertyId) {
+  static async validatePropertyScope(user, propertyId) {
     if (!user) return;
     const role = (user.role || '').toUpperCase();
     if (['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(role)) {
       return;
     }
+    if (role === 'OPERATIONS_MANAGER' && !user.propertyId) return;
     if (['MANAGER', 'STAFF', 'RECEPTIONIST'].includes(role)) {
-      if (!user.propertyId) {
-        throw new ForbiddenError('Access denied: User is not assigned to any property.');
-      }
-      if (propertyId && String(user.propertyId) !== String(propertyId)) {
+      if (propertyId && String(user.propertyId || '') !== String(propertyId)) {
+        if (role !== 'MANAGER') throw new ForbiddenError(`You are only authorized to manage units in Property #${user.propertyId}.`);
+        const rows = await pool.query('SELECT created_by FROM properties WHERE id = ? LIMIT 1', [propertyId]);
+        if (rows[0] && Number(rows[0].created_by) === Number(user.id)) return;
         throw new ForbiddenError(`You are only authorized to manage units in Property #${user.propertyId}.`);
       }
     }
@@ -61,7 +62,7 @@ class ApartmentsService {
     }
 
     if (user) {
-      this.validatePropertyScope(user, unit.property_id);
+      await this.validatePropertyScope(user, unit.property_id);
     }
 
     const reservations = await ApartmentsRepository.getUnitReservations(id);
@@ -80,7 +81,7 @@ class ApartmentsService {
       throw new ValidationError('Property ID, unit number / Apartment ID, and unit name are required.');
     }
 
-    this.validatePropertyScope(user, data.property_id);
+    await this.validatePropertyScope(user, data.property_id);
 
     // Verify property exists
     const property = await PropertiesRepository.findById(data.property_id);
@@ -165,7 +166,7 @@ class ApartmentsService {
     if (!unit) {
       throw new NotFoundError(`Apartment unit #${apartmentId} not found.`);
     }
-    this.validatePropertyScope(user, unit.property_id);
+    await this.validatePropertyScope(user, unit.property_id);
 
     const items = Array.isArray(mediaItems) ? mediaItems : [mediaItems];
     if (items.length === 0) {
@@ -278,7 +279,7 @@ class ApartmentsService {
     if (!unit) {
       throw new NotFoundError(`Apartment unit #${apartmentId} not found.`);
     }
-    this.validatePropertyScope(user, unit.property_id);
+    await this.validatePropertyScope(user, unit.property_id);
 
     if (!Array.isArray(amenitiesList)) {
       throw new ValidationError('Apartment amenities must be an array.');
@@ -370,7 +371,7 @@ class ApartmentsService {
   static async setCoverImage(apartmentId, mediaId, user) {
     const unit = await ApartmentsRepository.findById(apartmentId);
     if (!unit) throw new NotFoundError(`Apartment unit #${apartmentId} not found.`);
-    this.validatePropertyScope(user, unit.property_id);
+    await this.validatePropertyScope(user, unit.property_id);
 
     const media = await pool.query(
       "SELECT id FROM media_assets WHERE id = ? AND entity_type = 'APARTMENT' AND entity_id = ?",
@@ -386,7 +387,7 @@ class ApartmentsService {
   static async reorderMedia(apartmentId, orderedIds, user) {
     const unit = await ApartmentsRepository.findById(apartmentId);
     if (!unit) throw new NotFoundError(`Apartment unit #${apartmentId} not found.`);
-    this.validatePropertyScope(user, unit.property_id);
+    await this.validatePropertyScope(user, unit.property_id);
     if (!Array.isArray(orderedIds)) throw new ValidationError('orderedIds must be an array.');
 
     for (let i = 0; i < orderedIds.length; i++) {
@@ -401,7 +402,7 @@ class ApartmentsService {
   static async publishMedia(apartmentId, mediaId, isPublished, user) {
     const unit = await ApartmentsRepository.findById(apartmentId);
     if (!unit) throw new NotFoundError(`Apartment unit #${apartmentId} not found.`);
-    this.validatePropertyScope(user, unit.property_id);
+    await this.validatePropertyScope(user, unit.property_id);
     await pool.query(
       "UPDATE media_assets SET is_published = ? WHERE id = ? AND entity_type = 'APARTMENT' AND entity_id = ?",
       [isPublished ? 1 : 0, mediaId, apartmentId]
@@ -412,7 +413,7 @@ class ApartmentsService {
   static async deleteMedia(apartmentId, mediaId, user) {
     const unit = await ApartmentsRepository.findById(apartmentId);
     if (!unit) throw new NotFoundError(`Apartment unit #${apartmentId} not found.`);
-    this.validatePropertyScope(user, unit.property_id);
+    await this.validatePropertyScope(user, unit.property_id);
 
     const rows = await pool.query(
       "SELECT id, file_path FROM media_assets WHERE id = ? AND entity_type = 'APARTMENT' AND entity_id = ?",
@@ -436,10 +437,10 @@ class ApartmentsService {
       throw new NotFoundError(`Apartment unit #${id} not found.`);
     }
 
-    this.validatePropertyScope(user, unit.property_id);
+    await this.validatePropertyScope(user, unit.property_id);
 
     if (data.property_id && data.property_id !== unit.property_id) {
-      this.validatePropertyScope(user, data.property_id);
+      await this.validatePropertyScope(user, data.property_id);
     }
 
     // If unit number or property changed, verify uniqueness
@@ -553,7 +554,7 @@ class ApartmentsService {
       throw new NotFoundError(`Apartment unit #${id} not found.`);
     }
 
-    this.validatePropertyScope(user, unit.property_id);
+    await this.validatePropertyScope(user, unit.property_id);
 
     const normalizedStatus = String(status).toUpperCase();
     if (!VALID_OPERATIONAL_STATUSES.includes(normalizedStatus)) {
@@ -680,7 +681,7 @@ class ApartmentsService {
       throw new NotFoundError(`Apartment unit #${id} not found.`);
     }
 
-    this.validatePropertyScope(user, unit.property_id);
+    await this.validatePropertyScope(user, unit.property_id);
 
     // Check for conflicting active reservations
     const conflictingReservations = await pool.query(
@@ -764,7 +765,7 @@ class ApartmentsService {
     }
 
     if (user) {
-      this.validatePropertyScope(user, unit.property_id);
+      await this.validatePropertyScope(user, unit.property_id);
     }
 
     return ApartmentsRepository.getBlockedPeriods(id);
@@ -779,7 +780,7 @@ class ApartmentsService {
       throw new NotFoundError(`Apartment unit #${id} not found.`);
     }
 
-    this.validatePropertyScope(user, unit.property_id);
+      await this.validatePropertyScope(user, unit.property_id);
 
     const block = await ApartmentsRepository.findBlockedPeriodById(blockId);
     if (!block || String(block.apartment_id) !== String(id)) {
@@ -826,7 +827,7 @@ class ApartmentsService {
       throw new NotFoundError(`Apartment unit #${id} not found.`);
     }
 
-    this.validatePropertyScope(user, unit.property_id);
+    await this.validatePropertyScope(user, unit.property_id);
 
     // Check active/upcoming reservations
     const activeRes = await pool.query(
@@ -910,7 +911,7 @@ class ApartmentsService {
       throw new NotFoundError(`Apartment unit #${id} not found.`);
     }
 
-    this.validatePropertyScope(user, unit.property_id);
+    await this.validatePropertyScope(user, unit.property_id);
 
     const validHousekeeping = ['DIRTY', 'CLEANING_IN_PROGRESS', 'CLEANED', 'INSPECTED_READY'];
     const validMaintenance = ['OPERATIONAL', 'INSPECTION_REQUIRED', 'UNDER_REPAIR', 'OUT_OF_ORDER'];

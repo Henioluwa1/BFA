@@ -37,9 +37,9 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
     staffToken = staffRes.body.data.token;
 
     // Clean up any old test data
-    await pool.query('DELETE FROM maintenance_requests WHERE issue_title LIKE "%PackageA Test%"');
-    await pool.query('DELETE FROM employees WHERE employee_code IN ("EMP-TEST-999", "EMP-TEST-998")');
-    await pool.query('DELETE FROM users WHERE email IN ("tunde.test@bfa.com")');
+    await pool.query(`DELETE FROM maintenance_requests WHERE issue_title LIKE '%PackageA Test%'`);
+    await pool.query(`DELETE FROM employees WHERE employee_code IN ('EMP-TEST-999', 'EMP-TEST-998')`);
+    await pool.query(`DELETE FROM users WHERE email IN ('tunde.test@bfa.com')`);
 
     // Create an unmapped user (simulating Tunde Bakare / DEC-2.5B-01 case)
     const userRes = await pool.query(
@@ -58,26 +58,26 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
 
   afterAll(async () => {
     if (testWorkOrderId) {
-      await pool.query('DELETE FROM maintenance_requests WHERE id = ?', [testWorkOrderId]);
+      await pool.query(`DELETE FROM maintenance_requests WHERE id = ?`, [testWorkOrderId]);
     }
-    await pool.query('DELETE FROM maintenance_requests WHERE issue_title LIKE "%PackageA Test%"');
+    await pool.query(`DELETE FROM maintenance_requests WHERE issue_title LIKE '%PackageA Test%'`);
     if (testAttendanceId) {
-      await pool.query('DELETE FROM attendance_records WHERE id = ?', [testAttendanceId]);
+      await pool.query(`DELETE FROM attendance_records WHERE id = ?`, [testAttendanceId]);
     }
     if (testShiftId) {
-      await pool.query('DELETE FROM shifts WHERE id = ?', [testShiftId]);
+      await pool.query(`DELETE FROM shifts WHERE id = ?`, [testShiftId]);
     }
     if (testRosterId) {
-      await pool.query('DELETE FROM rosters WHERE id = ?', [testRosterId]);
+      await pool.query(`DELETE FROM rosters WHERE id = ?`, [testRosterId]);
     }
     if (testLeaveRequestId) {
-      await pool.query('DELETE FROM leave_requests WHERE id = ?', [testLeaveRequestId]);
+      await pool.query(`DELETE FROM leave_requests WHERE id = ?`, [testLeaveRequestId]);
     }
     if (testEmployeeId) {
-      await pool.query('DELETE FROM employees WHERE id = ?', [testEmployeeId]);
+      await pool.query(`DELETE FROM employees WHERE id = ?`, [testEmployeeId]);
     }
     if (testUnmappedUserId) {
-      await pool.query('DELETE FROM users WHERE id = ?', [testUnmappedUserId]);
+      await pool.query(`DELETE FROM users WHERE id = ?`, [testUnmappedUserId]);
     }
     await pool.closePool();
   });
@@ -116,12 +116,12 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
       expect(res.body.success).toBe(true);
 
       // Verify in database
-      const empRows = await pool.query('SELECT user_id FROM employees WHERE id = ?', [testEmployeeId]);
+      const empRows = await pool.query(`SELECT user_id FROM employees WHERE id = ?`, [testEmployeeId]);
       expect(empRows[0].user_id).toBe(testUnmappedUserId);
 
       // Verify immutable audit log
       const auditRows = await pool.query(
-        'SELECT * FROM audit_logs WHERE action = "EMPLOYEE_USER_LINKED" AND entity_id = ? ORDER BY id DESC LIMIT 1',
+        `SELECT * FROM audit_logs WHERE action = 'EMPLOYEE_USER_LINKED' AND entity_id = ? ORDER BY id DESC LIMIT 1`,
         [String(testEmployeeId)]
       );
       expect(auditRows.length).toBeGreaterThan(0);
@@ -144,7 +144,7 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
       expect((res.body.error?.message || res.body.message)).toMatch(/already linked/i);
 
       // Cleanup second employee
-      await pool.query('DELETE FROM employees WHERE id = ?', [secondEmp.insertId]);
+      await pool.query(`DELETE FROM employees WHERE id = ?`, [secondEmp.insertId]);
     });
   });
 
@@ -154,7 +154,7 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
   describe('2. Verified Eligible Technicians Query & States', () => {
     test('2.1 Unmapped staff without linked employee are marked NOT_ELIGIBLE (DEC-2.5B-01)', async () => {
       // Unlink testUnmappedUserId for this test
-      await pool.query('UPDATE employees SET user_id = NULL WHERE id = ?', [testEmployeeId]);
+      await pool.query(`UPDATE employees SET user_id = NULL WHERE id = ?`, [testEmployeeId]);
 
       const res = await request(app)
         .get('/api/v1/maintenance/eligible-technicians?propertyId=1')
@@ -170,7 +170,7 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
       expect(unmapped.eligibilityReason).toBe('NO_EMPLOYEE_RECORD');
 
       // Re-link for subsequent tests
-      await pool.query('UPDATE employees SET user_id = ? WHERE id = ?', [testUnmappedUserId, testEmployeeId]);
+      await pool.query(`UPDATE employees SET user_id = ? WHERE id = ?`, [testUnmappedUserId, testEmployeeId]);
     });
 
     test('2.2 Technician on approved leave today is marked NOT_ELIGIBLE with reason ON_APPROVED_LEAVE', async () => {
@@ -193,7 +193,7 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
       expect(tech.eligibilityReason).toBe('ON_APPROVED_LEAVE');
 
       // Remove leave request for next tests
-      await pool.query('DELETE FROM leave_requests WHERE id = ?', [testLeaveRequestId]);
+      await pool.query(`DELETE FROM leave_requests WHERE id = ?`, [testLeaveRequestId]);
       testLeaveRequestId = null;
     });
 
@@ -253,7 +253,7 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
     });
 
     test('2.5 Verified clock-in evaluates to VERIFIED_ON_DUTY with canDispatch: true', async () => {
-      await pool.query('UPDATE attendance_records SET is_verified = 1, requires_review = 0 WHERE id = ?', [testAttendanceId]);
+      await pool.query(`UPDATE attendance_records SET is_verified = 1, requires_review = 0 WHERE id = ?`, [testAttendanceId]);
 
       const res = await request(app)
         .get('/api/v1/maintenance/eligible-technicians?propertyId=1')
@@ -273,7 +273,7 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
   describe('3. Dispatch Concurrency, Audit & Workload Capacity (DEC-2.5B-02 & DEC-2.5B-03)', () => {
     test('3.1 Dispatching technician with geofence exception writes DISPATCH_WITH_ATTENDANCE_EXCEPTION immutable audit event', async () => {
       // Re-flag attendance as requires_review = 1
-      await pool.query('UPDATE attendance_records SET is_verified = 0, requires_review = 1 WHERE id = ?', [testAttendanceId]);
+      await pool.query(`UPDATE attendance_records SET is_verified = 0, requires_review = 1 WHERE id = ?`, [testAttendanceId]);
 
       // Create test work order
       const createRes = await request(app)
@@ -301,7 +301,7 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
 
       // Verify DISPATCH_WITH_ATTENDANCE_EXCEPTION immutable audit event
       const auditRows = await pool.query(
-        'SELECT * FROM audit_logs WHERE action = "DISPATCH_WITH_ATTENDANCE_EXCEPTION" AND entity_id = ?',
+        `SELECT * FROM audit_logs WHERE action = 'DISPATCH_WITH_ATTENDANCE_EXCEPTION' AND entity_id = ?`,
         [String(testWorkOrderId)]
       );
       expect(auditRows.length).toBeGreaterThan(0);
@@ -311,7 +311,7 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
     test('3.2 Assigning technician with active tickets >= threshold returns advisory workload warning without blocking (DEC-2.5B-03 Option B)', async () => {
       // Set workload threshold to 1 in system_settings for testing
       await pool.query(
-        'INSERT INTO system_settings (category, setting_key, setting_value, description) VALUES ("maintenance", "maintenance_workload_warning_threshold", "1", "Test") ON DUPLICATE KEY UPDATE setting_value = "1"'
+        `INSERT INTO system_settings (category, setting_key, setting_value, description) VALUES ("maintenance", 'maintenance_workload_warning_threshold', '1', 'Test') ON DUPLICATE KEY UPDATE setting_value = '1'`
       );
 
       // Technician already has testWorkOrderId in OPEN status.
@@ -341,17 +341,17 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
       expect(assignRes.body.data.workloadWarning).toMatch(/active work orders/i);
 
       // Cleanup second order
-      await pool.query('DELETE FROM maintenance_requests WHERE id = ?', [secondOrderId]);
+      await pool.query(`DELETE FROM maintenance_requests WHERE id = ?`, [secondOrderId]);
 
       // Reset threshold back to 5
       await pool.query(
-        'UPDATE system_settings SET setting_value = "5" WHERE setting_key = "maintenance_workload_warning_threshold"'
+        `UPDATE system_settings SET setting_value = '5' WHERE setting_key = 'maintenance_workload_warning_threshold'`
       );
     });
 
     test('3.3 Rejects assignment of unmapped user account (DEC-2.5B-01 Option A)', async () => {
       // Unlink testUnmappedUserId
-      await pool.query('UPDATE employees SET user_id = NULL WHERE id = ?', [testEmployeeId]);
+      await pool.query(`UPDATE employees SET user_id = NULL WHERE id = ?`, [testEmployeeId]);
 
       const res = await request(app)
         .post(`/api/v1/maintenance/${testWorkOrderId}/assign`)
@@ -362,7 +362,7 @@ describe('Stage 2.5B Package A — Identity Resolution & Technician Dispatch Ver
       expect((res.body.error?.message || res.body.message)).toMatch(/No authoritative employee record/i);
 
       // Restore link
-      await pool.query('UPDATE employees SET user_id = ? WHERE id = ?', [testUnmappedUserId, testEmployeeId]);
+      await pool.query(`UPDATE employees SET user_id = ? WHERE id = ?`, [testUnmappedUserId, testEmployeeId]);
     });
   });
 });

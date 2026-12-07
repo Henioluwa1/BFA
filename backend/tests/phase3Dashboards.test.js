@@ -236,7 +236,7 @@ describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
 
     test('DEF-02: Backend state machine blocks direct DIRTY -> AVAILABLE bypass transition (HTTP 409)', async () => {
       // Temporarily mark Unit 3 as DIRTY
-      await pool.query('UPDATE apartments SET status = "DIRTY" WHERE id = 3');
+      await pool.query(`UPDATE apartments SET status = 'DIRTY' WHERE id = 3`);
 
       // Attempt invalid direct transition to AVAILABLE
       const invalidRes = await request(app)
@@ -250,7 +250,7 @@ describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
 
     test('DEF-02: Progressive turnover transition (DIRTY -> CLEANING -> AVAILABLE) succeeds', async () => {
       // Ensure Unit 3 starts at DIRTY
-      await pool.query('UPDATE apartments SET status = "DIRTY" WHERE id = 3');
+      await pool.query(`UPDATE apartments SET status = 'DIRTY' WHERE id = 3`);
 
       // Step 1: Valid transition from DIRTY to CLEANING
       const step1Res = await request(app)

@@ -619,12 +619,15 @@ class WorkforceRepository {
     return pool.query('SELECT * FROM leave_categories WHERE is_active = 1 ORDER BY name ASC');
   }
 
-  static async getLeaveCategoryById(id) {
-    const rows = await pool.query('SELECT * FROM leave_categories WHERE id = ?', [id]);
+  static async getLeaveCategoryById(id, conn = null) {
+    const result = conn
+      ? await conn.query('SELECT * FROM leave_categories WHERE id = ?', [id])
+      : await pool.query('SELECT * FROM leave_categories WHERE id = ?', [id]);
+    const rows = conn ? result[0] : result;
     return rows[0] || null;
   }
 
-  static async createLeaveRequest(data) {
+  static async createLeaveRequest(data, conn = null) {
     const sql = `
       INSERT INTO leave_requests 
         (request_code, employee_id, property_id, leave_category_id, start_date, end_date, total_days, reason, document_url, status)
@@ -642,7 +645,7 @@ class WorkforceRepository {
       data.document_url || null,
       data.status || 'PENDING_MANAGER',
     ];
-    const res = await pool.query(sql, params);
+    const res = conn ? (await conn.query(sql, params))[0] : await pool.query(sql, params);
     return res.insertId;
   }
 
@@ -735,9 +738,9 @@ class WorkforceRepository {
     return pool.query(sql, [employeeId, year]);
   }
 
-  static async updateLeaveBalance(employeeId, categoryId, year, { usedDaysDelta = 0, pendingDaysDelta = 0 }) {
+  static async updateLeaveBalance(employeeId, categoryId, year, { usedDaysDelta = 0, pendingDaysDelta = 0 }, conn = null) {
     // Ensure record exists
-    const category = await this.getLeaveCategoryById(categoryId);
+    const category = await this.getLeaveCategoryById(categoryId, conn);
     const defaultAllocated = category?.default_days_per_year || 14;
 
     const sql = `
@@ -749,10 +752,12 @@ class WorkforceRepository {
         pending_days = GREATEST(0, pending_days + VALUES(pending_days)),
         remaining_days = GREATEST(0, total_allocated - (used_days + VALUES(used_days)))
     `;
-    await pool.query(sql, [
+    const params = [
       employeeId, categoryId, year, defaultAllocated,
       usedDaysDelta, pendingDaysDelta, defaultAllocated, usedDaysDelta
-    ]);
+    ];
+    if (conn) await conn.query(sql, params);
+    else await pool.query(sql, params);
   }
 
   static async findConflictingLeave(employeeId, startDate, endDate) {

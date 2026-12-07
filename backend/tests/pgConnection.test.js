@@ -111,7 +111,7 @@ describe('Aiven PostgreSQL Connection Security & Configuration Suite', () => {
       const testConfig = getPoolConfig();
       expect(testConfig).toMatchObject({
         host: '127.0.0.1',
-        database: 'bfa_apartments_test_db',
+        database: process.env.TEST_PGDATABASE || 'bfa_apartments_test_db',
         port: 5432,
         ssl: false,
       });

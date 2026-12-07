@@ -63,16 +63,16 @@ describe('Front Desk Operations & Staff Performance Integration Suite', () => {
     testPropertyId = apts[0]?.property_id || 1;
 
     // Reset apartment status to AVAILABLE
-    await pool.query('UPDATE apartments SET status = "AVAILABLE" WHERE id = ?', [testApartmentId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE' WHERE id = ?`, [testApartmentId]);
 
     // Clean up any lingering reservations for this test apartment from prior aborted runs
-    const lingering = await pool.query('SELECT id FROM reservations WHERE apartment_id = ?', [testApartmentId]);
+    const lingering = await pool.query(`SELECT id FROM reservations WHERE apartment_id = ?`, [testApartmentId]);
     for (const r of lingering) {
-      await pool.query('DELETE FROM reservation_staff_assignments WHERE reservation_id = ?', [r.id]);
-      await pool.query('DELETE FROM employee_activities WHERE metadata LIKE ?', [`%"reservationId":${r.id}%`]);
-      await pool.query('DELETE FROM booking_authentications WHERE reservation_id = ?', [r.id]);
-      await pool.query('DELETE FROM reservation_status_history WHERE reservation_id = ?', [r.id]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [r.id]);
+      await pool.query(`DELETE FROM reservation_staff_assignments WHERE reservation_id = ?`, [r.id]);
+      await pool.query(`DELETE FROM employee_activities WHERE metadata::text LIKE ?`, [`%"reservationId":${r.id}%`]);
+      await pool.query(`DELETE FROM booking_authentications WHERE reservation_id = ?`, [r.id]);
+      await pool.query(`DELETE FROM reservation_status_history WHERE reservation_id = ?`, [r.id]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [r.id]);
     }
   });
 
@@ -80,15 +80,15 @@ describe('Front Desk Operations & Staff Performance Integration Suite', () => {
     // Teardown created reservations
     if (createdReservationIds.length > 0) {
       for (const resId of createdReservationIds) {
-        await pool.query('DELETE FROM reservation_staff_assignments WHERE reservation_id = ?', [resId]);
-        await pool.query('DELETE FROM employee_activities WHERE metadata LIKE ?', [`%"reservationId":${resId}%`]);
-        await pool.query('DELETE FROM booking_authentications WHERE reservation_id = ?', [resId]);
-        await pool.query('DELETE FROM reservation_status_history WHERE reservation_id = ?', [resId]);
-        await pool.query('DELETE FROM reservations WHERE id = ?', [resId]);
+        await pool.query(`DELETE FROM reservation_staff_assignments WHERE reservation_id = ?`, [resId]);
+        await pool.query(`DELETE FROM employee_activities WHERE metadata::text LIKE ?`, [`%"reservationId":${resId}%`]);
+        await pool.query(`DELETE FROM booking_authentications WHERE reservation_id = ?`, [resId]);
+        await pool.query(`DELETE FROM reservation_status_history WHERE reservation_id = ?`, [resId]);
+        await pool.query(`DELETE FROM reservations WHERE id = ?`, [resId]);
       }
       createdReservationIds = [];
     }
-    await pool.query('UPDATE apartments SET status = "AVAILABLE" WHERE id = ?', [testApartmentId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE' WHERE id = ?`, [testApartmentId]);
   });
 
   afterAll(async () => {
@@ -160,7 +160,7 @@ describe('Front Desk Operations & Staff Performance Integration Suite', () => {
     createdReservationIds.push(resId);
 
     // Force apartment status to MAINTENANCE
-    await pool.query('UPDATE apartments SET status = "MAINTENANCE" WHERE id = ?', [testApartmentId]);
+    await pool.query(`UPDATE apartments SET status = 'MAINTENANCE' WHERE id = ?`, [testApartmentId]);
 
     // Attempt to accept booking at front desk
     const acceptRes = await request(app)
@@ -177,7 +177,7 @@ describe('Front Desk Operations & Staff Performance Integration Suite', () => {
     const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
 
     // Ensure apartment is AVAILABLE
-    await pool.query('UPDATE apartments SET status = "AVAILABLE" WHERE id = ?', [testApartmentId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE' WHERE id = ?`, [testApartmentId]);
 
     const createRes = await request(app)
       .post('/api/v1/reservations')
@@ -209,20 +209,20 @@ describe('Front Desk Operations & Staff Performance Integration Suite', () => {
     expect(acceptRes.body.data.status).toBe('CONFIRMED');
 
     // Verify DB record
-    const rows = await pool.query('SELECT * FROM reservations WHERE id = ?', [resId]);
+    const rows = await pool.query(`SELECT * FROM reservations WHERE id = ?`, [resId]);
     expect(rows[0].assigned_staff_id).toBe(receptionistUser.id);
     expect(rows[0].accepted_by_user_id).toBe(receptionistUser.id);
     expect(rows[0].accepted_at).not.toBeNull();
 
     // Verify employee_activities has CLIENT_ACCEPTED recorded
     const activities = await pool.query(
-      'SELECT * FROM employee_activities WHERE activity_type = "CLIENT_ACCEPTED" AND metadata LIKE ?',
+      `SELECT * FROM employee_activities WHERE activity_type = 'CLIENT_ACCEPTED' AND metadata::text LIKE ?`,
       [`%"reservationId":${resId}%`]
     );
     expect(activities.length).toBeGreaterThan(0);
 
     // Verify EmployeePerformanceService metric calculation
-    const empRows = await pool.query('SELECT id FROM employees WHERE user_id = ?', [receptionistUser.id]);
+    const empRows = await pool.query(`SELECT id FROM employees WHERE user_id = ?`, [receptionistUser.id]);
     if (empRows.length > 0) {
       const metrics = await EmployeePerformanceService.calculateSystemMetrics(empRows[0].id, today, tomorrow);
       expect(metrics.observedMetrics.clientsAccepted).toBeGreaterThanOrEqual(1);
@@ -233,7 +233,7 @@ describe('Front Desk Operations & Staff Performance Integration Suite', () => {
     const today = new Date().toISOString().split('T')[0];
     const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
 
-    await pool.query('UPDATE apartments SET status = "AVAILABLE" WHERE id = ?', [testApartmentId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE' WHERE id = ?`, [testApartmentId]);
 
     const createRes = await request(app)
       .post('/api/v1/reservations')
@@ -271,7 +271,7 @@ describe('Front Desk Operations & Staff Performance Integration Suite', () => {
     expect(secondAccept.body.error.message).toMatch(/One client cannot be assigned to two front desk staffs/i);
 
     // Confirm that the assigned staff is still Receptionist and was not overwritten
-    const finalResRows = await pool.query('SELECT assigned_staff_id FROM reservations WHERE id = ?', [resId]);
+    const finalResRows = await pool.query(`SELECT assigned_staff_id FROM reservations WHERE id = ?`, [resId]);
     expect(finalResRows[0].assigned_staff_id).toBe(receptionistUser.id);
   });
 

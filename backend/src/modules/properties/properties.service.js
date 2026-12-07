@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const pool = require('../../db/pool');
 const PropertiesRepository = require('./properties.repository');
 const PropertySubmissionsService = require('./propertySubmissions.service');
+const BusinessEventsService = require('../businessEvents/businessEvents.service');
 const AuditService = require('../../core/audit/audit.service');
 const { ValidationError, ConflictError, NotFoundError, ForbiddenError } = require('../../core/errors/apiError');
 
@@ -28,17 +29,18 @@ class PropertiesService {
   /**
    * Validate that the user is authorized for the given property
    */
-  static validatePropertyScope(user, propertyId) {
+  static async validatePropertyScope(user, propertyId) {
     if (!user) return;
     const role = (user.role || '').toUpperCase();
     if (['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(role)) {
       return; // Authorized across all properties
     }
+    if (role === 'OPERATIONS_MANAGER' && !user.propertyId) return;
     if (['OPERATIONS_MANAGER', 'MANAGER', 'STAFF', 'RECEPTIONIST'].includes(role)) {
-      if (!user.propertyId) {
-        throw new ForbiddenError('Access denied: User is not assigned to any property.');
-      }
-      if (propertyId && String(user.propertyId) !== String(propertyId)) {
+      if (propertyId && String(user.propertyId || '') !== String(propertyId)) {
+        if (role !== 'MANAGER') throw new ForbiddenError(`You are only authorized to access Property #${user.propertyId}.`);
+        const createdRows = await pool.query('SELECT created_by FROM properties WHERE id = ? LIMIT 1', [propertyId]);
+        if (createdRows[0] && Number(createdRows[0].created_by) === Number(user.id)) return;
         throw new ForbiddenError(`You are only authorized to access Property #${user.propertyId}.`);
       }
     }
@@ -56,7 +58,7 @@ class PropertiesService {
    */
   static async getPropertyById(id, user = null) {
     if (user) {
-      this.validatePropertyScope(user, id);
+      await this.validatePropertyScope(user, id);
     }
     const prop = await PropertiesRepository.findById(id);
     if (!prop) {
@@ -78,7 +80,7 @@ class PropertiesService {
       throw new ConflictError(`Property code '${data.code.toUpperCase()}' is already in use.`);
     }
 
-    const newId = await PropertiesRepository.create({
+    const propertyData = {
       ...data,
       city: data.city || 'Akure',
       state: data.state || 'Ondo State',
@@ -86,27 +88,48 @@ class PropertiesService {
       status: 'PENDING_APPROVAL',
       approval_status: 'PENDING_OWNER_APPROVAL',
       created_by: user?.id || null,
-    });
+    };
 
-    // Process dynamic building amenities (Max 7) if provided
-    if (data.building_amenities && Array.isArray(data.building_amenities)) {
-      await this.savePropertyAmenities(newId, data.building_amenities, user, req);
-    } else if (data.amenities && Array.isArray(data.amenities) && data.amenities.length > 0 && typeof data.amenities[0] === 'object') {
-      await this.savePropertyAmenities(newId, data.amenities, user, req);
+    const uploadPaths = [];
+    let newId;
+    let submissionRecord = null;
+    try {
+      await pool.withTransaction(async (conn) => {
+        newId = await PropertiesRepository.create(propertyData, conn);
+        let propertyAmenities = [];
+        if (data.building_amenities && Array.isArray(data.building_amenities)) {
+          propertyAmenities = await this.savePropertyAmenities(newId, data.building_amenities, user, req, conn, uploadPaths, true);
+        } else if (data.amenities && Array.isArray(data.amenities) && data.amenities.length > 0 && typeof data.amenities[0] === 'object') {
+          propertyAmenities = await this.savePropertyAmenities(newId, data.amenities, user, req, conn, uploadPaths, true);
+        }
+        if (user?.id) {
+          const { building_amenities: _buildingAmenityInput, amenities: _amenityInput, ...propertySnapshot } = propertyData;
+          submissionRecord = await PropertySubmissionsService.createSubmission({
+            propertyId: newId,
+            entityType: 'PROPERTY',
+            submissionType: 'NEW_PROPERTY',
+            contentSnapshot: { id: newId, ...propertySnapshot, building_amenities: propertyAmenities },
+            user,
+            req,
+            transactionConn: conn,
+            deferDelivery: true,
+          });
+        }
+      });
+    } catch (err) {
+      for (const filePath of uploadPaths) {
+        try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (_) {}
+      }
+      if (['ER_DUP_ENTRY', '23505'].includes(err.code)) {
+        throw new ConflictError(`Property code '${data.code.trim().toUpperCase()}' is already in use.`);
+      }
+      throw err;
     }
 
     const created = await PropertiesRepository.findById(newId);
 
-    // Automatically create submission & notify Owner + Operations Manager
-    if (user?.id) {
-      await PropertySubmissionsService.createSubmission({
-        propertyId: newId,
-        entityType: 'PROPERTY',
-        submissionType: 'NEW_PROPERTY',
-        contentSnapshot: created,
-        user,
-        req,
-      });
+    if (submissionRecord) {
+      await BusinessEventsService.processPending({ limit: 20 });
     }
 
     await AuditService.record({
@@ -133,7 +156,7 @@ class PropertiesService {
    * Update property details
    */
   static async updateProperty(id, data, user, req = null) {
-    this.validatePropertyScope(user, id);
+    await this.validatePropertyScope(user, id);
 
     const property = await this.getPropertyById(id);
 
@@ -205,7 +228,7 @@ class PropertiesService {
    * Update property status (ACTIVE, INACTIVE, MAINTENANCE, ARCHIVED)
    */
   static async updatePropertyStatus(id, status, user, req = null) {
-    this.validatePropertyScope(user, id);
+    await this.validatePropertyScope(user, id);
 
     const property = await this.getPropertyById(id);
     const validStatuses = [
@@ -283,7 +306,7 @@ class PropertiesService {
       throw new ForbiddenError('Only Admins and Owners may archive or delete properties.');
     }
 
-    this.validatePropertyScope(user, id);
+    await this.validatePropertyScope(user, id);
     const property = await this.getPropertyById(id);
 
     const activeCount = await PropertiesRepository.getActiveReservationsCount(id);
@@ -361,7 +384,7 @@ class PropertiesService {
    */
   static async getPropertyApartments(propertyId, user = null) {
     if (user) {
-      this.validatePropertyScope(user, propertyId);
+      await this.validatePropertyScope(user, propertyId);
     }
     await this.getPropertyById(propertyId);
     return PropertiesRepository.getApartmentsByPropertyId(propertyId);
@@ -369,7 +392,7 @@ class PropertiesService {
 
   // ─── Multiple Property Media Upload & Management ───────────────────
   static async uploadPropertyMedia(propertyId, mediaItems, user, req = null) {
-    this.validatePropertyScope(user, propertyId);
+    await this.validatePropertyScope(user, propertyId);
     await this.getPropertyById(propertyId);
 
     const items = Array.isArray(mediaItems) ? mediaItems : [mediaItems];
@@ -493,7 +516,7 @@ class PropertiesService {
   }
 
   static async setCoverImage(propertyId, mediaId, user, req = null) {
-    this.validatePropertyScope(user, propertyId);
+    await this.validatePropertyScope(user, propertyId);
     const media = await pool.query("SELECT * FROM media_assets WHERE id = ? AND entity_type = 'PROPERTY' AND entity_id = ?", [mediaId, propertyId]);
     if (media.length === 0) {
       throw new NotFoundError(`Media asset #${mediaId} not found on Property #${propertyId}.`);
@@ -514,7 +537,7 @@ class PropertiesService {
   }
 
   static async reorderPropertyMedia(propertyId, orderList, user, req = null) {
-    this.validatePropertyScope(user, propertyId);
+    await this.validatePropertyScope(user, propertyId);
     if (!Array.isArray(orderList)) {
       throw new ValidationError('orderList must be an array of { id, display_order }.');
     }
@@ -552,7 +575,7 @@ class PropertiesService {
   }
 
   static async deletePropertyMedia(propertyId, mediaId, user, req = null) {
-    this.validatePropertyScope(user, propertyId);
+    await this.validatePropertyScope(user, propertyId);
     const media = await pool.query("SELECT * FROM media_assets WHERE id = ? AND entity_type = 'PROPERTY' AND entity_id = ?", [mediaId, propertyId]);
     if (media.length === 0) {
       throw new NotFoundError(`Media asset #${mediaId} not found.`);
@@ -614,9 +637,9 @@ class PropertiesService {
   /**
    * Save dynamic building amenities for a property (Maximum 7 amenities)
    */
-  static async savePropertyAmenities(propertyId, amenitiesList, user, req = null) {
-    if (user) {
-      this.validatePropertyScope(user, propertyId);
+  static async savePropertyAmenities(propertyId, amenitiesList, user, req = null, transactionConn = null, uploadPaths = [], skipScopeCheck = false) {
+    if (user && !skipScopeCheck) {
+      await this.validatePropertyScope(user, propertyId);
     }
     if (!Array.isArray(amenitiesList)) {
       throw new ValidationError('Building amenities must be an array.');
@@ -663,14 +686,18 @@ class PropertiesService {
               const cleanFileName = `amenity_prop_${propertyId}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
               const filePath = path.join(uploadDir, cleanFileName);
               fs.writeFileSync(filePath, buffer);
+              uploadPaths.push(filePath);
               photoUrl = `/uploads/amenities/${cleanFileName}`;
 
-              const res = await pool.query(
+              const sql =
                 `INSERT INTO media_assets 
                   (entity_type, entity_id, category, file_path, file_name, file_url, mime_type, file_size_bytes, caption, display_order, is_published, uploaded_by)
-                 VALUES ('PROPERTY_AMENITY', ?, 'AMENITY', ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+                 VALUES ('PROPERTY_AMENITY', ?, 'AMENITY', ?, ?, ?, ?, ?, ?, ?, 1, ?)`;
+              const params =
                 [propertyId, filePath, cleanFileName, photoUrl, mimeType, buffer.length, item.name, i, user?.id || null]
-              );
+              const res = transactionConn
+                ? (await transactionConn.query(sql, params))[0]
+                : await pool.query(sql, params);
               mediaAssetId = res.insertId;
             }
           }
@@ -686,14 +713,14 @@ class PropertiesService {
       });
     }
 
-    const saved = await PropertiesRepository.savePropertyAmenities(propertyId, processedList);
+    const saved = await PropertiesRepository.savePropertyAmenities(propertyId, processedList, transactionConn);
     // Also synchronize legacy JSONB amenities with amenity names
-    await pool.query('UPDATE properties SET amenities = ? WHERE id = ?', [
-      JSON.stringify(processedList.map((a) => a.name)),
-      propertyId,
-    ]);
+    const updateSql = 'UPDATE properties SET amenities = ? WHERE id = ?';
+    const updateParams = [JSON.stringify(processedList.map((a) => a.name)), propertyId];
+    if (transactionConn) await transactionConn.query(updateSql, updateParams);
+    else await pool.query(updateSql, updateParams);
 
-    await this.invalidatePropertyApproval(propertyId, 'Building amenities modified');
+    if (!transactionConn) await this.invalidatePropertyApproval(propertyId, 'Building amenities modified');
     return saved;
   }
 
@@ -703,7 +730,7 @@ class PropertiesService {
 
   static async getPropertyHierarchy(propertyId, user = null) {
     if (user) {
-      this.validatePropertyScope(user, propertyId);
+      await this.validatePropertyScope(user, propertyId);
     }
     const prop = await this.getPropertyById(propertyId, user);
 
@@ -819,31 +846,34 @@ class PropertiesService {
    * Submit property for dual-review executive approval
    */
   static async submitForApproval(propertyId, user, req = null) {
-    this.validatePropertyScope(user, propertyId);
-    const prop = await this.getPropertyById(propertyId, user);
-
-    const apartments = await PropertiesRepository.getApartmentsByPropertyId(propertyId);
-    if (!apartments || apartments.length === 0) {
-      throw new ValidationError('A property must have at least one apartment unit defined before submission.');
-    }
-
-    // Set property status to PENDING_APPROVAL
-    await PropertiesRepository.update(propertyId, {
-      status: 'PENDING_APPROVAL',
-      rejection_reason: null,
-      updated_by: user?.id || null,
-    });
+    await this.validatePropertyScope(user, propertyId);
+    const prop = await this.getPropertyById(propertyId);
 
     const hierarchySnapshot = await this.getPropertyHierarchy(propertyId, user);
-
     const PropertySubmissionsService = require('./propertySubmissions.service');
-    const submission = await PropertySubmissionsService.createSubmission({
+    // Property creation already opens the approval submission. The wizard calls this
+    // endpoint after adding units and media; refresh that submission instead of
+    // creating a second review request. Properties may be reviewed before units exist.
+    let submission = await PropertySubmissionsService.refreshPendingPropertySubmission({
       propertyId,
-      submissionType: prop.published_at ? 'CONTENT_UPDATE' : 'NEW_PROPERTY',
       contentSnapshot: hierarchySnapshot,
       user,
-      req,
     });
+    if (!submission) {
+      await PropertiesRepository.update(propertyId, {
+        status: 'PENDING_APPROVAL',
+        approval_status: 'PENDING_OWNER_APPROVAL',
+        rejection_reason: null,
+        updated_by: user?.id || null,
+      });
+      submission = await PropertySubmissionsService.createSubmission({
+        propertyId,
+        submissionType: prop.published_at ? 'CONTENT_UPDATE' : 'NEW_PROPERTY',
+        contentSnapshot: hierarchySnapshot,
+        user,
+        req,
+      });
+    }
 
     await AuditService.record({
       req,

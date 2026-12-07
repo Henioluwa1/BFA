@@ -42,7 +42,7 @@ describe('Stage 2.6B Step 1: Operations Manager Property-Scope Security Remediat
     adminToken = adminLogin.body.data.token;
 
     const opLogin = await request(app).post('/api/v1/auth/login').send({
-      email: 'manager@bfa.com',
+      email: 'operationsmanager@bfa.com',
       password: 'Bfa2026!Secure',
     });
     opManagerProp1Token = opLogin.body.data.token;
@@ -93,14 +93,14 @@ describe('Stage 2.6B Step 1: Operations Manager Property-Scope Security Remediat
     });
 
     // 3. Find valid apartments in Property 1 and Property 2
-    const [p1Apts] = await pool.query('SELECT id FROM apartments WHERE property_id = 1 AND is_active = 1 LIMIT 1');
+    const [p1Apts] = await pool.query(`SELECT id FROM apartments WHERE property_id = 1 AND is_active = 1 LIMIT 1`);
     if (p1Apts.length > 0) prop1AptId = p1Apts[0].id;
 
-    const [p2Apts] = await pool.query('SELECT id FROM apartments WHERE property_id = 2 AND is_active = 1 LIMIT 1');
+    const [p2Apts] = await pool.query(`SELECT id FROM apartments WHERE property_id = 2 AND is_active = 1 LIMIT 1`);
     if (p2Apts.length > 0) prop2AptId = p2Apts[0].id;
 
     // Reset units to clean state
-    await pool.query('UPDATE apartments SET status = "AVAILABLE", housekeeping_status = "INSPECTED_READY", maintenance_status = "OPERATIONAL" WHERE id IN (?, ?)', [prop1AptId, prop2AptId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE', housekeeping_status = 'INSPECTED_READY', maintenance_status = 'OPERATIONAL' WHERE id IN (?, ?)`, [prop1AptId, prop2AptId]);
 
     // 4. Create test reservation for Property 1
     const p1Res = await request(app)
@@ -142,11 +142,11 @@ describe('Stage 2.6B Step 1: Operations Manager Property-Scope Security Remediat
 
     // Seed dummy history records for prop1 and prop2
     await pool.query(
-      'INSERT INTO reservation_status_history (reservation_id, from_status, to_status, actor_role, notes) VALUES (?, "PENDING", "CONFIRMED", "ADMIN", "Test history Prop 1")',
+      `INSERT INTO reservation_status_history (reservation_id, from_status, to_status, actor_role, notes) VALUES (?, 'PENDING', 'CONFIRMED', 'ADMIN', 'Test history Prop 1')`,
       [prop1ResId]
     );
     await pool.query(
-      'INSERT INTO reservation_status_history (reservation_id, from_status, to_status, actor_role, notes) VALUES (?, "PENDING", "CONFIRMED", "ADMIN", "Test history Prop 2")',
+      `INSERT INTO reservation_status_history (reservation_id, from_status, to_status, actor_role, notes) VALUES (?, 'PENDING', 'CONFIRMED', 'ADMIN', 'Test history Prop 2')`,
       [prop2ResId]
     );
 
@@ -164,20 +164,20 @@ describe('Stage 2.6B Step 1: Operations Manager Property-Scope Security Remediat
 
   afterAll(async () => {
     if (prop1ResId) {
-      await pool.query('DELETE FROM booking_authentications WHERE reservation_id = ?', [prop1ResId]);
-      await pool.query('DELETE FROM reservation_status_history WHERE reservation_id = ?', [prop1ResId]);
-      await pool.query('DELETE FROM reservation_staff_assignments WHERE reservation_id = ?', [prop1ResId]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [prop1ResId]);
+      await pool.query(`DELETE FROM booking_authentications WHERE reservation_id = ?`, [prop1ResId]);
+      await pool.query(`DELETE FROM reservation_status_history WHERE reservation_id = ?`, [prop1ResId]);
+      await pool.query(`DELETE FROM reservation_staff_assignments WHERE reservation_id = ?`, [prop1ResId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [prop1ResId]);
     }
     if (prop2ResId) {
-      await pool.query('DELETE FROM booking_authentications WHERE reservation_id = ?', [prop2ResId]);
-      await pool.query('DELETE FROM reservation_status_history WHERE reservation_id = ?', [prop2ResId]);
-      await pool.query('DELETE FROM reservation_staff_assignments WHERE reservation_id = ?', [prop2ResId]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [prop2ResId]);
+      await pool.query(`DELETE FROM booking_authentications WHERE reservation_id = ?`, [prop2ResId]);
+      await pool.query(`DELETE FROM reservation_status_history WHERE reservation_id = ?`, [prop2ResId]);
+      await pool.query(`DELETE FROM reservation_staff_assignments WHERE reservation_id = ?`, [prop2ResId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [prop2ResId]);
     }
     if (testProofPathProp1 && fs.existsSync(testProofPathProp1)) fs.unlinkSync(testProofPathProp1);
     if (testProofPathProp2 && fs.existsSync(testProofPathProp2)) fs.unlinkSync(testProofPathProp2);
-    await pool.query('UPDATE apartments SET status = "AVAILABLE", housekeeping_status = "INSPECTED_READY", maintenance_status = "OPERATIONAL" WHERE id IN (?, ?)', [prop1AptId, prop2AptId]);
+    await pool.query(`UPDATE apartments SET status = 'AVAILABLE', housekeeping_status = 'INSPECTED_READY', maintenance_status = 'OPERATIONAL' WHERE id IN (?, ?)`, [prop1AptId, prop2AptId]);
   });
 
   // ─── Test 1: Authorized Property Access ─────────────────────────────────────────

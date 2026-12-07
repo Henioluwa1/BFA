@@ -69,7 +69,7 @@ describe('Stage 2.5B Package B — Private Maintenance Evidence Storage & Migrat
       expect(retentionDays).toBe(1825); // 5 years provisional
 
       const settRows = await pool.query(
-        'SELECT setting_value FROM system_settings WHERE setting_key = "maintenance_workload_warning_threshold"'
+        `SELECT setting_value FROM system_settings WHERE setting_key = 'maintenance_workload_warning_threshold'`
       );
       expect(settRows.length).toBeGreaterThan(0);
       expect(parseInt(settRows[0].setting_value, 10)).toBe(5);
@@ -244,7 +244,7 @@ describe('Stage 2.5B Package B — Private Maintenance Evidence Storage & Migrat
 
       // Verify audit record logged
       const auditRows = await pool.query(
-        'SELECT * FROM audit_logs WHERE action = "MAINTENANCE_EVIDENCE_PURGED" ORDER BY id DESC LIMIT 1'
+        `SELECT * FROM audit_logs WHERE action = 'MAINTENANCE_EVIDENCE_PURGED' ORDER BY id DESC LIMIT 1`
       );
       expect(auditRows.length).toBeGreaterThan(0);
       expect(auditRows[0].action).toBe('MAINTENANCE_EVIDENCE_PURGED');

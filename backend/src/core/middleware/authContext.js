@@ -32,7 +32,9 @@ async function authContext(req, res, next) {
           id: decoded.id,
           name: decoded.name,
           email: decoded.email,
-          role: (decoded.role && decoded.role.toUpperCase() === 'MANAGER') ? 'OPERATIONS_MANAGER' : (decoded.role ? decoded.role.toUpperCase() : 'STAFF'),
+          // Preserve the user's actual role. MANAGER is property-scoped and
+          // must never inherit Operations Manager approval authority.
+          role: decoded.role ? decoded.role.toUpperCase() : 'STAFF',
           propertyId: decoded.propertyId || null,
           agentId: decoded.agentId || null,
         };
@@ -78,7 +80,7 @@ function requireAuth(req, res, next) {
  * @param {...string} allowedRoles
  */
 function requireRoles(...allowedRoles) {
-  const normalizedAllowed = allowedRoles.map((r) => r.toUpperCase()); if (normalizedAllowed.includes('OPERATIONS_MANAGER')) normalizedAllowed.push('MANAGER'); if (normalizedAllowed.includes('MANAGER')) normalizedAllowed.push('OPERATIONS_MANAGER');
+  const normalizedAllowed = allowedRoles.map((r) => r.toUpperCase());
   return (req, res, next) => {
     if (!req.user) {
       return res.status(401).json({

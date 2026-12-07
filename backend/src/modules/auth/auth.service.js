@@ -56,12 +56,11 @@ const ROLE_PERMISSIONS = {
     'properties:read', 'properties:submit', 'properties:media:upload',
     'apartments:read', 'apartments:write', 'apartments:readiness',
     'reservations:read', 'reservations:write',
-    'workforce:read', 'workforce:roster:manage', 'workforce:attendance:manage', 'workforce:leave:review', 'workforce:timesheet:read',
+    'workforce:read', 'workforce:roster:manage', 'workforce:attendance:manage', 'workforce:timesheet:read',
     'maintenance:read', 'maintenance:write',
     'inspections:read', 'inspections:write',
     'front_office:read', 'front_office:write',
     'reports:read', 'reports:export',
-    'financial:read',
     'notifications:read',
   ],
   RECEPTIONIST: [

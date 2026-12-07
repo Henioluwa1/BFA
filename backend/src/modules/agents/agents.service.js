@@ -5,17 +5,28 @@ const { ValidationError, ConflictError, NotFoundError, ForbiddenError } = requir
 const pool = require('../../db/pool');
 
 class AgentsService {
+  static assertRole(req, allowedRoles, action) {
+    const role = String(req?.user?.role || '').toUpperCase();
+    if (!allowedRoles.includes(role)) {
+      throw new ForbiddenError(`Access denied: Role '${role || 'UNKNOWN'}' is not authorized to ${action}.`);
+    }
+    return role;
+  }
+
   /**
    * List agents with filtering and scoping
    */
   static async listAgents(query, req = null) {
+    const callerRole = this.assertRole(req, ['OWNER', 'ADMIN', 'AGENT'], 'view agent records');
+    if (callerRole === 'AGENT' && !req.user.agentId) {
+      throw new ForbiddenError('Access denied: Agent account has no linked agent profile.');
+    }
     const result = await AgentsRepository.findAll({
       ...query,
       user: req?.user,
     });
 
-    const callerRole = (req?.user?.role || '').toUpperCase();
-    const isPrivileged = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER'].includes(callerRole);
+    const isPrivileged = ['OWNER', 'ADMIN'].includes(callerRole);
 
     // Sanitize banking information for non-privileged viewers
     if (!isPrivileged) {
@@ -44,16 +55,16 @@ class AgentsService {
    * Get agent by ID with security checks
    */
   static async getAgentById(id, req = null) {
+    const callerRole = this.assertRole(req, ['OWNER', 'ADMIN', 'AGENT'], 'view agent records');
+    if (callerRole === 'AGENT' && (!req.user.agentId || Number(req.user.agentId) !== Number(id))) {
+      throw new ForbiddenError('You are only authorized to view your own agent profile.');
+    }
     const agent = await AgentsRepository.findById(id);
     if (!agent) {
       throw new NotFoundError(`Agent #${id} not found.`);
     }
 
     // Role check: if AGENT, only see own record
-    if (req?.user?.role === 'AGENT' && req.user.agentId !== parseInt(id, 10)) {
-      throw new ForbiddenError('You are only authorized to view your own agent profile.');
-    }
-
     // Property scope check
     if (
       req?.user?.propertyId &&
@@ -71,6 +82,7 @@ class AgentsService {
    * Create new agent
    */
   static async createAgent(data, req = null) {
+    this.assertRole(req, ['OWNER', 'ADMIN'], 'create agents');
     if (!data.name || !data.name.trim()) {
       throw new ValidationError('Agent name is required.');
     }
@@ -148,6 +160,7 @@ class AgentsService {
    * Update existing agent
    */
   static async updateAgent(id, data, req = null) {
+    this.assertRole(req, ['OWNER', 'ADMIN'], 'update agents');
     const existing = await this.getAgentById(id, req);
 
     if (data.email) {
@@ -209,6 +222,7 @@ class AgentsService {
    * Change agent status (ACTIVE, INACTIVE, SUSPENDED)
    */
   static async updateStatus(id, status, req = null) {
+    this.assertRole(req, ['OWNER', 'ADMIN'], 'change agent status');
     if (!['ACTIVE', 'INACTIVE', 'SUSPENDED'].includes(status)) {
       throw new ValidationError("Invalid status. Allowed values are 'ACTIVE', 'INACTIVE', or 'SUSPENDED'.");
     }
@@ -257,6 +271,7 @@ class AgentsService {
    * Safe delete or deactivate agent
    */
   static async deleteAgent(id, req = null) {
+    this.assertRole(req, ['OWNER', 'ADMIN'], 'delete agents');
     const existing = await this.getAgentById(id, req);
 
     // Check if agent has active reservations or commissions

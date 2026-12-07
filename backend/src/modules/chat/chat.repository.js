@@ -416,8 +416,11 @@ class ChatRepository {
         [cand.id]
       );
       const candMemberIds = parts.map(p => Number(p.user_id)).sort((a, b) => a - b);
-      const hasAll = allMemberIds.every(id => candMemberIds.includes(id));
-      if (hasAll) {
+      // Reuse only an exact-recipient thread. A broader management group could
+      // expose approval context to users who are not assigned to review it.
+      const hasExactRecipients = allMemberIds.length === candMemberIds.length &&
+        allMemberIds.every((id, idx) => id === candMemberIds[idx]);
+      if (hasExactRecipients) {
         return cand;
       }
     }

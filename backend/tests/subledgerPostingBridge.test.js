@@ -9,6 +9,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
   let superAdminToken = '';
   let adminToken = '';
   let managerToken = '';
+  let operationsManagerToken = '';
   let staffToken = '';
   let agentToken = '';
 
@@ -37,6 +38,12 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     });
     managerToken = managerRes.body.data.token;
 
+    const operationsManagerRes = await request(app).post('/api/v1/auth/login').send({
+      email: 'operationsmanager@bfa.com',
+      password: 'Bfa2026!Secure',
+    });
+    operationsManagerToken = operationsManagerRes.body.data.token;
+
     const staffRes = await request(app).post('/api/v1/auth/login').send({
       email: 'staff@bfa.com',
       password: 'Bfa2026!Secure',
@@ -50,23 +57,23 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     agentToken = agentRes.body?.data?.token || '';
 
     // 2. Fetch sample property and apartment
-    const properties = await pool.query('SELECT id FROM properties ORDER BY id ASC LIMIT 1');
+    const properties = await pool.query(`SELECT id FROM properties ORDER BY id ASC LIMIT 1`);
     testPropertyId = properties[0].id;
 
-    const apartments = await pool.query('SELECT id FROM apartments WHERE property_id = ? ORDER BY id ASC LIMIT 1', [
+    const apartments = await pool.query(`SELECT id FROM apartments WHERE property_id = ? ORDER BY id ASC LIMIT 1`, [
       testPropertyId,
     ]);
     testApartmentId = apartments[0].id;
 
     // 3. Fetch active open period
-    const periods = await pool.query('SELECT id FROM accounting_periods WHERE status = "OPEN" ORDER BY id ASC LIMIT 1');
+    const periods = await pool.query(`SELECT id FROM accounting_periods WHERE status = 'OPEN' ORDER BY id ASC LIMIT 1`);
     openPeriodId = periods[0].id;
 
     // 4. Create an authoritative test reservation
     const resRows = await pool.query(
       `INSERT INTO reservations 
-       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
-       VALUES (?, ?, ?, 'Bridge Test Guest', 'bridgetest@bfa.com', '2026-10-20', '2026-10-21', 1, 120000.00, 0.00, 'CONFIRMED', 'PAYMENT_PENDING')`,
+       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, tenant_phone, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
+       VALUES (?, ?, ?, 'Bridge Test Guest', 'bridgetest@bfa.com', '+2348000000100', '2026-10-20', '2026-10-21', 1, 120000.00, 0.00, 'CONFIRMED', 'PAYMENT_PENDING')`,
       [`BFA-TEST-BRG-${Date.now().toString(36).toUpperCase()}`, testPropertyId, testApartmentId]
     );
     testReservationId = resRows.insertId;
@@ -100,16 +107,16 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
         'DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ? OR source_entity_id LIKE ?',
         [testReservationId, `%${testReservationId}%`]
       );
-      await pool.query('DELETE FROM payment_transactions WHERE reservation_id = ?', [testReservationId]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [testReservationId]);
+      await pool.query(`DELETE FROM payment_transactions WHERE reservation_id = ?`, [testReservationId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [testReservationId]);
     }
 
     // Clean test expenses
-    const testExpenses = await pool.query('SELECT id FROM expenses WHERE description LIKE "Bridge Test Expense%"');
+    const testExpenses = await pool.query(`SELECT id FROM expenses WHERE description LIKE 'Bridge Test Expense%'`);
     if (testExpenses.length > 0) {
       const expIds = testExpenses.map((e) => e.id);
       const records = await pool.query(
-        `SELECT journal_entry_id FROM accounting_subledger_posting_records WHERE source_module = "EXPENSES" AND source_entity_id IN (${expIds.map(() => '?').join(',')})`,
+        `SELECT journal_entry_id FROM accounting_subledger_posting_records WHERE source_module = 'EXPENSES' AND source_entity_id IN (${expIds.map(() => '?').join(',')})`,
         expIds
       );
       const journalIds = records.map((r) => r.journal_entry_id).filter(Boolean);
@@ -124,7 +131,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
         await pool.query(`DELETE FROM journal_entries WHERE id IN (${placeholders})`, journalIds);
       }
       await pool.query(
-        `DELETE FROM accounting_subledger_posting_records WHERE source_module = "EXPENSES" AND source_entity_id IN (${expIds.map(() => '?').join(',')})`,
+        `DELETE FROM accounting_subledger_posting_records WHERE source_module = 'EXPENSES' AND source_entity_id IN (${expIds.map(() => '?').join(',')})`,
         expIds
       );
       await pool.query(`DELETE FROM expenses WHERE id IN (${expIds.map(() => '?').join(',')})`, expIds);
@@ -180,7 +187,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     expect(creditAcc.account_code).toBe('2020'); // Deferred Guest Revenue (Liability)
 
     // Verify General Ledger entries exist and match
-    const glEntries = await pool.query('SELECT * FROM general_ledger_entries WHERE journal_entry_id = ?', [
+    const glEntries = await pool.query(`SELECT * FROM general_ledger_entries WHERE journal_entry_id = ?`, [
       journal.id,
     ]);
     expect(glEntries.length).toBe(2);
@@ -190,14 +197,14 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
    * Requirement 3: Payment Posting Idempotency
    * ------------------------------------------------------------------------- */
   test('2. Idempotency: Duplicate payment posting call returns existing record without creating duplicate journals', async () => {
-    const payRows = await pool.query('SELECT id FROM payment_transactions WHERE reservation_id = ? LIMIT 1', [
+    const payRows = await pool.query(`SELECT id FROM payment_transactions WHERE reservation_id = ? LIMIT 1`, [
       testReservationId,
     ]);
     const paymentId = payRows[0].id;
 
     // First count journals
     const initialJournals = await pool.query(
-      'SELECT COUNT(*) as count FROM journal_entries WHERE source_type = "PAYMENT" AND source_id = ?',
+      `SELECT COUNT(*) as count FROM journal_entries WHERE source_type = 'PAYMENT' AND source_id = ?`,
       [String(paymentId)]
     );
     expect(Number(initialJournals[0].count)).toBe(1);
@@ -208,7 +215,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
 
     // Confirm journal count remains exactly 1
     const postJournals = await pool.query(
-      'SELECT COUNT(*) as count FROM journal_entries WHERE source_type = "PAYMENT" AND source_id = ?',
+      `SELECT COUNT(*) as count FROM journal_entries WHERE source_type = 'PAYMENT' AND source_id = ?`,
       [String(paymentId)]
     );
     expect(Number(postJournals[0].count)).toBe(1);
@@ -219,7 +226,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
    * ------------------------------------------------------------------------- */
   test('3. Refund Subledger Bridge: Posts Debit to Deferred Revenue and Credit to Clearing in current OPEN period', async () => {
     const payRows = await pool.query(
-      'SELECT id, amount FROM payment_transactions WHERE reservation_id = ? AND status = "SUCCESS" LIMIT 1',
+      `SELECT id, amount FROM payment_transactions WHERE reservation_id = ? AND status = 'SUCCESS' LIMIT 1`,
       [testReservationId]
     );
     const paymentId = payRows[0].id;
@@ -269,7 +276,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
    * ------------------------------------------------------------------------- */
   test('4. Service-Date Revenue Recognition: Debits Deferred Revenue and Credits Accommodation Revenue', async () => {
     // Transition reservation to CHECKED_IN to represent delivered stay
-    await pool.query('UPDATE reservations SET status = "CHECKED_IN" WHERE id = ?', [testReservationId]);
+    await pool.query(`UPDATE reservations SET status = 'CHECKED_IN' WHERE id = ?`, [testReservationId]);
 
     // Trigger revenue recognition for the stay date
     const revRecord = await PostingBridgeService.postRevenueRecognition({
@@ -318,8 +325,8 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     // Create a secondary reservation for the same date that has an invalid status (PENDING)
     const badRes = await pool.query(
       `INSERT INTO reservations 
-       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
-       VALUES (?, ?, ?, 'Bad Guest Pending', 'bad@bfa.com', '2026-10-20', '2026-10-21', 1, 80000.00, 0.00, 'PENDING', 'PAYMENT_PENDING')`,
+       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, tenant_phone, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
+       VALUES (?, ?, ?, 'Bad Guest Pending', 'bad@bfa.com', '+2348000000100', '2026-10-20', '2026-10-21', 1, 80000.00, 0.00, 'PENDING', 'PAYMENT_PENDING')`,
       [`BFA-TEST-BAD-${Date.now().toString(36).toUpperCase()}`, testPropertyId, testApartmentId]
     );
     const badResId = badRes.insertId;
@@ -340,7 +347,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
       // Eligible count includes CHECKED_IN reservations
       expect(auditRes.body.data.totalEligible).toBeGreaterThanOrEqual(1);
     } finally {
-      await pool.query('DELETE FROM reservations WHERE id = ?', [badResId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [badResId]);
     }
   });
 
@@ -366,7 +373,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     // Approve expense (triggers automated posting hook)
     const approveRes = await request(app)
       .post(`/api/v1/expenses/${expenseId}/approve`)
-      .set('Authorization', `Bearer ${superAdminToken}`);
+      .set('Authorization', `Bearer ${adminToken}`);
 
     expect(approveRes.status).toBe(200);
     expect(approveRes.body.data.status).toBe('APPROVED');
@@ -461,7 +468,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
    * ------------------------------------------------------------------------- */
   test('9. Capability Protection: Disabling ACCOUNTING_SUBLEDGER_POST blocks night-audit with 403', async () => {
     // 1. Temporarily disable capability
-    await pool.query('UPDATE capabilities SET is_enabled = 0 WHERE name = "ACCOUNTING_SUBLEDGER_POST"');
+    await pool.query(`UPDATE capabilities SET is_enabled = 0 WHERE name = 'ACCOUNTING_SUBLEDGER_POST'`);
 
     // 2. Attempt night audit -> 403 CAPABILITY_RESTRICTED
     const blockedRes = await request(app)
@@ -473,7 +480,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     expect(blockedRes.body.error.code).toBe('CAPABILITY_RESTRICTED');
 
     // 3. Re-enable capability
-    await pool.query('UPDATE capabilities SET is_enabled = 1 WHERE name = "ACCOUNTING_SUBLEDGER_POST"');
+    await pool.query(`UPDATE capabilities SET is_enabled = 1 WHERE name = 'ACCOUNTING_SUBLEDGER_POST'`);
 
     // 4. Night audit now succeeds
     const allowedRes = await request(app)
@@ -491,8 +498,8 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     // Create a 3-night reservation: 2026-10-22 to 2026-10-25
     const resRows = await pool.query(
       `INSERT INTO reservations 
-       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
-       VALUES (?, ?, ?, 'Multi Night Guest', 'multinight@bfa.com', '2026-10-22', '2026-10-25', 3, 150000.00, 50000.00, 'CHECKED_IN', 'PARTIAL')`,
+       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, tenant_phone, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
+       VALUES (?, ?, ?, 'Multi Night Guest', 'multinight@bfa.com', '+2348000000100', '2026-10-22', '2026-10-25', 3, 150000.00, 50000.00, 'CHECKED_IN', 'PARTIAL')`,
       [`BFA-TEST-MULTI-${Date.now().toString(36).toUpperCase()}`, testPropertyId, testApartmentId]
     );
     const multiResId = resRows.insertId;
@@ -579,9 +586,9 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
         await pool.query(`DELETE FROM journal_lines WHERE journal_entry_id IN (${jIds.map(() => '?').join(',')})`, jIds);
         await pool.query(`DELETE FROM journal_entries WHERE id IN (${jIds.map(() => '?').join(',')})`, jIds);
       }
-      await pool.query('DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ?', [multiResId]);
-      await pool.query('DELETE FROM payment_transactions WHERE reservation_id = ?', [multiResId]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [multiResId]);
+      await pool.query(`DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ?`, [multiResId]);
+      await pool.query(`DELETE FROM payment_transactions WHERE reservation_id = ?`, [multiResId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [multiResId]);
     }
   });
 
@@ -592,8 +599,8 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     // Create completed reservation with ₦120,000 unpaid
     const resRows = await pool.query(
       `INSERT INTO reservations 
-       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
-       VALUES (?, ?, ?, 'AR Settlement Guest', 'arsettle@bfa.com', '2026-10-21', '2026-10-22', 1, 120000.00, 0.00, 'COMPLETED', 'PAYMENT_PENDING')`,
+       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, tenant_phone, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
+       VALUES (?, ?, ?, 'AR Settlement Guest', 'arsettle@bfa.com', '+2348000000100', '2026-10-21', '2026-10-22', 1, 120000.00, 0.00, 'COMPLETED', 'PAYMENT_PENDING')`,
       [`BFA-TEST-AR-${Date.now().toString(36).toUpperCase()}`, testPropertyId, testApartmentId]
     );
     const arResId = resRows.insertId;
@@ -644,9 +651,9 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
         await pool.query(`DELETE FROM journal_lines WHERE journal_entry_id IN (${jIds.map(() => '?').join(',')})`, jIds);
         await pool.query(`DELETE FROM journal_entries WHERE id IN (${jIds.map(() => '?').join(',')})`, jIds);
       }
-      await pool.query('DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ?', [arResId]);
-      await pool.query('DELETE FROM payment_transactions WHERE reservation_id = ?', [arResId]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [arResId]);
+      await pool.query(`DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ?`, [arResId]);
+      await pool.query(`DELETE FROM payment_transactions WHERE reservation_id = ?`, [arResId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [arResId]);
     }
   });
 
@@ -706,7 +713,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     expect(excAfter.status).toBe('OPEN');
 
     // Clean test exception
-    await pool.query('DELETE FROM accounting_posting_exceptions WHERE id = ?', [exc.id]);
+    await pool.query(`DELETE FROM accounting_posting_exceptions WHERE id = ?`, [exc.id]);
   });
 
   /* -------------------------------------------------------------------------
@@ -715,8 +722,8 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
   test('14. Gateway Fees: Header total_debit equals sum of lines exactly (AUD-06)', async () => {
     const resRows = await pool.query(
       `INSERT INTO reservations 
-       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
-       VALUES (?, ?, ?, 'Fee Test Guest', 'feetest@bfa.com', '2026-10-23', '2026-10-24', 1, 80000.00, 0.00, 'CONFIRMED', 'PAYMENT_PENDING')`,
+       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, tenant_phone, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
+       VALUES (?, ?, ?, 'Fee Test Guest', 'feetest@bfa.com', '+2348000000100', '2026-10-23', '2026-10-24', 1, 80000.00, 0.00, 'CONFIRMED', 'PAYMENT_PENDING')`,
       [`BFA-TEST-FEE-${Date.now().toString(36).toUpperCase()}`, testPropertyId, testApartmentId]
     );
     const feeResId = resRows.insertId;
@@ -764,9 +771,9 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
         await pool.query(`DELETE FROM journal_lines WHERE journal_entry_id IN (${placeholders})`, jIds);
         await pool.query(`DELETE FROM journal_entries WHERE id IN (${placeholders})`, jIds);
       }
-      await pool.query('DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ?', [feeResId]);
-      await pool.query('DELETE FROM payment_transactions WHERE reservation_id = ?', [feeResId]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [feeResId]);
+      await pool.query(`DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ?`, [feeResId]);
+      await pool.query(`DELETE FROM payment_transactions WHERE reservation_id = ?`, [feeResId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [feeResId]);
     }
   });
 
@@ -785,12 +792,12 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
    * ------------------------------------------------------------------------- */
   test('16. Durable Outbox: Unmapped or invalid accounting posting records durable FAILED outbox record and exception atomically', async () => {
     // Temporarily deactivate mapping for CARD clearing to simulate mapping failure during payment
-    await pool.query('UPDATE accounting_account_mappings SET is_active = 0 WHERE mapping_key = "PAYMENT_CARD_CLEARING"');
+    await pool.query(`UPDATE accounting_account_mappings SET is_active = 0 WHERE mapping_key = 'PAYMENT_CARD_CLEARING'`);
 
     const resRows = await pool.query(
       `INSERT INTO reservations 
-       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
-       VALUES (?, ?, ?, 'Outbox Test Guest', 'outbox@bfa.com', '2026-10-25', '2026-10-26', 1, 60000.00, 0.00, 'CONFIRMED', 'PAYMENT_PENDING')`,
+       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, tenant_phone, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
+       VALUES (?, ?, ?, 'Outbox Test Guest', 'outbox@bfa.com', '+2348000000100', '2026-10-25', '2026-10-26', 1, 60000.00, 0.00, 'CONFIRMED', 'PAYMENT_PENDING')`,
       [`BFA-TEST-OUTBOX-${Date.now().toString(36).toUpperCase()}`, testPropertyId, testApartmentId]
     );
     const outboxResId = resRows.insertId;
@@ -832,7 +839,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
       expect(recon.openExceptionsCount).toBeGreaterThanOrEqual(1);
 
       // Re-enable mapping and resolve exception
-      await pool.query('UPDATE accounting_account_mappings SET is_active = 1 WHERE mapping_key = "PAYMENT_CARD_CLEARING"');
+      await pool.query(`UPDATE accounting_account_mappings SET is_active = 1 WHERE mapping_key = 'PAYMENT_CARD_CLEARING'`);
       const resolveRes = await request(app)
         .post(`/api/v1/accounting/posting-exceptions/${excRows[0].id}/resolve`)
         .set('Authorization', `Bearer ${adminToken}`)
@@ -848,9 +855,9 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
       const journal = await AccountingRepository.findJournalById(resolvedRec.journal_entry_id);
       expect(journal.status).toBe('POSTED');
     } finally {
-      await pool.query('UPDATE accounting_account_mappings SET is_active = 1 WHERE mapping_key = "PAYMENT_CARD_CLEARING"');
+      await pool.query(`UPDATE accounting_account_mappings SET is_active = 1 WHERE mapping_key = 'PAYMENT_CARD_CLEARING'`);
       const records = await pool.query(
-        'SELECT journal_entry_id, id FROM accounting_subledger_posting_records WHERE source_entity_type = "PAYMENT_TRANSACTION" AND source_entity_id IN (SELECT id FROM payment_transactions WHERE reservation_id = ?)',
+        `SELECT journal_entry_id, id FROM accounting_subledger_posting_records WHERE source_entity_type = 'PAYMENT_TRANSACTION' AND source_entity_id IN (SELECT id::text FROM payment_transactions WHERE reservation_id = ?)`,
         [outboxResId]
       );
       const jIds = records.map((r) => r.journal_entry_id).filter(Boolean);
@@ -864,9 +871,9 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
         await pool.query(`DELETE FROM journal_lines WHERE journal_entry_id IN (${placeholders})`, jIds);
         await pool.query(`DELETE FROM journal_entries WHERE id IN (${placeholders})`, jIds);
       }
-      await pool.query('DELETE FROM accounting_subledger_posting_records WHERE source_entity_type = "PAYMENT_TRANSACTION" AND source_entity_id IN (SELECT id FROM payment_transactions WHERE reservation_id = ?)', [outboxResId]);
-      await pool.query('DELETE FROM payment_transactions WHERE reservation_id = ?', [outboxResId]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [outboxResId]);
+      await pool.query(`DELETE FROM accounting_subledger_posting_records WHERE source_entity_type = 'PAYMENT_TRANSACTION' AND source_entity_id IN (SELECT id::text FROM payment_transactions WHERE reservation_id = ?)`, [outboxResId]);
+      await pool.query(`DELETE FROM payment_transactions WHERE reservation_id = ?`, [outboxResId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [outboxResId]);
     }
   });
 
@@ -876,8 +883,8 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
   test('17. Provider Idempotency: Duplicate callback returns canonical payment without creating duplicate rows or journals', async () => {
     const resRows = await pool.query(
       `INSERT INTO reservations 
-       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
-       VALUES (?, ?, ?, 'Idemp Guest', 'idemp@bfa.com', '2026-10-25', '2026-10-26', 1, 75000.00, 0.00, 'CONFIRMED', 'PAYMENT_PENDING')`,
+       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, tenant_phone, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
+       VALUES (?, ?, ?, 'Idemp Guest', 'idemp@bfa.com', '+2348000000100', '2026-10-25', '2026-10-26', 1, 75000.00, 0.00, 'CONFIRMED', 'PAYMENT_PENDING')`,
       [`BFA-TEST-IDEMP-${Date.now().toString(36).toUpperCase()}`, testPropertyId, testApartmentId]
     );
     const idempResId = resRows.insertId;
@@ -916,7 +923,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
 
       // Verify MariaDB table has exactly 1 row for this provider reference
       const txRows = await pool.query(
-        'SELECT id FROM payment_transactions WHERE provider = "PAYSTACK" AND provider_reference = ?',
+        `SELECT id FROM payment_transactions WHERE provider = 'PAYSTACK' AND provider_reference = ?`,
         [providerRef]
       );
       expect(txRows.length).toBe(1);
@@ -929,7 +936,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
       expect(postRecs.length).toBe(1);
     } finally {
       const records = await pool.query(
-        'SELECT journal_entry_id FROM accounting_subledger_posting_records WHERE source_entity_id IN (SELECT id FROM payment_transactions WHERE reservation_id = ?)',
+        'SELECT journal_entry_id FROM accounting_subledger_posting_records WHERE source_entity_id IN (SELECT id::text FROM payment_transactions WHERE reservation_id = ?)',
         [idempResId]
       );
       const jIds = records.map((r) => r.journal_entry_id).filter(Boolean);
@@ -939,17 +946,17 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
         await pool.query(`DELETE FROM journal_lines WHERE journal_entry_id IN (${placeholders})`, jIds);
         await pool.query(`DELETE FROM journal_entries WHERE id IN (${placeholders})`, jIds);
       }
-      await pool.query('DELETE FROM accounting_subledger_posting_records WHERE source_entity_id IN (SELECT id FROM payment_transactions WHERE reservation_id = ?)', [idempResId]);
-      await pool.query('DELETE FROM payment_transactions WHERE reservation_id = ?', [idempResId]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [idempResId]);
+      await pool.query(`DELETE FROM accounting_subledger_posting_records WHERE source_entity_id IN (SELECT id::text FROM payment_transactions WHERE reservation_id = ?)`, [idempResId]);
+      await pool.query(`DELETE FROM payment_transactions WHERE reservation_id = ?`, [idempResId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [idempResId]);
     }
   });
 
   test('18. Concurrent Provider Callbacks: Database UNIQUE constraint prevents duplicate payment rows under parallel execution', async () => {
     const resRows = await pool.query(
       `INSERT INTO reservations 
-       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
-       VALUES (?, ?, ?, 'Parallel Guest', 'parallel@bfa.com', '2026-10-25', '2026-10-26', 1, 90000.00, 0.00, 'CONFIRMED', 'PAYMENT_PENDING')`,
+       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, tenant_phone, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
+       VALUES (?, ?, ?, 'Parallel Guest', 'parallel@bfa.com', '+2348000000100', '2026-10-25', '2026-10-26', 1, 90000.00, 0.00, 'CONFIRMED', 'PAYMENT_PENDING')`,
       [`BFA-TEST-PAR-${Date.now().toString(36).toUpperCase()}`, testPropertyId, testApartmentId]
     );
     const parResId = resRows.insertId;
@@ -986,13 +993,13 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
 
       // Assert database level uniqueness: exactly 1 payment record exists
       const txRows = await pool.query(
-        'SELECT id FROM payment_transactions WHERE provider = "PAYSTACK" AND provider_reference = ?',
+        `SELECT id FROM payment_transactions WHERE provider = 'PAYSTACK' AND provider_reference = ?`,
         [commonRef]
       );
       expect(txRows.length).toBe(1);
     } finally {
       const records = await pool.query(
-        'SELECT journal_entry_id FROM accounting_subledger_posting_records WHERE source_entity_id IN (SELECT id FROM payment_transactions WHERE reservation_id = ?)',
+        'SELECT journal_entry_id FROM accounting_subledger_posting_records WHERE source_entity_id IN (SELECT id::text FROM payment_transactions WHERE reservation_id = ?)',
         [parResId]
       );
       const jIds = records.map((r) => r.journal_entry_id).filter(Boolean);
@@ -1002,17 +1009,17 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
         await pool.query(`DELETE FROM journal_lines WHERE journal_entry_id IN (${placeholders})`, jIds);
         await pool.query(`DELETE FROM journal_entries WHERE id IN (${placeholders})`, jIds);
       }
-      await pool.query('DELETE FROM accounting_subledger_posting_records WHERE source_entity_id IN (SELECT id FROM payment_transactions WHERE reservation_id = ?)', [parResId]);
-      await pool.query('DELETE FROM payment_transactions WHERE reservation_id = ?', [parResId]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [parResId]);
+      await pool.query(`DELETE FROM accounting_subledger_posting_records WHERE source_entity_id IN (SELECT id::text FROM payment_transactions WHERE reservation_id = ?)`, [parResId]);
+      await pool.query(`DELETE FROM payment_transactions WHERE reservation_id = ?`, [parResId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [parResId]);
     }
   });
 
   test('19. Multi-Provider Independence: Same reference across different providers creates distinct transactions', async () => {
     const resRows = await pool.query(
       `INSERT INTO reservations 
-       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
-       VALUES (?, ?, ?, 'Multi Provider Guest', 'multiprov@bfa.com', '2026-10-25', '2026-10-26', 1, 100000.00, 0.00, 'CONFIRMED', 'PAYMENT_PENDING')`,
+       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, tenant_phone, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
+       VALUES (?, ?, ?, 'Multi Provider Guest', 'multiprov@bfa.com', '+2348000000100', '2026-10-25', '2026-10-26', 1, 100000.00, 0.00, 'CONFIRMED', 'PAYMENT_PENDING')`,
       [`BFA-TEST-MP-${Date.now().toString(36).toUpperCase()}`, testPropertyId, testApartmentId]
     );
     const mpResId = resRows.insertId;
@@ -1049,7 +1056,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
       expect(pay1.body.data.id).not.toBe(pay2.body.data.id);
     } finally {
       const records = await pool.query(
-        'SELECT journal_entry_id FROM accounting_subledger_posting_records WHERE source_entity_id IN (SELECT id FROM payment_transactions WHERE reservation_id = ?)',
+        'SELECT journal_entry_id FROM accounting_subledger_posting_records WHERE source_entity_id IN (SELECT id::text FROM payment_transactions WHERE reservation_id = ?)',
         [mpResId]
       );
       const jIds = records.map((r) => r.journal_entry_id).filter(Boolean);
@@ -1059,16 +1066,16 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
         await pool.query(`DELETE FROM journal_lines WHERE journal_entry_id IN (${placeholders})`, jIds);
         await pool.query(`DELETE FROM journal_entries WHERE id IN (${placeholders})`, jIds);
       }
-      await pool.query('DELETE FROM accounting_subledger_posting_records WHERE source_entity_id IN (SELECT id FROM payment_transactions WHERE reservation_id = ?)', [mpResId]);
-      await pool.query('DELETE FROM payment_transactions WHERE reservation_id = ?', [mpResId]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [mpResId]);
+      await pool.query(`DELETE FROM accounting_subledger_posting_records WHERE source_entity_id IN (SELECT id::text FROM payment_transactions WHERE reservation_id = ?)`, [mpResId]);
+      await pool.query(`DELETE FROM payment_transactions WHERE reservation_id = ?`, [mpResId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [mpResId]);
     }
   });
 
   /* -------------------------------------------------------------------------
    * Section D: Property Scoping on Posting Exceptions
    * ------------------------------------------------------------------------- */
-  test('20. Exception Property Scoping: Scoped staff accesses only own property exceptions and forged params cannot override', async () => {
+  test('20. Exception Property Scoping: Operations Manager is property-scoped; Manager and Super Admin are denied', async () => {
     // Create test exceptions for Property 1 and Property 2
     const excP1 = await PostingBridgeRepository.createException({
       source_module: 'RESERVATIONS',
@@ -1087,10 +1094,10 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     });
 
     try {
-      // 1. Staff assigned to Property 1 queries exceptions
+      // 1. Operations Manager assigned to Property 1 queries exceptions
       const staffRes = await request(app)
         .get('/api/v1/accounting/posting-exceptions')
-        .set('Authorization', `Bearer ${staffToken}`); // staff is assigned to property 1
+        .set('Authorization', `Bearer ${operationsManagerToken}`);
 
       expect(staffRes.status).toBe(200);
       const p1Items = staffRes.body.data.find((e) => e.id === excP1.id);
@@ -1101,32 +1108,34 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
       // 2. Staff tries to forge propertyId=2 in query params
       const forgedRes = await request(app)
         .get('/api/v1/accounting/posting-exceptions?propertyId=2')
-        .set('Authorization', `Bearer ${staffToken}`);
+        .set('Authorization', `Bearer ${operationsManagerToken}`);
 
       expect(forgedRes.status).toBe(200);
       const forgedP2 = forgedRes.body.data.find((e) => e.id === excP2.id);
       expect(forgedP2).toBeUndefined(); // Cannot override server-side property scope!
 
-      // 3. Manager without property assignment receives empty set (fail closed)
+      // 3. MANAGER has no financial visibility and is denied at the route boundary.
       const unassignedRes = await request(app)
         .get('/api/v1/accounting/posting-exceptions')
-        .set('Authorization', `Bearer ${managerToken}`); // manager has propertyId: null
+        .set('Authorization', `Bearer ${managerToken}`);
+      expect(unassignedRes.status).toBe(403);
 
-      expect(unassignedRes.status).toBe(200);
-      expect(unassignedRes.body.data).toEqual([]);
-      const total = unassignedRes.body.meta?.pagination?.total ?? unassignedRes.body.pagination?.total;
-      expect(total).toBe(0);
-
-      // 4. Super Admin sees company-wide exceptions
-      const adminRes = await request(app)
+      // 4. SUPER_ADMIN has no financial visibility.
+      const superAdminRes = await request(app)
         .get('/api/v1/accounting/posting-exceptions')
         .set('Authorization', `Bearer ${superAdminToken}`);
+      expect(superAdminRes.status).toBe(403);
+
+      // 5. Admin retains authorized company-wide financial access.
+      const adminRes = await request(app)
+        .get('/api/v1/accounting/posting-exceptions')
+        .set('Authorization', `Bearer ${adminToken}`);
 
       expect(adminRes.status).toBe(200);
       expect(adminRes.body.data.some((e) => e.id === excP1.id)).toBe(true);
       expect(adminRes.body.data.some((e) => e.id === excP2.id)).toBe(true);
     } finally {
-      await pool.query('DELETE FROM accounting_posting_exceptions WHERE id IN (?, ?)', [excP1.id, excP2.id]);
+      await pool.query(`DELETE FROM accounting_posting_exceptions WHERE id IN (?, ?)`, [excP1.id, excP2.id]);
     }
   });
 
@@ -1149,7 +1158,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
         )
       ).rejects.toThrow(/permission to access or resolve/);
     } finally {
-      await pool.query('DELETE FROM accounting_posting_exceptions WHERE id = ?', [excP2.id]);
+      await pool.query(`DELETE FROM accounting_posting_exceptions WHERE id = ?`, [excP2.id]);
     }
   });
 
@@ -1160,8 +1169,8 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     // 3 nights @ ₦50,000 = ₦150,000 total. Advance prepayment: ₦50,000.
     const resRows = await pool.query(
       `INSERT INTO reservations 
-       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
-       VALUES (?, ?, ?, 'Full Invariant Guest', 'invariants@bfa.com', '2026-10-22', '2026-10-25', 3, 150000.00, 50000.00, 'CHECKED_IN', 'PARTIAL')`,
+       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, tenant_phone, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
+       VALUES (?, ?, ?, 'Full Invariant Guest', 'invariants@bfa.com', '+2348000000100', '2026-10-22', '2026-10-25', 3, 150000.00, 50000.00, 'CHECKED_IN', 'PARTIAL')`,
       [`BFA-TEST-CUMUL-${Date.now().toString(36).toUpperCase()}`, testPropertyId, testApartmentId]
     );
     const cumulResId = resRows.insertId;
@@ -1288,14 +1297,14 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
          JOIN journal_entries je ON jl.journal_entry_id = je.id
          WHERE a.account_code = '1200' 
            AND ((je.source_type = 'RESERVATION' AND je.source_id = ?) 
-             OR (je.source_type = 'PAYMENT' AND je.source_id IN (SELECT CAST(id AS CHAR) FROM payment_transactions WHERE reservation_id = ?)))`,
+           OR (je.source_type = 'PAYMENT' AND je.source_id IN (SELECT id::text FROM payment_transactions WHERE reservation_id = ?)))`,
         [String(cumulResId), cumulResId]
       );
       expect(Number(arNetRows[0]?.net_ar || 0)).toBe(0.0);
     } finally {
       const records = await pool.query(
-        'SELECT journal_entry_id FROM accounting_subledger_posting_records WHERE source_entity_id = ? OR source_entity_id IN (SELECT CAST(id AS CHAR) FROM payment_transactions WHERE reservation_id = ?)',
-        [cumulResId, cumulResId]
+        'SELECT journal_entry_id FROM accounting_subledger_posting_records WHERE source_entity_id = ? OR source_entity_id IN (SELECT id::text FROM payment_transactions WHERE reservation_id = ?)',
+        [String(cumulResId), cumulResId]
       );
       const jIds = records.map((r) => r.journal_entry_id).filter(Boolean);
       if (jIds.length > 0) {
@@ -1304,9 +1313,9 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
         await pool.query(`DELETE FROM journal_lines WHERE journal_entry_id IN (${placeholders})`, jIds);
         await pool.query(`DELETE FROM journal_entries WHERE id IN (${placeholders})`, jIds);
       }
-      await pool.query('DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ? OR source_entity_id IN (SELECT CAST(id AS CHAR) FROM payment_transactions WHERE reservation_id = ?)', [cumulResId, cumulResId]);
-      await pool.query('DELETE FROM payment_transactions WHERE reservation_id = ?', [cumulResId]);
-      await pool.query('DELETE FROM reservations WHERE id = ?', [cumulResId]);
+      await pool.query(`DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ? OR source_entity_id IN (SELECT id::text FROM payment_transactions WHERE reservation_id = ?)`, [String(cumulResId), cumulResId]);
+      await pool.query(`DELETE FROM payment_transactions WHERE reservation_id = ?`, [cumulResId]);
+      await pool.query(`DELETE FROM reservations WHERE id = ?`, [cumulResId]);
     }
   });
 
@@ -1314,8 +1323,8 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     // A. 100% Fully Prepaid: 2 nights @ ₦40,000 = ₦80,000 paid in advance
     const resPre = await pool.query(
       `INSERT INTO reservations 
-       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
-       VALUES (?, ?, ?, 'Prepaid Guest', 'prepaid@bfa.com', '2026-10-21', '2026-10-23', 2, 80000.00, 80000.00, 'CHECKED_IN', 'PAID')`,
+       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, tenant_phone, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
+       VALUES (?, ?, ?, 'Prepaid Guest', 'prepaid@bfa.com', '+2348000000100', '2026-10-21', '2026-10-23', 2, 80000.00, 80000.00, 'CHECKED_IN', 'PAID')`,
       [`BFA-TEST-PRE-${Date.now().toString(36).toUpperCase()}`, testPropertyId, testApartmentId]
     );
     const preResId = resPre.insertId;
@@ -1323,8 +1332,8 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     // B. 0% Advance (100% on Credit): 2 nights @ ₦40,000 = ₦80,000 unpaid
     const resPost = await pool.query(
       `INSERT INTO reservations 
-       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
-       VALUES (?, ?, ?, 'Postpaid Guest', 'postpaid@bfa.com', '2026-10-21', '2026-10-23', 2, 80000.00, 0.00, 'CHECKED_IN', 'PAYMENT_PENDING')`,
+       (reservation_code, property_id, apartment_id, tenant_name, tenant_email, tenant_phone, check_in_date, check_out_date, nights, total_amount, paid_amount, status, payment_status)
+       VALUES (?, ?, ?, 'Postpaid Guest', 'postpaid@bfa.com', '+2348000000100', '2026-10-21', '2026-10-23', 2, 80000.00, 0.00, 'CHECKED_IN', 'PAYMENT_PENDING')`,
       [`BFA-TEST-POST-${Date.now().toString(36).toUpperCase()}`, testPropertyId, testApartmentId]
     );
     const postResId = resPost.insertId;
@@ -1370,10 +1379,11 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
           await pool.query(`DELETE FROM journal_lines WHERE journal_entry_id IN (${placeholders})`, jIds);
           await pool.query(`DELETE FROM journal_entries WHERE id IN (${placeholders})`, jIds);
         }
-        await pool.query('DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ?', [rId]);
-        await pool.query('DELETE FROM payment_transactions WHERE reservation_id = ?', [rId]);
-        await pool.query('DELETE FROM reservations WHERE id = ?', [rId]);
+        await pool.query(`DELETE FROM accounting_subledger_posting_records WHERE source_entity_id = ?`, [rId]);
+        await pool.query(`DELETE FROM payment_transactions WHERE reservation_id = ?`, [rId]);
+        await pool.query(`DELETE FROM reservations WHERE id = ?`, [rId]);
       }
     }
   });
 });
+

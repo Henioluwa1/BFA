@@ -12,6 +12,7 @@ const { broadcastOperationalEvent } = require('../../core/socket/socketEmitter')
 const EmployeesRepository = require('../employees/employees.repository');
 const ReceptionistMonitorService = require('../frontOffice/receptionistMonitor.service');
 const FinancialAttributionService = require('../financial/financialAttribution.service');
+const BusinessEventsService = require('../businessEvents/businessEvents.service');
 
 /**
  * Deadlock retry helper with jitter for high-concurrency reservation operations
@@ -32,6 +33,43 @@ async function executeWithDeadlockRetry(operation, maxRetries = 3) {
 }
 
 class ReservationsService {
+  static async deliverBusinessEvent(event) {
+    const payload = typeof event.payload === 'string' ? JSON.parse(event.payload || '{}') : (event.payload || {});
+    const rows = await pool.query(
+      `SELECT r.id, r.reservation_code, r.status, r.check_in_date, r.check_out_date,
+              r.apartment_id, r.property_id, p.name AS property_name,
+              a.unit_name, a.unit_number
+       FROM reservations r
+       JOIN properties p ON p.id = r.property_id
+       LEFT JOIN apartments a ON a.id = r.apartment_id
+       WHERE r.id = ? LIMIT 1`,
+      [payload.reservationId]
+    );
+    const reservation = rows[0];
+    if (!reservation) throw new NotFoundError(`Reservation #${payload.reservationId} not found for business event.`);
+    const recipients = await pool.query(
+      `SELECT id FROM users WHERE status = 'ACTIVE'
+       AND ((role = 'OPERATIONS_MANAGER' AND (property_id IS NULL OR property_id = ?))
+         OR (role IN ('RECEPTIONIST', 'MANAGER') AND property_id = ?))`,
+      [reservation.property_id, reservation.property_id]
+    );
+    const unitLabel = reservation.unit_name || reservation.unit_number || 'unit to be assigned';
+    for (const recipient of recipients) {
+      await NotificationsService.dispatchNotification({
+        recipientId: recipient.id,
+        propertyId: reservation.property_id,
+        title: `NEW RESERVATION — ${reservation.reservation_code}`,
+        message: `${reservation.property_name}, ${unitLabel} · Arrival ${reservation.check_in_date} · Departure ${reservation.check_out_date} · Status ${reservation.status}. Open the reservation to coordinate guest arrival.`,
+        category: 'RESERVATION',
+        priority: 'HIGH',
+        sourceEntityType: 'reservation',
+        sourceEntityId: String(reservation.id),
+        linkUrl: `/app/reservations?reservation=${reservation.id}`,
+        idempotencyKey: `${event.event_key}:notification:${recipient.id}`,
+      });
+    }
+  }
+
   /**
    * Validate the mandatory BFA One-Night Rule
    * Every reservation is strictly one night: check_out_date = check_in_date + 1 day
@@ -503,25 +541,21 @@ class ReservationsService {
         }).catch(() => {});
       }
 
-      // 15. Notifications dispatch (non-blocking)
-      try {
-        await NotificationsService.dispatchNotification({
-          recipientRole: 'STAFF',
-          propertyId: apartment.property_id,
-          title: `Reservation Confirmed: ${reservationCode}`,
-          message: `Dear ${newReservationData.tenant_name}, your reservation at ${apartment.property_name} (Unit ${apartment.unit_number}) for ${checkInDate} is confirmed. Booking Auth Code: ${authCode}`,
-          category: 'RESERVATION',
-          priority: 'HIGH',
-          sourceEntityType: 'reservation',
-          sourceEntityId: reservationId,
-        });
-      } catch (notifErr) {
-        logger.warn('Failed to dispatch reservation notification:', { error: notifErr.message });
-      }
+      await BusinessEventsService.enqueue(conn, {
+        eventKey: `RESERVATION_CREATED:${reservationId}`,
+        eventType: 'RESERVATION_CREATED',
+        ownerModule: 'reservations',
+        entityType: 'reservation',
+        entityId: reservationId,
+        propertyId: apartment.property_id,
+        actorUserId: req?.user?.id || null,
+        payload: { reservationId },
+      });
 
       return reservationId;
     });
 
+    await BusinessEventsService.processPending({ limit: 20 });
     const createdReservation = await ReservationsRepository.findById(reservationId);
     if (createdReservation && !['REJECTED', 'CANCELLED'].includes(createdReservation.status)) {
       try {

@@ -8,10 +8,14 @@
 
 const fs = require('fs');
 const path = require('path');
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
 const config = require('../config');
 const logger = require('../core/logging/logger');
 const { assertTestDatabase, assertLocalTestHost } = require('./databaseGuard');
+
+// PostgreSQL DATE values are calendar dates, not instants. Keep their ISO
+// date-only text representation so local timezone offsets cannot shift the day.
+types.setTypeParser(types.builtins.DATE, (value) => value);
 
 let pgPool = null;
 

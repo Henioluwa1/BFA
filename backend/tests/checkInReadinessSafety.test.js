@@ -42,17 +42,17 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
 
   const cleanupDb = async () => {
     if (createdMaintenanceIds.length > 0) {
-      await pool.query('DELETE FROM maintenance_requests WHERE id IN (?)', [createdMaintenanceIds]);
+      await pool.query(`DELETE FROM maintenance_requests WHERE id IN (?)`, [createdMaintenanceIds]);
       createdMaintenanceIds.length = 0;
     }
     if (createdReservationIds.length > 0) {
-      await pool.query('DELETE FROM reservation_staff_assignments WHERE reservation_id IN (?)', [createdReservationIds]);
-      await pool.query('DELETE FROM reservation_status_history WHERE reservation_id IN (?)', [createdReservationIds]);
-      await pool.query('DELETE FROM operational_evidence_attachments WHERE reservation_id IN (?)', [createdReservationIds]);
-      await pool.query('DELETE FROM payment_receipts WHERE reservation_id IN (?)', [createdReservationIds]);
-      await pool.query('DELETE FROM booking_authentications WHERE reservation_id IN (?)', [createdReservationIds]);
-      await pool.query('DELETE FROM audit_logs WHERE entity_type = "reservation" AND entity_id IN (?)', [createdReservationIds.map(String)]);
-      await pool.query('DELETE FROM reservations WHERE id IN (?)', [createdReservationIds]);
+      await pool.query(`DELETE FROM reservation_staff_assignments WHERE reservation_id IN (?)`, [createdReservationIds]);
+      await pool.query(`DELETE FROM reservation_status_history WHERE reservation_id IN (?)`, [createdReservationIds]);
+      await pool.query(`DELETE FROM operational_evidence_attachments WHERE reservation_id IN (?)`, [createdReservationIds]);
+      await pool.query(`DELETE FROM payment_receipts WHERE reservation_id IN (?)`, [createdReservationIds]);
+      await pool.query(`DELETE FROM booking_authentications WHERE reservation_id IN (?)`, [createdReservationIds]);
+      await pool.query(`DELETE FROM audit_logs WHERE entity_type = 'reservation' AND entity_id IN (?)`, [createdReservationIds.map(String)]);
+      await pool.query(`DELETE FROM reservations WHERE id IN (?)`, [createdReservationIds]);
       createdReservationIds.length = 0;
     }
   };
@@ -114,13 +114,13 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
     // Reset unit states
     if (unitA) {
       await pool.query(
-        'UPDATE apartments SET status = "AVAILABLE", housekeeping_status = "INSPECTED_READY", maintenance_status = "OPERATIONAL" WHERE id = ?',
+        `UPDATE apartments SET status = 'AVAILABLE', housekeeping_status = 'INSPECTED_READY', maintenance_status = 'OPERATIONAL' WHERE id = ?`,
         [unitA.id]
       );
     }
     if (unitB) {
       await pool.query(
-        'UPDATE apartments SET status = "AVAILABLE", housekeeping_status = "INSPECTED_READY", maintenance_status = "OPERATIONAL" WHERE id = ?',
+        `UPDATE apartments SET status = 'AVAILABLE', housekeeping_status = 'INSPECTED_READY', maintenance_status = 'OPERATIONAL' WHERE id = ?`,
         [unitB.id]
       );
     }
@@ -128,10 +128,10 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
 
   beforeEach(async () => {
     // Thoroughly clean test units before each test
-    await pool.query('DELETE FROM maintenance_requests WHERE apartment_id IN (?, ?)', [unitA.id, unitB.id]);
-    await pool.query('DELETE FROM reservations WHERE apartment_id IN (?, ?)', [unitA.id, unitB.id]);
+    await pool.query(`DELETE FROM maintenance_requests WHERE apartment_id IN (?, ?)`, [unitA.id, unitB.id]);
+    await pool.query(`DELETE FROM reservations WHERE apartment_id IN (?, ?)`, [unitA.id, unitB.id]);
     await pool.query(
-      'UPDATE apartments SET status = "AVAILABLE", housekeeping_status = "INSPECTED_READY", maintenance_status = "OPERATIONAL" WHERE id IN (?, ?)',
+      `UPDATE apartments SET status = 'AVAILABLE', housekeeping_status = 'INSPECTED_READY', maintenance_status = 'OPERATIONAL' WHERE id IN (?, ?)`,
       [unitA.id, unitB.id]
     );
   });
@@ -151,14 +151,14 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
       expect(response.body.data?.status).toBe('CHECKED_IN');
 
       // Verify unit occupancy updated
-      const aptRows = await pool.query('SELECT status, housekeeping_status, maintenance_status FROM apartments WHERE id = ?', [unitA.id]);
+      const aptRows = await pool.query(`SELECT status, housekeeping_status, maintenance_status FROM apartments WHERE id = ?`, [unitA.id]);
       expect(aptRows[0].status).toBe('OCCUPIED');
       expect(aptRows[0].housekeeping_status).toBe('INSPECTED_READY');
       expect(aptRows[0].maintenance_status).toBe('OPERATIONAL');
     });
 
     test('TC-01B: Check-in succeeds with legacy occupancy status = READY', async () => {
-      await pool.query('UPDATE apartments SET status = "READY" WHERE id = ?', [unitA.id]);
+      await pool.query(`UPDATE apartments SET status = 'READY' WHERE id = ?`, [unitA.id]);
       const res = await createTestReservation({ apartmentId: unitA.id });
 
       const response = await request(app)
@@ -168,7 +168,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
       expect(response.status).toBe(200);
       expect(response.body.data?.status).toBe('CHECKED_IN');
 
-      const aptRows = await pool.query('SELECT status FROM apartments WHERE id = ?', [unitA.id]);
+      const aptRows = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [unitA.id]);
       expect(aptRows[0].status).toBe('OCCUPIED');
     });
   });
@@ -178,7 +178,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
   // =========================================================================
   describe('Suite 2: Housekeeping Status Negative Tests (TC-02 .. TC-04)', () => {
     test('TC-02: Rejects check-in when housekeeping_status = DIRTY (HTTP 422)', async () => {
-      await pool.query('UPDATE apartments SET housekeeping_status = "DIRTY" WHERE id = ?', [unitA.id]);
+      await pool.query(`UPDATE apartments SET housekeeping_status = 'DIRTY' WHERE id = ?`, [unitA.id]);
       const res = await createTestReservation({ apartmentId: unitA.id });
 
       const response = await request(app)
@@ -189,12 +189,12 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
       expect(getMsg(response)).toMatch(/housekeeping status is 'DIRTY'/i);
 
       // Verify reservation was NOT checked in
-      const rRows = await pool.query('SELECT status FROM reservations WHERE id = ?', [res.id]);
+      const rRows = await pool.query(`SELECT status FROM reservations WHERE id = ?`, [res.id]);
       expect(rRows[0].status).toBe('CONFIRMED');
     });
 
     test('TC-03: Rejects check-in when housekeeping_status = CLEANING_IN_PROGRESS (HTTP 422)', async () => {
-      await pool.query('UPDATE apartments SET housekeeping_status = "CLEANING_IN_PROGRESS" WHERE id = ?', [unitA.id]);
+      await pool.query(`UPDATE apartments SET housekeeping_status = 'CLEANING_IN_PROGRESS' WHERE id = ?`, [unitA.id]);
       const res = await createTestReservation({ apartmentId: unitA.id });
 
       const response = await request(app)
@@ -206,7 +206,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
     });
 
     test('TC-04: Rejects check-in when housekeeping_status = CLEANED (pending inspection) (HTTP 422)', async () => {
-      await pool.query('UPDATE apartments SET housekeeping_status = "CLEANED" WHERE id = ?', [unitA.id]);
+      await pool.query(`UPDATE apartments SET housekeeping_status = 'CLEANED' WHERE id = ?`, [unitA.id]);
       const res = await createTestReservation({ apartmentId: unitA.id });
 
       const response = await request(app)
@@ -223,7 +223,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
   // =========================================================================
   describe('Suite 3: Maintenance Status & Blocking Ticket Negative Tests (TC-05 .. TC-08)', () => {
     test('TC-05: Rejects check-in when maintenance_status = UNDER_REPAIR (HTTP 409)', async () => {
-      await pool.query('UPDATE apartments SET maintenance_status = "UNDER_REPAIR" WHERE id = ?', [unitA.id]);
+      await pool.query(`UPDATE apartments SET maintenance_status = 'UNDER_REPAIR' WHERE id = ?`, [unitA.id]);
       const res = await createTestReservation({ apartmentId: unitA.id });
 
       const response = await request(app)
@@ -235,7 +235,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
     });
 
     test('TC-06: Rejects check-in when maintenance_status = INSPECTION_REQUIRED (HTTP 409)', async () => {
-      await pool.query('UPDATE apartments SET maintenance_status = "INSPECTION_REQUIRED" WHERE id = ?', [unitA.id]);
+      await pool.query(`UPDATE apartments SET maintenance_status = 'INSPECTION_REQUIRED' WHERE id = ?`, [unitA.id]);
       const res = await createTestReservation({ apartmentId: unitA.id });
 
       const response = await request(app)
@@ -247,7 +247,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
     });
 
     test('TC-07: Rejects check-in when maintenance_status = OUT_OF_ORDER (HTTP 409)', async () => {
-      await pool.query('UPDATE apartments SET maintenance_status = "OUT_OF_ORDER" WHERE id = ?', [unitA.id]);
+      await pool.query(`UPDATE apartments SET maintenance_status = 'OUT_OF_ORDER' WHERE id = ?`, [unitA.id]);
       const res = await createTestReservation({ apartmentId: unitA.id });
 
       const response = await request(app)
@@ -285,7 +285,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
   // =========================================================================
   describe('Suite 4: Occupancy Allowlist & Fail-Closed Guards (TC-09 .. TC-10)', () => {
     test('TC-09: Rejects check-in when unit status is OCCUPIED (HTTP 409)', async () => {
-      await pool.query('UPDATE apartments SET status = "OCCUPIED" WHERE id = ?', [unitA.id]);
+      await pool.query(`UPDATE apartments SET status = 'OCCUPIED' WHERE id = ?`, [unitA.id]);
       const res = await createTestReservation({ apartmentId: unitA.id });
 
       const response = await request(app)
@@ -297,7 +297,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
     });
 
     test('TC-10A: Rejects check-in when unit status is MAINTENANCE (HTTP 409)', async () => {
-      await pool.query('UPDATE apartments SET status = "MAINTENANCE" WHERE id = ?', [unitA.id]);
+      await pool.query(`UPDATE apartments SET status = 'MAINTENANCE' WHERE id = ?`, [unitA.id]);
       const res = await createTestReservation({ apartmentId: unitA.id });
 
       const response = await request(app)
@@ -309,7 +309,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
     });
 
     test('TC-10B: Rejects check-in when unit status is BLOCKED (HTTP 409)', async () => {
-      await pool.query('UPDATE apartments SET status = "BLOCKED" WHERE id = ?', [unitA.id]);
+      await pool.query(`UPDATE apartments SET status = 'BLOCKED' WHERE id = ?`, [unitA.id]);
       const res = await createTestReservation({ apartmentId: unitA.id });
 
       const response = await request(app)
@@ -321,7 +321,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
     });
 
     test('TC-10C: Rejects check-in on unknown occupancy status (fail closed HTTP 422)', async () => {
-      await pool.query('UPDATE apartments SET status = "UNKNOWN_CUSTOM_STATUS" WHERE id = ?', [unitA.id]);
+      await pool.query(`UPDATE apartments SET status = 'UNKNOWN_CUSTOM_STATUS' WHERE id = ?`, [unitA.id]);
       const res = await createTestReservation({ apartmentId: unitA.id });
 
       const response = await request(app)
@@ -395,7 +395,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
       expect([409, 422]).toContain(statuses[1]);
 
       // Assert apartment is OCCUPIED
-      const aptRows = await pool.query('SELECT status FROM apartments WHERE id = ?', [unitA.id]);
+      const aptRows = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [unitA.id]);
       expect(aptRows[0].status).toBe('OCCUPIED');
     });
 
@@ -442,7 +442,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
       }
 
       // Assert that the apartment status is coherent: either OCCUPIED or MAINTENANCE (never corrupted)
-      const aptRows = await pool.query('SELECT status, maintenance_status FROM apartments WHERE id = ?', [unitA.id]);
+      const aptRows = await pool.query(`SELECT status, maintenance_status FROM apartments WHERE id = ?`, [unitA.id]);
       expect(['OCCUPIED', 'MAINTENANCE']).toContain(aptRows[0].status);
 
       // If check-in succeeded (status 200), unit must be OCCUPIED
@@ -519,7 +519,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
         checkInDate: new Date().toISOString().slice(0, 10),
         checkOutDate: '2028-12-31',
       });
-      await pool.query('UPDATE apartments SET status = "OCCUPIED" WHERE id = ?', [unitA.id]);
+      await pool.query(`UPDATE apartments SET status = 'OCCUPIED' WHERE id = ?`, [unitA.id]);
 
       // Step 3: Resolve the maintenance ticket
       await MaintenanceService.resolveIssue(
@@ -533,7 +533,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
       );
 
       // Step 4: Verify that the unit remains OCCUPIED and was NOT demoted to CLEANING!
-      const aptRows = await pool.query('SELECT status, maintenance_status FROM apartments WHERE id = ?', [unitA.id]);
+      const aptRows = await pool.query(`SELECT status, maintenance_status FROM apartments WHERE id = ?`, [unitA.id]);
       expect(aptRows[0].status).toBe('OCCUPIED');
       expect(aptRows[0].maintenance_status).toBe('OPERATIONAL');
     });
@@ -568,9 +568,9 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
         ReservationsService.checkInReservation(res1.id, { user: receptionistUser }),
       ]);
 
-      const aptRows = await pool.query('SELECT status FROM apartments WHERE id = ?', [unitA.id]);
-      const res1Rows = await pool.query('SELECT status FROM reservations WHERE id = ?', [res1.id]);
-      const res2Rows = await pool.query('SELECT status FROM reservations WHERE id = ?', [res2.id]);
+      const aptRows = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [unitA.id]);
+      const res1Rows = await pool.query(`SELECT status FROM reservations WHERE id = ?`, [res1.id]);
+      const res2Rows = await pool.query(`SELECT status FROM reservations WHERE id = ?`, [res2.id]);
 
       const res1Status = res1Rows[0].status;
       const res2Status = res2Rows[0].status;
@@ -607,7 +607,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
       createdMaintenanceIds.push(mnt.id);
 
       // Verify unitA is still AVAILABLE & OPERATIONAL
-      let apt = (await pool.query('SELECT status, maintenance_status FROM apartments WHERE id = ?', [unitA.id]))[0];
+      let apt = (await pool.query(`SELECT status, maintenance_status FROM apartments WHERE id = ?`, [unitA.id]))[0];
       expect(apt.status).toBe('AVAILABLE');
       expect(apt.maintenance_status).toBe('OPERATIONAL');
 
@@ -629,8 +629,8 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
 
       expect(updateResult.status).toBe('fulfilled');
 
-      apt = (await pool.query('SELECT status, maintenance_status FROM apartments WHERE id = ?', [unitA.id]))[0];
-      const mntRow = (await pool.query('SELECT priority, blocking_unit FROM maintenance_requests WHERE id = ?', [mnt.id]))[0];
+      apt = (await pool.query(`SELECT status, maintenance_status FROM apartments WHERE id = ?`, [unitA.id]))[0];
+      const mntRow = (await pool.query(`SELECT priority, blocking_unit FROM maintenance_requests WHERE id = ?`, [mnt.id]))[0];
       expect(mntRow.priority).toBe('CRITICAL');
 
       if (checkInResult.status === 'fulfilled') {
@@ -675,8 +675,8 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
       ]);
 
       expect(updateResult.status).toBe('fulfilled');
-      const apt = (await pool.query('SELECT status, maintenance_status FROM apartments WHERE id = ?', [unitA.id]))[0];
-      const mntRow = (await pool.query('SELECT blocking_unit FROM maintenance_requests WHERE id = ?', [mnt.id]))[0];
+      const apt = (await pool.query(`SELECT status, maintenance_status FROM apartments WHERE id = ?`, [unitA.id]))[0];
+      const mntRow = (await pool.query(`SELECT blocking_unit FROM maintenance_requests WHERE id = ?`, [mnt.id]))[0];
       expect(mntRow.blocking_unit).toBe(1);
 
       if (checkInResult.status === 'fulfilled') {
@@ -704,7 +704,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
       );
       createdMaintenanceIds.push(mnt.id);
 
-      let apt = (await pool.query('SELECT status, maintenance_status FROM apartments WHERE id = ?', [unitA.id]))[0];
+      let apt = (await pool.query(`SELECT status, maintenance_status FROM apartments WHERE id = ?`, [unitA.id]))[0];
       expect(apt.status).toBe('MAINTENANCE');
       expect(apt.maintenance_status).toBe('UNDER_REPAIR');
 
@@ -734,7 +734,7 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
 
       expect(resolveResult.status).toBe('fulfilled');
 
-      apt = (await pool.query('SELECT status, housekeeping_status, maintenance_status FROM apartments WHERE id = ?', [unitA.id]))[0];
+      apt = (await pool.query(`SELECT status, housekeeping_status, maintenance_status FROM apartments WHERE id = ?`, [unitA.id]))[0];
       expect(apt.maintenance_status).toBe('OPERATIONAL');
 
       if (checkInResult.status === 'rejected') {
@@ -776,10 +776,10 @@ describe('Stage 2.6A: Atomic Check-In & Concurrency Hardening Suite', () => {
         expect(result.checked_in_at).toBeTruthy();
 
         // Verify in database directly that transaction committed successfully
-        const [dbRes] = await pool.query('SELECT status FROM reservations WHERE id = ?', [res.id]);
+        const [dbRes] = await pool.query(`SELECT status FROM reservations WHERE id = ?`, [res.id]);
         expect(dbRes.status).toBe('CHECKED_IN');
 
-        const [dbApt] = await pool.query('SELECT status FROM apartments WHERE id = ?', [unitA.id]);
+        const [dbApt] = await pool.query(`SELECT status FROM apartments WHERE id = ?`, [unitA.id]);
         expect(dbApt.status).toBe('OCCUPIED');
       } finally {
         findByIdSpy.mockRestore();
