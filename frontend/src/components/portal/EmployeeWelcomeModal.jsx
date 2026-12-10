@@ -45,7 +45,7 @@ export default function EmployeeWelcomeModal() {
 
   const handleCompleteNow = () => {
     setVisible(false);
-    navigate('/app/my-profile');
+    navigate('/app/my-profile', { state: { openProfileCompletion: true } });
   };
 
   const handleLater = async () => {

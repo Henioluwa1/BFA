@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
@@ -13,6 +13,7 @@ import { useToast } from '../../context/ToastContext';
 export default function EmployeeProfilePage({ isSelf = false, isSelfService = false }) {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const { addToast } = useToast();
   const effectiveIsSelf = Boolean(isSelf || isSelfService || !id || id === 'me');
@@ -191,6 +192,13 @@ export default function EmployeeProfilePage({ isSelf = false, isSelfService = fa
   useEffect(() => {
     fetchProfile();
   }, [id, effectiveIsSelf]);
+
+  useEffect(() => {
+    if (location.state?.openProfileCompletion && employee) {
+      setIsEditPersonalOpen(true);
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.state, employee]);
 
   // Handle Photo Selection
   const handlePhotoFileChange = (e) => {
