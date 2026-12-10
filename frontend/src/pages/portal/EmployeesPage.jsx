@@ -5,7 +5,7 @@ import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import Table from '../../components/ui/Table';
 import Modal, { ConfirmationModal } from '../../components/ui/Modal';
-import { employeeService, propertyService } from '../../services/api';
+import { employeeService, propertyService, userService } from '../../services/api';
 import { useProperty } from '../../context/PropertyContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -85,6 +85,7 @@ export default function EmployeesPage() {
     qualifications: '',
     skills: '',
     bio_notes: '',
+    new_role: 'MANAGER',
   };
   const [form, setForm] = useState(initialForm);
 
@@ -166,6 +167,7 @@ export default function EmployeesPage() {
       qualifications: emp.qualifications || '',
       skills: emp.skills || '',
       bio_notes: emp.bio_notes || '',
+      new_role: emp.user_role || 'MANAGER',
     });
     setIsEmployeeModalOpen(true);
   };
@@ -198,8 +200,12 @@ export default function EmployeesPage() {
         });
         addToast(`Employee onboarding request for '${form.first_name} ${form.last_name}' submitted for Admin approval.`, 'success');
       } else {
-        await employeeService.create(payload);
-        addToast(`Employee '${form.first_name} ${form.last_name}' registered successfully.`, 'success');
+        await userService.create({
+          name: `${form.first_name} ${form.last_name}`.trim(),
+          role: form.new_role,
+          property_id: payload.property_id,
+        });
+        addToast(`User '${form.first_name} ${form.last_name}' registered successfully.`, 'success');
       }
 
       setIsEmployeeModalOpen(false);
@@ -714,7 +720,37 @@ export default function EmployeesPage() {
           </div>
         }
       >
-        <form onSubmit={handleSaveEmployee} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        {!isEditMode && !isManagerSubmitter && (
+          <form onSubmit={handleSaveEmployee} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Create the account with only the essentials. BFA will generate the username and temporary password; the user completes the rest of their profile after first login.
+            </p>
+            <div className="form-group">
+              <label className="form-label">Full Name *</label>
+              <input type="text" required className="form-control" value={`${form.first_name}${form.last_name ? ` ${form.last_name}` : ''}`} onChange={(e) => { const parts = e.target.value.trimStart().split(/\s+/); setForm({ ...form, first_name: parts.shift() || '', last_name: parts.join(' ') }); }} placeholder="e.g. Yemi Alade" autoComplete="name" />
+            </div>
+            <div className="form-grid-2">
+              <div className="form-group">
+                <label className="form-label">Role *</label>
+                <select className="form-select" value={form.new_role} onChange={(e) => setForm({ ...form, new_role: e.target.value })}>
+                  {String(user?.role || '').toUpperCase() === 'OWNER' && <><option value="ADMIN">Admin</option><option value="MANAGER">Manager</option></>}
+                  {String(user?.role || '').toUpperCase() !== 'OWNER' && <><option value="MANAGER">Manager</option><option value="RECEPTIONIST">Receptionist</option><option value="STAFF">Staff</option><option value="AGENT">Agent</option></>}
+                </select>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Property Scope</label>
+                <select className="form-select" value={form.property_id} onChange={(e) => setForm({ ...form, property_id: e.target.value })}>
+                  <option value="">Global / Unassigned</option>
+                  {properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div style={{ padding: '0.75rem', borderRadius: 8, background: 'var(--bg-secondary)', color: 'var(--text-secondary)', fontSize: '0.84rem' }}>
+              Username will be generated as <strong>firstname.lastname@bfa.com</strong>. A temporary password will be shown after successful creation.
+            </div>
+          </form>
+        )}
+        <form onSubmit={handleSaveEmployee} style={{ display: !isEditMode && !isManagerSubmitter ? 'none' : 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           {/* Section 1: Core Identity */}
           <div className="form-section">
             <span className="form-section-title">
