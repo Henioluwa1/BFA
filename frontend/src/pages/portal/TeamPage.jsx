@@ -63,6 +63,7 @@ export default function TeamPage() {
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
   const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(currentUser?.role);
   const canCreateUsers = ['OWNER', 'SUPER_ADMIN'].includes(currentUser?.role);
+  const canDeleteOwners = currentUser?.role === 'SUPER_ADMIN';
 
   const [activeTab, setActiveTab] = useState('users'); // 'users' | 'roles'
   const [users, setUsers] = useState([]);
@@ -195,6 +196,20 @@ export default function TeamPage() {
       await loadData();
       const serverMessage = err.response?.data?.message || err.response?.data?.error?.message;
       addToast(serverMessage || err.message || 'Operation failed.', 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleDeleteOwner = async (user) => {
+    if (!window.confirm(`Delete Owner profile ${user.name} (${user.email})?`)) return;
+    setActionLoading(true);
+    try {
+      await userService.deleteOwner(user.id);
+      addToast('Owner profile deleted successfully.', 'success');
+      await loadData();
+    } catch (err) {
+      addToast(err.response?.data?.error?.message || err.response?.data?.message || err.message || 'Owner deletion failed.', 'error');
     } finally {
       setActionLoading(false);
     }
@@ -398,6 +413,11 @@ export default function TeamPage() {
                           <Button size="sm" variant="secondary" onClick={() => handleOpenEdit(u)}>
                             ✏️ Edit
                           </Button>
+                          {canDeleteOwners && u.role === 'OWNER' && (
+                            <Button size="sm" variant="danger" onClick={() => handleDeleteOwner(u)} disabled={actionLoading}>
+                              🗑️ Delete Owner
+                            </Button>
+                          )}
                         </td>
                       )}
                     </tr>

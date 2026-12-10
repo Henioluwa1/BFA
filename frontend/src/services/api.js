@@ -754,6 +754,7 @@ export const userService = {
   getById: (id) => api.get(`/users/${id}`),
   create: (data) => api.post('/users', data),
   update: (id, data) => api.put(`/users/${id}`, data),
+  deleteOwner: (id) => api.delete(`/users/${id}`),
   getRoles: () => api.get('/users/roles'),
 };
 

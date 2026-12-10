@@ -13,5 +13,6 @@ router.get('/', requireRoles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OWNER'), UsersC
 router.post('/', requireRoles('SUPER_ADMIN', 'OWNER'), UsersController.createUser);
 router.get('/:id', requireRoles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OWNER'), UsersController.getUserById);
 router.put('/:id', requireRoles('SUPER_ADMIN', 'ADMIN'), UsersController.updateUser);
+router.delete('/:id', requireRoles('SUPER_ADMIN'), UsersController.deleteOwner);
 
 module.exports = router;

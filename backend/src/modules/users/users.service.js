@@ -58,6 +58,22 @@ const SYSTEM_ROLES = [
 ];
 
 class UsersService {
+  static async deleteOwner(id, caller = null, req = null) {
+    if (String(caller?.role || '').toUpperCase() !== 'SUPER_ADMIN') {
+      throw new ForbiddenError('Only Super Admin may delete an Owner profile.');
+    }
+    const existing = await this.getUserById(id);
+    if (existing.role !== 'OWNER') {
+      throw new ValidationError('This action is restricted to Owner profiles.');
+    }
+    await pool.query('DELETE FROM users WHERE id = ?', [id]);
+    try {
+      await auditService.log({ actorId: caller.id, actorEmail: caller.email, actorRole: caller.role, action: 'USER_DELETED', entityType: 'user', entityId: String(id), oldValues: existing, newValues: null, requestId: req?.id, ipAddress: req?.ip, userAgent: req?.get ? req.get('user-agent') : null });
+    } catch (auditError) {
+      console.error('[UsersService] USER_DELETED audit failed:', auditError.message);
+    }
+    return { id: Number(id), deleted: true, email: existing.email, role: existing.role };
+  }
   /**
    * List users with property filtering and permission scoping
    */

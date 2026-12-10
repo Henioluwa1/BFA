@@ -50,6 +50,15 @@ class UsersController {
     }
   }
 
+  static async deleteOwner(req, res, next) {
+    try {
+      const data = await UsersService.deleteOwner(req.params.id, req.user, req);
+      return ApiResponse.success(res, { message: 'Owner profile deleted successfully.', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async getRoles(req, res, next) {
     try {
       const roles = UsersService.getRoles();
