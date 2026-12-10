@@ -156,7 +156,8 @@ class UsersService {
     const rawRole = role.toUpperCase();
     const cleanRole = rawRole;
 
-    if (caller?.role === 'SUPER_ADMIN' && cleanRole !== 'OWNER') {
+    const callerRole = String(caller?.role || '').toUpperCase();
+    if (callerRole === 'SUPER_ADMIN' && cleanRole !== 'OWNER') {
       throw new ForbiddenError('Super Admin may create only the Owner account.');
     }
 
@@ -175,7 +176,7 @@ class UsersService {
     }
 
     // Role elevation safety: Only SUPER_ADMIN can create another SUPER_ADMIN, ADMIN, or OWNER
-    if (['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(cleanRole) && caller && caller.role !== 'SUPER_ADMIN') {
+    if (['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(cleanRole) && caller && callerRole !== 'SUPER_ADMIN') {
       throw new ForbiddenError('Only Super Admin is authorized to grant administrative or owner authority.');
     }
 
@@ -187,7 +188,11 @@ class UsersService {
       [name.trim(), cleanEmail, passwordHash, cleanRole, property_id || null, status]
     );
 
-    const created = await this.getUserById(result.insertId);
+    const createdId = result.insertId ?? result.rows?.[0]?.id;
+    if (!createdId) {
+      throw new ConflictError('User was created but its identifier could not be confirmed. Please refresh and verify the Team list.');
+    }
+    const created = await this.getUserById(createdId);
 
     // Audit log
     await auditService.log({
