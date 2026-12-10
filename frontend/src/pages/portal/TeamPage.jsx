@@ -60,10 +60,11 @@ export default function TeamPage() {
   const { user: currentUser } = useAuth();
   const { properties, activePropertyId } = useProperty();
   const { addToast } = useToast();
-  const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
-  const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(currentUser?.role);
-  const canCreateUsers = ['OWNER', 'SUPER_ADMIN', 'ADMIN', 'MANAGER'].includes(currentUser?.role);
-  const canDeleteOwners = currentUser?.role === 'SUPER_ADMIN';
+  const currentRole = String(currentUser?.role || '').toUpperCase();
+  const isSuperAdmin = currentRole === 'SUPER_ADMIN';
+  const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(currentRole);
+  const canCreateUsers = ['OWNER', 'SUPER_ADMIN', 'ADMIN', 'MANAGER'].includes(currentRole);
+  const canDeleteOwners = currentRole === 'SUPER_ADMIN';
 
   const [activeTab, setActiveTab] = useState('users'); // 'users' | 'roles'
   const [users, setUsers] = useState([]);
@@ -134,7 +135,7 @@ export default function TeamPage() {
       name: '',
       email: '',
       password: '',
-      role: currentUser?.role === 'SUPER_ADMIN' ? 'OWNER' : 'STAFF',
+      role: currentRole === 'SUPER_ADMIN' ? 'OWNER' : currentRole === 'OWNER' ? 'ADMIN' : 'STAFF',
       property_id: propertyFilter !== 'all' ? propertyFilter : '',
       status: 'ACTIVE',
     });
@@ -174,7 +175,7 @@ export default function TeamPage() {
         });
         addToast(`User ${form.name} updated successfully.`, 'success');
       } else {
-        const requestedRole = currentUser?.role === 'SUPER_ADMIN' ? 'OWNER' : form.role;
+        const requestedRole = currentRole === 'SUPER_ADMIN' ? 'OWNER' : currentRole === 'OWNER' ? form.role : form.role;
         const createdResponse = await userService.create({
           name: form.name.trim(),
           email: form.email.trim(),
@@ -576,7 +577,7 @@ export default function TeamPage() {
                   >
                     {isSuperAdmin ? (
                       <option value="OWNER">🏛️ Property Owner (Single Owner Sovereign)</option>
-                    ) : currentUser?.role === 'OWNER' ? (
+                    ) : currentRole === 'OWNER' ? (
                       <>
                         <option value="ADMIN">⚙️ System Admin (Business & Staff Admin)</option>
                         <option value="MANAGER">🏢 Property Manager (Operational Supervision)</option>
