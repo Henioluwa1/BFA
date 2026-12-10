@@ -16,6 +16,13 @@ export default function EmployeeWelcomeModal() {
     const sessionKey = `bfa_welcome_dismissed_${user.id}`;
     if (sessionStorage.getItem(sessionKey) === '1') return;
 
+    // Newly provisioned users receive the welcome message immediately after
+    // authentication, even before an employee profile record exists.
+    if (user.needsOnboarding) {
+      setCompletion({ showWelcomePopup: true, percentage: 0 });
+      setVisible(true);
+    }
+
     employeeService
       .getMyProfile()
       .then((res) => {
