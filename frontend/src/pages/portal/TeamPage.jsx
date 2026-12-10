@@ -176,11 +176,12 @@ export default function TeamPage() {
         });
         addToast(`User ${form.name} updated successfully.`, 'success');
       } else {
+        const requestedRole = currentUser?.role === 'SUPER_ADMIN' ? 'OWNER' : form.role;
         await userService.create({
           name: form.name.trim(),
           email: form.email.trim(),
           password: form.password,
-          role: form.role,
+          role: requestedRole,
           property_id: form.property_id ? parseInt(form.property_id, 10) : null,
           status: form.status,
         });
