@@ -156,6 +156,10 @@ class UsersService {
     const rawRole = role.toUpperCase();
     const cleanRole = rawRole;
 
+    if (caller?.role === 'SUPER_ADMIN' && cleanRole !== 'OWNER') {
+      throw new ForbiddenError('Super Admin may create only the Owner account.');
+    }
+
     // Check email uniqueness
     const existing = await pool.query('SELECT id FROM users WHERE email = ? LIMIT 1', [cleanEmail]);
     if (existing.length > 0) {

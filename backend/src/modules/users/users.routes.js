@@ -9,9 +9,8 @@ router.get('/roles', requireRoles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OWNER'), U
 
 // User administration
 router.get('/', requireRoles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OWNER'), UsersController.listUsers);
-// Only the business Owner may create system users. Technical/admin roles may
-// administer existing records but cannot provision new identities.
-router.post('/', requireRoles('OWNER'), UsersController.createUser);
+// Owners provision staff; Super Admin may provision only the single Owner.
+router.post('/', requireRoles('SUPER_ADMIN', 'OWNER'), UsersController.createUser);
 router.get('/:id', requireRoles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OWNER'), UsersController.getUserById);
 router.put('/:id', requireRoles('SUPER_ADMIN', 'ADMIN'), UsersController.updateUser);
 

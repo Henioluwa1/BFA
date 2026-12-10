@@ -62,7 +62,7 @@ export default function TeamPage() {
   const { addToast } = useToast();
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
   const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(currentUser?.role);
-  const canCreateUsers = currentUser?.role === 'OWNER';
+  const canCreateUsers = ['OWNER', 'SUPER_ADMIN'].includes(currentUser?.role);
 
   const [activeTab, setActiveTab] = useState('users'); // 'users' | 'roles'
   const [users, setUsers] = useState([]);
@@ -132,7 +132,7 @@ export default function TeamPage() {
       name: '',
       email: '',
       password: '',
-      role: 'STAFF',
+      role: currentUser?.role === 'SUPER_ADMIN' ? 'OWNER' : 'STAFF',
       property_id: propertyFilter !== 'all' ? propertyFilter : '',
       status: 'ACTIVE',
     });
@@ -541,13 +541,16 @@ export default function TeamPage() {
                     onChange={(e) => setForm({ ...form, role: e.target.value })}
                     disabled={selectedUser?.id === 1}
                   >
-                    {isSuperAdmin && <option value="SUPER_ADMIN">👑 Super Admin (Technical Platform Admin)</option>}
-                    {isSuperAdmin && <option value="OWNER">🏛️ Property Owner (Single Owner Sovereign)</option>}
-                    {isSuperAdmin && <option value="ADMIN">⚙️ System Admin (Business & Staff Admin)</option>}
-                    <option value="MANAGER">🏢 Property Manager (Operational Supervision)</option>
-                    <option value="RECEPTIONIST">🛎️ Receptionist (Front Desk & Check-In)</option>
-                    <option value="STAFF">🧹 Operations Staff (Housekeeping & Maintenance)</option>
-                    <option value="AGENT">🤝 Booking Agent (Referral Partner)</option>
+                    {isSuperAdmin ? (
+                      <option value="OWNER">🏛️ Property Owner (Single Owner Sovereign)</option>
+                    ) : (
+                      <>
+                        <option value="MANAGER">🏢 Property Manager (Operational Supervision)</option>
+                        <option value="RECEPTIONIST">🛎️ Receptionist (Front Desk & Check-In)</option>
+                        <option value="STAFF">🧹 Operations Staff (Housekeeping & Maintenance)</option>
+                        <option value="AGENT">🤝 Booking Agent (Referral Partner)</option>
+                      </>
+                    )}
                   </select>
                   {!isSuperAdmin && (
                     <div style={{ marginTop: '0.35rem', fontSize: '0.78rem', color: '#64748b' }}>
