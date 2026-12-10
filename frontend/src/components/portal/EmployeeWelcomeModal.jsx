@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, UserCheck, ArrowRight, X } from 'lucide-react';
+import { Sparkles, UserCheck, ArrowRight } from 'lucide-react';
 import { employeeService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
@@ -115,20 +115,6 @@ export default function EmployeeWelcomeModal() {
               </h2>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleLater}
-            aria-label="Close welcome dialog"
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'rgba(255,255,255,0.6)',
-              cursor: 'pointer',
-              padding: '4px',
-            }}
-          >
-            <X size={18} />
-          </button>
         </div>
 
         <p style={{ margin: '14px 0 12px', fontSize: '0.92rem', lineHeight: 1.55, color: 'rgba(241, 245, 249, 0.88)' }}>
