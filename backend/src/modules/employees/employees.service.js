@@ -625,7 +625,7 @@ class EmployeesService {
         email: u.email,
         phone: '',
         photo_url: u.photo_url || null,
-        department: ['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(u.role) ? 'EXECUTIVE' : 'ADMINISTRATION',
+        department: ['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(u.role) ? 'EXECUTIVE' : 'OPERATIONS',
         job_title: (u.role || 'USER').replace(/_/g, ' '),
         employment_status: u.status || 'ACTIVE',
         property_id: u.property_id,
