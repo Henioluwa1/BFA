@@ -28,8 +28,14 @@ export default function Modal({
 }) {
   const modalRef = useRef(null);
   const previousActiveElement = useRef(null);
+  const onCloseRef = useRef(onClose);
   const titleId = useId();
   const descId = useId();
+
+  // Keep the latest callback without restarting the focus-trap effect on
+  // every parent render. Restarting it caused focus to jump out of inputs
+  // after each keystroke when callers passed an inline onClose handler.
+  onCloseRef.current = onClose;
 
   const sub = subtitle || description;
 
@@ -67,7 +73,7 @@ export default function Modal({
       // Escape key
       if (e.key === 'Escape' && !preventEscapeClose) {
         e.stopPropagation();
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
 
@@ -115,7 +121,7 @@ export default function Modal({
         } catch (_) {}
       }
     };
-  }, [isOpen, onClose, preventEscapeClose]);
+  }, [isOpen, preventEscapeClose]);
 
   if (!isOpen) return null;
 
