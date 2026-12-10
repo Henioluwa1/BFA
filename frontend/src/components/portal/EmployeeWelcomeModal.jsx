@@ -166,22 +166,6 @@ export default function EmployeeWelcomeModal() {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'flex-end' }}>
           <button
             type="button"
-            onClick={handleLater}
-            style={{
-              padding: '10px 16px',
-              borderRadius: '10px',
-              border: '1px solid rgba(255,255,255,0.18)',
-              background: 'rgba(255,255,255,0.06)',
-              color: '#e2e8f0',
-              fontSize: '0.86rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            Complete Later
-          </button>
-          <button
-            type="button"
             onClick={handleCompleteNow}
             style={{
               display: 'inline-flex',
