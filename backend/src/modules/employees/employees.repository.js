@@ -283,13 +283,21 @@ class EmployeesRepository {
    */
   static async upsertProfile(employeeId, data, conn = null) {
     const executor = conn || pool;
-    const sql = `
-      INSERT INTO employee_profiles (
-        employee_id, date_of_birth, gender, address, city, state, postal_code,
-        emergency_contact_name, emergency_contact_phone, emergency_contact_relation,
-        qualifications, skills, bio_notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON DUPLICATE KEY UPDATE
+    const conflictClause = pool.isPostgres()
+      ? `ON CONFLICT (employee_id) DO UPDATE SET
+        date_of_birth = EXCLUDED.date_of_birth,
+        gender = EXCLUDED.gender,
+        address = EXCLUDED.address,
+        city = EXCLUDED.city,
+        state = EXCLUDED.state,
+        postal_code = EXCLUDED.postal_code,
+        emergency_contact_name = EXCLUDED.emergency_contact_name,
+        emergency_contact_phone = EXCLUDED.emergency_contact_phone,
+        emergency_contact_relation = EXCLUDED.emergency_contact_relation,
+        qualifications = EXCLUDED.qualifications,
+        skills = EXCLUDED.skills,
+        bio_notes = EXCLUDED.bio_notes`
+      : `ON DUPLICATE KEY UPDATE
         date_of_birth = VALUES(date_of_birth),
         gender = VALUES(gender),
         address = VALUES(address),
@@ -301,7 +309,14 @@ class EmployeesRepository {
         emergency_contact_relation = VALUES(emergency_contact_relation),
         qualifications = VALUES(qualifications),
         skills = VALUES(skills),
-        bio_notes = VALUES(bio_notes)
+        bio_notes = VALUES(bio_notes)`;
+    const sql = `
+      INSERT INTO employee_profiles (
+        employee_id, date_of_birth, gender, address, city, state, postal_code,
+        emergency_contact_name, emergency_contact_phone, emergency_contact_relation,
+        qualifications, skills, bio_notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ${conflictClause}
     `;
     const params = [
       employeeId,
