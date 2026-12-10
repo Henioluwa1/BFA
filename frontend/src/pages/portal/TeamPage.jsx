@@ -62,7 +62,7 @@ export default function TeamPage() {
   const { addToast } = useToast();
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
   const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(currentUser?.role);
-  const canCreateUsers = ['OWNER', 'SUPER_ADMIN'].includes(currentUser?.role);
+  const canCreateUsers = ['OWNER', 'SUPER_ADMIN', 'ADMIN', 'MANAGER'].includes(currentUser?.role);
   const canDeleteOwners = currentUser?.role === 'SUPER_ADMIN';
 
   const [activeTab, setActiveTab] = useState('users'); // 'users' | 'roles'
@@ -568,6 +568,11 @@ export default function TeamPage() {
                   >
                     {isSuperAdmin ? (
                       <option value="OWNER">🏛️ Property Owner (Single Owner Sovereign)</option>
+                    ) : currentUser?.role === 'OWNER' ? (
+                      <>
+                        <option value="ADMIN">⚙️ System Admin (Business & Staff Admin)</option>
+                        <option value="MANAGER">🏢 Property Manager (Operational Supervision)</option>
+                      </>
                     ) : (
                       <>
                         <option value="MANAGER">🏢 Property Manager (Operational Supervision)</option>

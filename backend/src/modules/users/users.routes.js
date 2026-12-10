@@ -10,7 +10,7 @@ router.get('/roles', requireRoles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OWNER'), U
 // User administration
 router.get('/', requireRoles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OWNER'), UsersController.listUsers);
 // Owners provision staff; Super Admin may provision only the single Owner.
-router.post('/', requireRoles('SUPER_ADMIN', 'OWNER'), UsersController.createUser);
+router.post('/', requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER'), UsersController.createUser);
 router.get('/:id', requireRoles('SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OWNER'), UsersController.getUserById);
 router.put('/:id', requireRoles('SUPER_ADMIN', 'ADMIN'), UsersController.updateUser);
 router.delete('/:id', requireRoles('SUPER_ADMIN'), UsersController.deleteOwner);

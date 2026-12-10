@@ -176,6 +176,12 @@ class UsersService {
     if (callerRole === 'SUPER_ADMIN' && cleanRole !== 'OWNER') {
       throw new ForbiddenError('Super Admin may create only the Owner account.');
     }
+    if (callerRole === 'OWNER' && !['ADMIN', 'MANAGER'].includes(cleanRole)) {
+      throw new ForbiddenError('Owner may create only Admin and Manager accounts.');
+    }
+    if (['ADMIN', 'MANAGER'].includes(callerRole) && ['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(cleanRole)) {
+      throw new ForbiddenError(`${callerRole} may create subordinate operational users only.`);
+    }
 
     // Check email uniqueness
     const existing = await pool.query('SELECT id FROM users WHERE email = ? LIMIT 1', [cleanEmail]);
@@ -192,7 +198,7 @@ class UsersService {
     }
 
     // Role elevation safety: Only SUPER_ADMIN can create another SUPER_ADMIN, ADMIN, or OWNER
-    if (['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(cleanRole) && caller && callerRole !== 'SUPER_ADMIN') {
+    if (['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(cleanRole) && caller && callerRole !== 'SUPER_ADMIN' && callerRole !== 'OWNER') {
       throw new ForbiddenError('Only Super Admin is authorized to grant administrative or owner authority.');
     }
 
