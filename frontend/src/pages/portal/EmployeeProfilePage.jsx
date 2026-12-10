@@ -37,6 +37,7 @@ export default function EmployeeProfilePage({ isSelf = false, isSelfService = fa
 
   // Personal Info Edit Modal (Self or Manager)
   const [isEditPersonalOpen, setIsEditPersonalOpen] = useState(false);
+  const [isMandatoryCompletion, setIsMandatoryCompletion] = useState(false);
   const [personalForm, setPersonalForm] = useState({
     phone: '',
     address: '',
@@ -196,6 +197,7 @@ export default function EmployeeProfilePage({ isSelf = false, isSelfService = fa
   useEffect(() => {
     if (location.state?.openProfileCompletion && employee) {
       setIsEditPersonalOpen(true);
+      setIsMandatoryCompletion(true);
       navigate(location.pathname, { replace: true, state: {} });
     }
   }, [location.state, employee]);
@@ -257,6 +259,13 @@ export default function EmployeeProfilePage({ isSelf = false, isSelfService = fa
   const handleSavePersonalSubmit = async (e) => {
     e.preventDefault();
     if (!employee) return;
+    if (isMandatoryCompletion) {
+      const requiredFields = ['phone', 'address', 'city', 'state', 'emergency_contact_name', 'emergency_contact_phone', 'emergency_contact_relation', 'qualifications', 'skills'];
+      if (requiredFields.some((field) => !String(personalForm[field] || '').trim())) {
+        addToast('Complete every profile field before saving.', 'warning');
+        return;
+      }
+    }
     setActionLoading(true);
     try {
       if (isSelf) {
@@ -970,14 +979,14 @@ export default function EmployeeProfilePage({ isSelf = false, isSelfService = fa
       {/* MODAL: EDIT PERSONAL DETAILS */}
       <Modal
         isOpen={isEditPersonalOpen}
-        onClose={() => setIsEditPersonalOpen(false)}
+        onClose={() => { if (!isMandatoryCompletion) setIsEditPersonalOpen(false); }}
         title="Edit Personal Information"
         size="md"
+        preventBackdropClose={isMandatoryCompletion}
+        preventEscapeClose={isMandatoryCompletion}
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-            <Button variant="secondary" onClick={() => setIsEditPersonalOpen(false)} disabled={actionLoading}>
-              Cancel
-            </Button>
+            {!isMandatoryCompletion && <Button variant="secondary" onClick={() => setIsEditPersonalOpen(false)} disabled={actionLoading}>Cancel</Button>}
             <Button variant="primary" onClick={handleSavePersonalSubmit} disabled={actionLoading}>
               {actionLoading ? 'Saving...' : 'Save Changes'}
             </Button>
