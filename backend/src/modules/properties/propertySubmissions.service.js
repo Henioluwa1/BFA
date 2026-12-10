@@ -10,6 +10,7 @@ async function assertSubmissionScope(user, propertyId) {
   // Owners are executive reviewers for the whole portfolio; operational
   // assignments must not block the Owner stage of the approval workflow.
   if (['ADMIN', 'SUPER_ADMIN', 'OWNER'].includes(role)) return;
+  if (role === 'MANAGER' && !user.propertyId) return;
   if (!user?.id) throw new ForbiddenError('A property assignment is required to access this submission.');
   const rows = await pool.query(
     `SELECT 1 FROM user_property_assignments WHERE user_id = ? AND property_id = ?
@@ -336,7 +337,7 @@ class PropertySubmissionsService {
     const params = [];
 
     const role = String(user?.role || '').toUpperCase();
-    if (user && !['ADMIN', 'SUPER_ADMIN', 'OWNER'].includes(role)) {
+    if (user && !['ADMIN', 'SUPER_ADMIN', 'OWNER'].includes(role) && !(role === 'MANAGER' && !user.propertyId)) {
       sql += ` AND (
         s.property_id = (SELECT u.property_id FROM users u WHERE u.id = ?)
         OR EXISTS (SELECT 1 FROM user_property_assignments upa WHERE upa.user_id = ? AND upa.property_id = s.property_id)

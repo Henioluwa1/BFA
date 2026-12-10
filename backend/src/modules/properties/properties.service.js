@@ -45,6 +45,7 @@ class PropertiesService {
     if (!user) return;
     const role = String(user.role || '').toUpperCase();
     if (['ADMIN', 'SUPER_ADMIN'].includes(role)) return;
+    if (role === 'MANAGER' && !user.propertyId) return;
     if (!propertyId || !user.id) throw new ForbiddenError('A property assignment is required to access this record.');
 
     const rows = await pool.query(
