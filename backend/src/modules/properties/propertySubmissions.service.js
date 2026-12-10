@@ -482,7 +482,7 @@ class PropertySubmissionsService {
       await assertSubmissionScope(user, submission.property_id);
 
       if (
-        userRole === 'MANAGER' &&
+        ['MANAGER', 'ADMIN'].includes(userRole) &&
         submission.submission_type !== 'NEW_PROPERTY' &&
         user.propertyId &&
         parseInt(user.propertyId, 10) !== parseInt(submission.property_id, 10)
@@ -703,7 +703,7 @@ class PropertySubmissionsService {
    */
   static async publishSubmission(id, user, req = null) {
     const userRole = String(user.role || '').toUpperCase();
-    if (!['ADMIN', 'OWNER', 'OPERATIONS_MANAGER'].includes(userRole)) {
+    if (userRole !== 'MANAGER') {
       throw new ForbiddenError('You are not authorized to publish submissions.');
     }
 

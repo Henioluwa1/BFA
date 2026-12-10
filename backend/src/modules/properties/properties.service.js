@@ -171,8 +171,8 @@ class PropertiesService {
    * Create a new property
    */
   static async createProperty(data, user, req = null) {
-    if (String(user?.role || '').toUpperCase() !== 'MANAGER') {
-      throw new ForbiddenError('Only a Manager may initiate a new property onboarding.');
+    if (!['ADMIN', 'MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only a Manager or Admin may initiate a new property onboarding.');
     }
     if (!data.name || !data.code || !data.address) {
       throw new ValidationError('Property name, code, and address are required.');
@@ -954,8 +954,8 @@ class PropertiesService {
    * Submit property for dual-review executive approval
    */
   static async submitForApproval(propertyId, user, req = null) {
-    if (String(user?.role || '').toUpperCase() !== 'MANAGER') {
-      throw new ForbiddenError('Only the responsible Manager may submit property onboarding for review.');
+    if (!['ADMIN', 'MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only the responsible Manager or Admin may submit property onboarding for review.');
     }
     await this.validatePropertyScope(user, propertyId);
     const prop = await this.getPropertyById(propertyId);
