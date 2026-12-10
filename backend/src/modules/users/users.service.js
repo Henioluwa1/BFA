@@ -4,6 +4,8 @@ const auditService = require('../../core/audit/audit.service');
 const { ValidationError, ForbiddenError, NotFoundError, ConflictError } = require('../../core/errors/apiError');
 const { getRolePermissions } = require('../auth/auth.service');
 
+const PRIMARY_SUPER_ADMIN_EMAIL = 'superadmin@bfa.com';
+
 const SYSTEM_ROLES = [
   {
     role: 'SUPER_ADMIN',
@@ -212,6 +214,15 @@ class UsersService {
    */
   static async updateUser(id, data, caller = null, req = null) {
     const existing = await this.getUserById(id);
+
+    if (String(existing.email || '').toLowerCase() === PRIMARY_SUPER_ADMIN_EMAIL) {
+      if (data.role && String(data.role).toUpperCase() !== 'SUPER_ADMIN') {
+        throw new ForbiddenError('The primary Super Admin account cannot be downgraded.');
+      }
+      if (data.status && String(data.status).toUpperCase() !== 'ACTIVE') {
+        throw new ForbiddenError('The primary Super Admin account cannot be deactivated.');
+      }
+    }
 
     // Non-negotiable Admin protection: Admin account cannot be deactivated or downgraded by Manager or Owner
     if (existing.role === 'ADMIN' || existing.role === 'SUPER_ADMIN' || existing.role === 'OWNER') {
