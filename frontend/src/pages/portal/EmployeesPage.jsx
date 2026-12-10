@@ -38,6 +38,7 @@ export default function EmployeesPage() {
   const [onboardingRequests, setOnboardingRequests] = useState([]);
   const isAdminReviewer = ['SUPER_ADMIN', 'ADMIN'].includes(String(user?.role || '').toUpperCase());
   const isManagerSubmitter = ['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase());
+  const canRegisterEmployee = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase());
   const [stats, setStats] = useState({
     totalEmployees: 0,
     activeEmployees: 0,
@@ -293,9 +294,11 @@ export default function EmployeesPage() {
           <Button variant="secondary" onClick={() => navigate('/app/evaluations')}>
             📋 Manager Evaluations
           </Button>
-          <Button variant="primary" onClick={handleOpenCreate}>
-            + Register Employee
-          </Button>
+          {canRegisterEmployee && (
+            <Button variant="primary" onClick={handleOpenCreate}>
+              {isManagerSubmitter ? '+ Submit Employee Onboarding' : '+ Register Employee'}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -753,7 +756,8 @@ export default function EmployeesPage() {
                 required
                 className="form-control"
                 value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                onChange={(e) => setForm((previous) => ({ ...previous, email: e.target.value }))}
+                autoComplete="email"
                 placeholder="employee@bfa-apartments.com"
               />
             </div>
@@ -776,6 +780,11 @@ export default function EmployeesPage() {
             <span className="form-section-title">
               <span>🏢</span> Employment Scope & Position
             </span>
+            <p style={{ margin: '0.35rem 0 0', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+              {isManagerSubmitter
+                ? 'This submission will be sent to Admin for review before the employee account is created.'
+                : 'Complete the official personnel record. New system access follows the approved Owner, Admin, and Manager provisioning hierarchy.'}
+            </p>
           </div>
 
           <div className="form-grid-2">
