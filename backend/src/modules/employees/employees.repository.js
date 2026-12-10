@@ -137,9 +137,22 @@ class EmployeesRepository {
    */
   static async findByUserId(userId) {
     const sql = `
-      SELECT e.*, p.name AS property_name
+      SELECT e.*, p.name AS property_name,
+        ep.date_of_birth,
+        ep.gender,
+        ep.address,
+        ep.city,
+        ep.state,
+        ep.postal_code,
+        ep.emergency_contact_name,
+        ep.emergency_contact_phone,
+        ep.emergency_contact_relation,
+        ep.qualifications,
+        ep.skills,
+        ep.bio_notes
       FROM employees e
       LEFT JOIN properties p ON p.id = e.property_id
+      LEFT JOIN employee_profiles ep ON ep.employee_id = e.id
       WHERE e.user_id = ?
     `;
     const rows = await pool.query(sql, [userId]);
