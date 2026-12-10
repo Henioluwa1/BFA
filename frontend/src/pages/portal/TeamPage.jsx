@@ -193,7 +193,8 @@ export default function TeamPage() {
       // Refresh after a failed response as well: the account may have been
       // committed before a non-critical audit/notification step failed.
       await loadData();
-      addToast(err.response?.data?.message || err.message || 'Operation failed.', 'error');
+      const serverMessage = err.response?.data?.message || err.response?.data?.error?.message;
+      addToast(serverMessage || err.message || 'Operation failed.', 'error');
     } finally {
       setActionLoading(false);
     }
