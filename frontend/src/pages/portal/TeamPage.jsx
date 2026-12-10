@@ -190,6 +190,9 @@ export default function TeamPage() {
       setIsModalOpen(false);
       loadData();
     } catch (err) {
+      // Refresh after a failed response as well: the account may have been
+      // committed before a non-critical audit/notification step failed.
+      await loadData();
       addToast(err.response?.data?.message || err.message || 'Operation failed.', 'error');
     } finally {
       setActionLoading(false);

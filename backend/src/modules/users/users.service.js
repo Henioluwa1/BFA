@@ -195,25 +195,31 @@ class UsersService {
     const created = await this.getUserById(createdId);
 
     // Audit log
-    await auditService.log({
-      actorId: caller?.id || null,
-      actorEmail: caller?.email || 'system',
-      actorRole: caller?.role || 'ADMIN',
-      action: 'USER_CREATED',
-      entityType: 'user',
-      entityId: String(created.id),
-      newValues: {
-        id: created.id,
-        name: created.name,
-        email: created.email,
-        role: created.role,
-        property_id: created.property_id,
-        status: created.status,
-      },
-      requestId: req?.id,
-      ipAddress: req?.ip,
-      userAgent: req?.get ? req.get('user-agent') : null,
-    });
+    try {
+      await auditService.log({
+        actorId: caller?.id || null,
+        actorEmail: caller?.email || 'system',
+        actorRole: caller?.role || 'ADMIN',
+        action: 'USER_CREATED',
+        entityType: 'user',
+        entityId: String(created.id),
+        newValues: {
+          id: created.id,
+          name: created.name,
+          email: created.email,
+          role: created.role,
+          property_id: created.property_id,
+          status: created.status,
+        },
+        requestId: req?.id,
+        ipAddress: req?.ip,
+        userAgent: req?.get ? req.get('user-agent') : null,
+      });
+    } catch (auditError) {
+      // User creation must not be reported as failed after the account row
+      // has committed. Audit delivery can be retried independently.
+      console.error('[UsersService] USER_CREATED audit failed:', auditError.message);
+    }
 
     return created;
   }
