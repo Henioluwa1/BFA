@@ -725,9 +725,15 @@ export default function EmployeesPage() {
             <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
               Create the account with only the essentials. BFA will generate the username and temporary password; the user completes the rest of their profile after first login.
             </p>
-            <div className="form-group">
-              <label className="form-label">Full Name *</label>
-              <input type="text" required className="form-control" value={`${form.first_name}${form.last_name ? ` ${form.last_name}` : ''}`} onChange={(e) => { const parts = e.target.value.trimStart().split(/\s+/); setForm({ ...form, first_name: parts.shift() || '', last_name: parts.join(' ') }); }} placeholder="e.g. Yemi Alade" autoComplete="name" />
+            <div className="form-grid-2">
+              <div className="form-group">
+                <label className="form-label">First Name *</label>
+                <input type="text" required className="form-control" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} placeholder="e.g. Yemi" autoComplete="given-name" />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Last Name *</label>
+                <input type="text" required className="form-control" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} placeholder="e.g. Alade" autoComplete="family-name" />
+              </div>
             </div>
             <div className="form-grid-2">
               <div className="form-group">
