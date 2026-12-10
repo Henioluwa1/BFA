@@ -88,6 +88,7 @@ export default function TeamPage() {
     property_id: '',
     status: 'ACTIVE',
   });
+  const [temporaryCredentials, setTemporaryCredentials] = useState(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -159,10 +160,6 @@ export default function TeamPage() {
       addToast('Name and email are required.', 'warning');
       return;
     }
-    if (!selectedUser && (!form.password || form.password.length < 6)) {
-      addToast('Password must be at least 6 characters.', 'warning');
-      return;
-    }
 
     setActionLoading(true);
     try {
@@ -178,14 +175,17 @@ export default function TeamPage() {
         addToast(`User ${form.name} updated successfully.`, 'success');
       } else {
         const requestedRole = currentUser?.role === 'SUPER_ADMIN' ? 'OWNER' : form.role;
-        await userService.create({
+        const createdResponse = await userService.create({
           name: form.name.trim(),
           email: form.email.trim(),
-          password: form.password,
+          ...(form.password ? { password: form.password } : {}),
           role: requestedRole,
           property_id: form.property_id ? parseInt(form.property_id, 10) : null,
           status: form.status,
         });
+        if (createdResponse.data?.data?.temporaryPassword) {
+          setTemporaryCredentials({ user: createdResponse.data.data, password: createdResponse.data.data.temporaryPassword });
+        }
         addToast(`User ${form.name} created successfully.`, 'success');
       }
       setIsModalOpen(false);
@@ -504,6 +504,14 @@ export default function TeamPage() {
         onClose={() => setIsModalOpen(false)}
         title={selectedUser ? `Edit User: ${selectedUser.name}` : 'Register New System User'}
       >
+        {temporaryCredentials && !selectedUser ? (
+          <div style={{ lineHeight: 1.6 }}>
+            <h3>Welcome to BFA, {temporaryCredentials.user.name}!</h3>
+            <p>The account was created successfully. Share these temporary credentials securely. The password expires in 24 hours and must be changed at first login.</p>
+            <div style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: 8 }}><strong>Email:</strong> {temporaryCredentials.user.email}<br /><strong>Temporary password:</strong> {temporaryCredentials.password}</div>
+            <Button type="button" variant="primary" onClick={() => { setTemporaryCredentials(null); setIsModalOpen(false); loadData(); }}>Close</Button>
+          </div>
+        ) : (
         <form onSubmit={handleSaveUser}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <div>
@@ -658,6 +666,7 @@ export default function TeamPage() {
             </div>
           </div>
         </form>
+        )}
       </Modal>
     </div>
   );

@@ -1,4 +1,5 @@
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const pool = require('../../db/pool');
 const auditService = require('../../core/audit/audit.service');
 const { ValidationError, ForbiddenError, NotFoundError, ConflictError } = require('../../core/errors/apiError');
@@ -164,9 +165,8 @@ class UsersService {
     if (!email || !email.trim()) {
       throw new ValidationError('Email address is required.');
     }
-    if (!password || password.length < 6) {
-      throw new ValidationError('Password must be at least 6 characters long.');
-    }
+    const temporaryPassword = password || `BFA-${crypto.randomBytes(5).toString('base64url')}-a9`;
+    if (temporaryPassword.length < 6) throw new ValidationError('Password must be at least 6 characters long.');
 
     const cleanEmail = email.trim().toLowerCase();
     const rawRole = role.toUpperCase();
@@ -202,12 +202,13 @@ class UsersService {
       throw new ForbiddenError('Only Super Admin is authorized to grant administrative or owner authority.');
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(temporaryPassword, 10);
+    const temporaryPasswordExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
     const result = await pool.query(
-      `INSERT INTO users (name, email, password_hash, role, property_id, status)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [name.trim(), cleanEmail, passwordHash, cleanRole, property_id || null, status]
+      `INSERT INTO users (name, email, password_hash, role, property_id, status, needs_onboarding, force_password_change, temporary_password_expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, TRUE, TRUE, ?)`,
+      [name.trim(), cleanEmail, passwordHash, cleanRole, property_id || null, status, temporaryPasswordExpiresAt]
     );
 
     const createdId = result.insertId ?? result.rows?.[0]?.id;
@@ -243,7 +244,7 @@ class UsersService {
       console.error('[UsersService] USER_CREATED audit failed:', auditError.message);
     }
 
-    return created;
+    return { ...created, temporaryPassword, temporaryPasswordExpiresAt: temporaryPasswordExpiresAt.toISOString() };
   }
 
   /**
