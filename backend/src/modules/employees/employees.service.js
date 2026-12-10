@@ -480,17 +480,34 @@ class EmployeesService {
 
   static computeProfileCompletion(profile, userRow = null) {
     const fullName = String(profile?.full_name || userRow?.name || '').trim();
-    const photoUrl = profile?.photo_url || userRow?.photo_url || null;
     const phone = String(profile?.phone || '').trim();
+    const address = String(profile?.address || '').trim();
+    const city = String(profile?.city || '').trim();
+    const state = String(profile?.state || '').trim();
+    const emergencyContactName = String(profile?.emergency_contact_name || '').trim();
+    const emergencyContactPhone = String(profile?.emergency_contact_phone || '').trim();
+    const emergencyContactRelation = String(profile?.emergency_contact_relation || '').trim();
+    const qualifications = String(profile?.qualifications || '').trim();
+    const skills = String(profile?.skills || '').trim();
     const jobTitle = String(profile?.job_title || userRow?.role || '').trim();
 
     const missingFields = [];
     if (!fullName) missingFields.push('full_name');
-    if (!photoUrl) missingFields.push('photo');
-    if (!profile?.is_user_profile && !phone) missingFields.push('phone');
+    if (!phone) missingFields.push('phone');
+    if (!address) missingFields.push('address');
+    if (!city) missingFields.push('city');
+    if (!state) missingFields.push('state');
+    if (!emergencyContactName) missingFields.push('emergency_contact_name');
+    if (!emergencyContactPhone) missingFields.push('emergency_contact_phone');
+    if (!emergencyContactRelation) missingFields.push('emergency_contact_relation');
+    if (!qualifications) missingFields.push('qualifications');
+    if (!skills) missingFields.push('skills');
     if (!jobTitle) missingFields.push('job_title');
 
-    const totalChecks = profile?.is_user_profile ? 3 : 4;
+    // Keep this list aligned with the mandatory self-service completion form.
+    // Profile photographs are optional here because the completion form does
+    // not collect one; they remain available through the separate photo flow.
+    const totalChecks = 11;
     const passedChecks = totalChecks - missingFields.length;
     const percentage = Math.max(0, Math.min(100, Math.round((passedChecks / totalChecks) * 100)));
     const isComplete = missingFields.length === 0;

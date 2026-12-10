@@ -48,18 +48,6 @@ export default function EmployeeWelcomeModal() {
     navigate('/app/my-profile', { state: { openProfileCompletion: true } });
   };
 
-  const handleLater = async () => {
-    if (user?.id) {
-      sessionStorage.setItem(`bfa_welcome_dismissed_${user.id}`, '1');
-    }
-    setVisible(false);
-    try {
-      await employeeService.dismissWelcomePopup();
-    } catch {
-      // Never mark profile completed on dismissal
-    }
-  };
-
   return (
     <div
       style={{
