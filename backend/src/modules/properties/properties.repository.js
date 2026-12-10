@@ -26,7 +26,7 @@ class PropertiesRepository {
     // ADMIN and SUPER_ADMIN have portfolio visibility. Other roles see only
     // explicit assignments (plus a Manager's own onboarding records).
     const role = String(user?.role || '').toUpperCase();
-    if (user && !['ADMIN', 'SUPER_ADMIN'].includes(role)) {
+    if (user && !['ADMIN', 'SUPER_ADMIN', 'OWNER'].includes(role)) {
       if (!user.id) {
         sql += ' AND 1 = 0';
       } else {

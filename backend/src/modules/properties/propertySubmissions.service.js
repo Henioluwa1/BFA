@@ -7,7 +7,9 @@ const { ValidationError, ForbiddenError, NotFoundError, ConflictError } = requir
 
 async function assertSubmissionScope(user, propertyId) {
   const role = String(user?.role || '').toUpperCase();
-  if (['ADMIN', 'SUPER_ADMIN'].includes(role)) return;
+  // Owners are executive reviewers for the whole portfolio; operational
+  // assignments must not block the Owner stage of the approval workflow.
+  if (['ADMIN', 'SUPER_ADMIN', 'OWNER'].includes(role)) return;
   if (!user?.id) throw new ForbiddenError('A property assignment is required to access this submission.');
   const rows = await pool.query(
     `SELECT 1 FROM user_property_assignments WHERE user_id = ? AND property_id = ?
@@ -95,8 +97,9 @@ class PropertySubmissionsService {
         WHERE upa.user_id = u.id AND upa.property_id = ?
       )
     )`;
+    const ownerReviewerPredicate = `u.role = 'OWNER'`;
     if (eventType === 'PROPERTY_SUBMITTED_FOR_APPROVAL' || eventType === 'APARTMENT_SUBMITTED_FOR_APPROVAL') {
-      await addRecipients(`role = 'OWNER' AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
+      await addRecipients(ownerReviewerPredicate, []);
       await addRecipients(`role = 'OPERATIONS_MANAGER' AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
     } else if (eventType === 'PROPERTY_APPROVED_BY_OWNER' || eventType === 'APARTMENT_APPROVED_BY_OWNER') {
       await addRecipients(`role = 'OPERATIONS_MANAGER' AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
@@ -333,7 +336,7 @@ class PropertySubmissionsService {
     const params = [];
 
     const role = String(user?.role || '').toUpperCase();
-    if (user && !['ADMIN', 'SUPER_ADMIN'].includes(role)) {
+    if (user && !['ADMIN', 'SUPER_ADMIN', 'OWNER'].includes(role)) {
       sql += ` AND (
         s.property_id = (SELECT u.property_id FROM users u WHERE u.id = ?)
         OR EXISTS (SELECT 1 FROM user_property_assignments upa WHERE upa.user_id = ? AND upa.property_id = s.property_id)
