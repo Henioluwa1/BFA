@@ -268,7 +268,7 @@ export default function EmployeeProfilePage({ isSelf = false, isSelfService = fa
     }
     setActionLoading(true);
     try {
-      if (isSelf) {
+      if (effectiveIsSelf) {
         await employeeService.updateMyProfile(personalForm);
       } else {
         await employeeService.update(employee.id, personalForm);
