@@ -59,6 +59,8 @@ export default function EmployeesPage() {
   const [isEditMode, setIsEditMode] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
+  const [createdCredentials, setCreatedCredentials] = useState(null);
+  const [celebrationCountdown, setCelebrationCountdown] = useState(5);
   const [newStatus, setNewStatus] = useState('ACTIVE');
 
   // Form state
@@ -200,11 +202,18 @@ export default function EmployeesPage() {
         });
         addToast(`Employee onboarding request for '${form.first_name} ${form.last_name}' submitted for Admin approval.`, 'success');
       } else {
-        await userService.create({
+        const created = await userService.create({
           name: `${form.first_name} ${form.last_name}`.trim(),
           role: form.new_role,
           property_id: payload.property_id,
         });
+        const createdUser = created.data?.data || created.data || {};
+        setCreatedCredentials({
+          ...createdUser,
+          creatorName: user?.name || user?.email || 'the BFA Team',
+          temporaryPassword: createdUser.temporaryPassword,
+        });
+        setCelebrationCountdown(5);
         addToast(`User '${form.first_name} ${form.last_name}' registered successfully.`, 'success');
       }
 
@@ -216,6 +225,12 @@ export default function EmployeesPage() {
       setActionLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!createdCredentials || celebrationCountdown <= 0) return undefined;
+    const timer = window.setTimeout(() => setCelebrationCountdown((value) => value - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [createdCredentials, celebrationCountdown]);
 
   // Open Status Change
   const handleOpenStatusModal = (emp) => {
@@ -1025,6 +1040,28 @@ export default function EmployeesPage() {
             />
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(createdCredentials)}
+        onClose={() => { if (celebrationCountdown === 0) setCreatedCredentials(null); }}
+        title="🎉 Welcome to the BFA Team!"
+        size="sm"
+        preventBackdropClose={celebrationCountdown > 0}
+        preventEscapeClose={celebrationCountdown > 0}
+        footer={<Button variant="primary" onClick={() => setCreatedCredentials(null)} disabled={celebrationCountdown > 0}>{celebrationCountdown > 0 ? `Celebrate for ${celebrationCountdown}s` : 'Close & Continue'}</Button>}
+      >
+        <div style={{ textAlign: 'center', position: 'relative', padding: '0.5rem 0 0.75rem' }}>
+          <div style={{ fontSize: '2.3rem', letterSpacing: '0.4rem', marginBottom: '0.7rem' }}>🎊 🎉 ✨ 🥳 ✨ 🎉 🎊</div>
+          <p style={{ lineHeight: 1.6, color: 'var(--text-secondary)' }}>
+            {createdCredentials?.creatorName} and the entire BFA Team warmly welcome <strong>{createdCredentials?.name}</strong> on board!
+          </p>
+          <div style={{ textAlign: 'left', padding: '0.9rem', borderRadius: 8, background: 'var(--bg-secondary)', lineHeight: 1.7 }}>
+            <div><strong>Username:</strong> {createdCredentials?.email}</div>
+            <div><strong>Temporary password:</strong> {createdCredentials?.temporaryPassword || 'Generated securely; reset required on first login.'}</div>
+            <small style={{ color: 'var(--text-secondary)' }}>The temporary password expires after 24 hours and must be changed after login.</small>
+          </div>
+        </div>
       </Modal>
 
       {/* MODAL: UPDATE EMPLOYMENT STATUS */}
