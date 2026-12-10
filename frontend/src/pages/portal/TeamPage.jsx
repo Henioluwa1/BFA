@@ -157,8 +157,8 @@ export default function TeamPage() {
 
   const handleSaveUser = async (e) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.email.trim()) {
-      addToast('Name and email are required.', 'warning');
+    if (!form.name.trim()) {
+      addToast('Full name is required.', 'warning');
       return;
     }
 
@@ -530,7 +530,7 @@ export default function TeamPage() {
 
             <div>
               <label className="form-label" style={{ display: 'block', marginBottom: '0.4rem', fontWeight: 600 }}>
-                Email Address *
+                Username (generated if blank)
               </label>
               <input
                 type="email"
@@ -539,7 +539,6 @@ export default function TeamPage() {
                 // Use the latest state snapshot so rapid keystrokes are never
                 // overwritten by a stale closure during modal re-renders.
                 onChange={(e) => setForm((previous) => ({ ...previous, email: e.target.value }))}
-                required
                 autoComplete="email"
               />
             </div>

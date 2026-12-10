@@ -162,13 +162,21 @@ class UsersService {
     if (!name || !name.trim()) {
       throw new ValidationError('Full name is required.');
     }
-    if (!email || !email.trim()) {
-      throw new ValidationError('Email address is required.');
-    }
     const temporaryPassword = password || `BFA-${crypto.randomBytes(5).toString('base64url')}-a9`;
     if (temporaryPassword.length < 6) throw new ValidationError('Password must be at least 6 characters long.');
 
-    const cleanEmail = email.trim().toLowerCase();
+    const slug = String(name).trim().toLowerCase()
+      .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '') || 'user';
+    let cleanEmail = email?.trim()?.toLowerCase() || `${slug}@bfa.com`;
+    if (!email) {
+      const matches = await pool.query('SELECT email FROM users WHERE email LIKE ? ORDER BY email', [`${slug}%@bfa.com`]);
+      let suffix = 1;
+      while (matches.some((row) => row.email === cleanEmail)) {
+        suffix += 1;
+        cleanEmail = `${slug}${suffix}@bfa.com`;
+      }
+    }
     const rawRole = role.toUpperCase();
     const cleanRole = rawRole;
 
