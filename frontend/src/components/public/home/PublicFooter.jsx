@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Building2, Phone, Mail, MapPin, ShieldCheck, ArrowRight } from 'lucide-react';
 import './PublicFooter.css';
+import { publicService } from '../../../services/api';
 
 /**
  * PublicFooter — Complete, responsive luxury footer with verified information
@@ -9,6 +10,15 @@ import './PublicFooter.css';
 export default function PublicFooter({
   onOpenTracking,
 }) {
+  const [properties, setProperties] = useState([]);
+  useEffect(() => {
+    let active = true;
+    publicService.getProperties().then((res) => {
+      if (active) setProperties(Array.isArray(res?.data) ? res.data : []);
+    }).catch(() => { if (active) setProperties([]); });
+    return () => { active = false; };
+  }, []);
+
   return (
     <footer className="bfa-public-footer" role="contentinfo">
       <div className="bfa-footer-container">
@@ -21,7 +31,7 @@ export default function PublicFooter({
               <span className="bfa-footer-logo-text">BFA APARTMENTS</span>
             </div>
             <p className="bfa-footer-about-text">
-              Three autonomous, secure serviced properties engineered with verified 24/7 dual-grid solar power, dedicated fiber Wi-Fi 6, and discreet executive hospitality across Ondo State.
+              Discover available serviced residences and suites across our portfolio.
             </p>
           </div>
 
@@ -29,24 +39,15 @@ export default function PublicFooter({
           <div className="bfa-footer-col">
             <h4 className="bfa-footer-heading">Residential Properties</h4>
             <ul className="bfa-footer-list">
-              <li>
-                <Link to="/property/1" className="bfa-footer-link">
-                  <strong>Grand Horizon Tower</strong>
-                  <small>Plot 14, Alagbaka GRA Extension</small>
-                </Link>
-              </li>
-              <li>
-                <Link to="/property/2" className="bfa-footer-link">
-                  <strong>Azure Bay Residences</strong>
-                  <small>Block 7, Ijapo Central Estate</small>
-                </Link>
-              </li>
-              <li>
-                <Link to="/property/3" className="bfa-footer-link">
-                  <strong>The Royal Palms Suites</strong>
-                  <small>Presidential Boulevard, Oba-Ile</small>
-                </Link>
-              </li>
+              {properties.map((property) => (
+                <li key={property.id}>
+                  <Link to={`/property/${property.id}`} className="bfa-footer-link">
+                    <strong>{property.name}</strong>
+                    <small>{[property.address, property.city].filter(Boolean).join(', ')}</small>
+                  </Link>
+                </li>
+              ))}
+              {properties.length === 0 && <li><Link to="/properties" className="bfa-footer-link">Browse residences</Link></li>}
             </ul>
           </div>
 

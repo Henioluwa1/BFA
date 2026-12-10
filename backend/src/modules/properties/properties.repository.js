@@ -23,13 +23,21 @@ class PropertiesRepository {
     `;
     const params = [];
 
-    // Server-side property scope enforcement
-    if (user && ['MANAGER', 'RECEPTIONIST', 'STAFF'].includes(user.role)) {
-      sql += ' AND (p.id = ? OR p.created_by = ?)';
-      params.push(user.propertyId || null, user.id);
-    } else if (user?.role === 'OPERATIONS_MANAGER' && user.propertyId) {
-      sql += ' AND (p.id = ? OR p.created_by = ?)';
-      params.push(user.propertyId, user.id);
+    // ADMIN and SUPER_ADMIN have portfolio visibility. Other roles see only
+    // explicit assignments (plus a Manager's own onboarding records).
+    const role = String(user?.role || '').toUpperCase();
+    if (user && !['ADMIN', 'SUPER_ADMIN'].includes(role)) {
+      if (!user.id) {
+        sql += ' AND 1 = 0';
+      } else {
+        sql += ` AND (
+          p.id = (SELECT u.property_id FROM users u WHERE u.id = ?)
+          OR EXISTS (SELECT 1 FROM user_property_assignments upa WHERE upa.user_id = ? AND upa.property_id = p.id)
+          ${role === 'MANAGER' ? 'OR p.created_by = ?' : ''}
+        )`;
+        params.push(user.id, user.id);
+        if (role === 'MANAGER') params.push(user.id);
+      }
     }
 
     if (status && status !== 'ALL') {

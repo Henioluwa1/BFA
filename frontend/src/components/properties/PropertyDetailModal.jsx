@@ -27,6 +27,7 @@ export default function PropertyDetailModal({
   onClose,
   property,
   canManage,
+  canReview = false,
   canArchive,
   onEditProperty,
   onOpenGallery,
@@ -162,11 +163,14 @@ export default function PropertyDetailModal({
                 <Button size="sm" variant="secondary" onClick={() => { onClose(); onOpenGallery?.(prop); }}>
                   <ImageIcon size={13} style={{ marginRight: 4 }} /> Gallery
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => { onClose(); onOpenReview?.(prop); }} style={{ borderColor: '#d4af37', color: '#d4af37' }}>
-                  <ShieldCheck size={13} style={{ marginRight: 4 }} /> Review / Publish
-                </Button>
               </>
             )}
+            {!canManage && canReview && <Button size="sm" variant="secondary" onClick={() => { onClose(); onOpenGallery?.(prop); }}>
+              <ImageIcon size={13} style={{ marginRight: 4 }} /> Inspect Gallery
+            </Button>}
+            {canReview && <Button size="sm" variant="outline" onClick={() => { onClose(); onOpenReview?.(prop); }} style={{ borderColor: '#d4af37', color: '#d4af37' }}>
+              <ShieldCheck size={13} style={{ marginRight: 4 }} /> Review / Publish
+            </Button>}
             {canArchive && prop.status !== 'ARCHIVED' && (
               <Button
                 size="sm"

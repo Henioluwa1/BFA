@@ -23,97 +23,12 @@ import { propertyMediaService, propertySubmissionService, propertyService, resol
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
-// Bundled Building Photography Assets
-import ghtExterior from '../../assets/ght-exterior.jpg';
-import heroArchitecture from '../../assets/hero-architecture.jpg';
-import aptLivingLuxury from '../../assets/apt-living-luxury.jpg';
-import aptPenthouseView from '../../assets/apt-penthouse-view.jpg';
-import aptInteriorWarm from '../../assets/apt-interior-warm.jpg';
-import aptTerraceWater from '../../assets/apt-terrace-water.jpg';
-import aptKitchenChef from '../../assets/apt-kitchen-chef.jpg';
-import aptBedroomMaster from '../../assets/apt-bedroom-master.jpg';
-import aptBathroomSpa from '../../assets/apt-bathroom-spa.jpg';
-import ghDeluxeBedroom from '../../assets/gh-deluxe-bedroom.jpg';
-import azureBayExterior from '../../assets/azure-bay-exterior.jpg';
-import azureBayPool from '../../assets/azure-bay-pool.jpg';
-import azure201Living from '../../assets/azure-201-living.jpg';
-import azure201Master from '../../assets/azure-201-master.jpg';
-import azure201Kitchen from '../../assets/azure-201-kitchen.jpg';
-import azure201Bathroom from '../../assets/azure-201-bathroom.jpg';
-import royalPalmsExterior from '../../assets/royal-palms-exterior.jpg';
-import royalPalmsCourtyard from '../../assets/royal-palms-courtyard.jpg';
-import royal301Living from '../../assets/royal-301-living.jpg';
-import royal301Bedroom from '../../assets/royal-301-bedroom.jpg';
-
-export const ASSET_LOOKUP = {
-  'ght-exterior.jpg': ghtExterior,
-  'hero-architecture.jpg': heroArchitecture,
-  'apt-living-luxury.jpg': aptLivingLuxury,
-  'apt-penthouse-view.jpg': aptPenthouseView,
-  'apt-interior-warm.jpg': aptInteriorWarm,
-  'apt-terrace-water.jpg': aptTerraceWater,
-  'apt-kitchen-chef.jpg': aptKitchenChef,
-  'apt-bedroom-master.jpg': aptBedroomMaster,
-  'apt-bathroom-spa.jpg': aptBathroomSpa,
-  'gh-deluxe-bedroom.jpg': ghDeluxeBedroom,
-  'azure-bay-exterior.jpg': azureBayExterior,
-  'azure-bay-pool.jpg': azureBayPool,
-  'azure-201-living.jpg': azure201Living,
-  'azure-201-master.jpg': azure201Master,
-  'azure-201-kitchen.jpg': azure201Kitchen,
-  'azure-201-bathroom.jpg': azure201Bathroom,
-  'royal-palms-exterior.jpg': royalPalmsExterior,
-  'royal-palms-courtyard.jpg': royalPalmsCourtyard,
-  'royal-301-living.jpg': royal301Living,
-  'royal-301-bedroom.jpg': royal301Bedroom,
-};
-
 export function resolvePropertyPhotoUrl(item) {
   if (!item) return '';
   if (item.fileData) return item.fileData;
-  if (item.file_url && (item.file_url.startsWith('/api/v1/public/media/') || item.file_url.startsWith('http'))) {
-    return resolveMediaUrl(item.file_url);
-  }
-  if (item.file_name && ASSET_LOOKUP[item.file_name]) {
-    return ASSET_LOOKUP[item.file_name];
-  }
-  if (item.file_url) {
-    const filename = item.file_url.split('/').pop();
-    if (ASSET_LOOKUP[filename]) {
-      return ASSET_LOOKUP[filename];
-    }
-    return resolveMediaUrl(item.file_url);
-  }
-  return '';
+  return item.file_url ? resolveMediaUrl(item.file_url) : '';
 }
 
-export const DEFAULT_BUILDING_MEDIA = {
-  1: [
-    { id: 'def-1-1', entity_type: 'PROPERTY', entity_id: 1, category: 'BUILDING_EXTERIOR', caption: 'Grand Horizon Tower - Iconic Modern Architecture', file_name: 'ght-exterior.jpg', isPrimary: true, isPublished: true },
-    { id: 'def-1-2', entity_type: 'PROPERTY', entity_id: 1, category: 'BUILDING_ENTRANCE', caption: 'Porte-Cochère & Main Grand Entrance', file_name: 'hero-architecture.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-1-3', entity_type: 'PROPERTY', entity_id: 1, category: 'RECEPTION', caption: 'Executive Front Desk & 24/7 Concierge Reception', file_name: 'apt-interior-warm.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-1-4', entity_type: 'PROPERTY', entity_id: 1, category: 'LOBBY', caption: 'Resident VIP Atrium & Executive Business Lounge', file_name: 'apt-living-luxury.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-1-5', entity_type: 'PROPERTY', entity_id: 1, category: 'SWIMMING_POOL', caption: 'Private Waterfront Sky Terrace & Infinity Deck', file_name: 'apt-terrace-water.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-1-6', entity_type: 'PROPERTY', entity_id: 1, category: 'FACILITIES', caption: 'Penthouse Panorama & Rooftop Observation Deck', file_name: 'apt-penthouse-view.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-1-7', entity_type: 'PROPERTY', entity_id: 1, category: 'AMENITY', caption: 'Private Luxury Marble Hydro-Spa Suite', file_name: 'apt-bathroom-spa.jpg', isPrimary: false, isPublished: true },
-  ],
-  2: [
-    { id: 'def-2-1', entity_type: 'PROPERTY', entity_id: 2, category: 'BUILDING_EXTERIOR', caption: 'Azure Bay Residences - Waterfront Contemporary Facade', file_name: 'azure-bay-exterior.jpg', isPrimary: true, isPublished: true },
-    { id: 'def-2-2', entity_type: 'PROPERTY', entity_id: 2, category: 'SWIMMING_POOL', caption: 'Azure Bay Lagoon Pool, Sun Loungers & Deck', file_name: 'azure-bay-pool.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-2-3', entity_type: 'PROPERTY', entity_id: 2, category: 'LOBBY', caption: 'Azure Bay Waterfront Panoramic Lounge', file_name: 'azure-201-living.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-2-4', entity_type: 'PROPERTY', entity_id: 2, category: 'BUILDING_ENTRANCE', caption: 'Azure Bay Private Foyer & Master Resident Wing', file_name: 'azure-201-master.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-2-5', entity_type: 'PROPERTY', entity_id: 2, category: 'FACILITIES', caption: 'Professional Chef Culinary Studio & Catering Hub', file_name: 'azure-201-kitchen.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-2-6', entity_type: 'PROPERTY', entity_id: 2, category: 'AMENITY', caption: 'Azure Bay Hydro-Therapy Marble Wellness Bath', file_name: 'azure-201-bathroom.jpg', isPrimary: false, isPublished: true },
-  ],
-  3: [
-    { id: 'def-3-1', entity_type: 'PROPERTY', entity_id: 3, category: 'BUILDING_EXTERIOR', caption: 'The Royal Palms Suites - Grand Manor Architecture', file_name: 'royal-palms-exterior.jpg', isPrimary: true, isPublished: true },
-    { id: 'def-3-2', entity_type: 'PROPERTY', entity_id: 3, category: 'GARDEN', caption: 'Royal Palms Botanical Garden Courtyard & Promenade', file_name: 'royal-palms-courtyard.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-3-3', entity_type: 'PROPERTY', entity_id: 3, category: 'LOBBY', caption: 'Royal Palms Grand Reception Salon & Cigar Parlour', file_name: 'royal-301-living.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-3-4', entity_type: 'PROPERTY', entity_id: 3, category: 'BUILDING_ENTRANCE', caption: 'Royal Palms Presidential Entrance & Master Suite', file_name: 'royal-301-bedroom.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-3-5', entity_type: 'PROPERTY', entity_id: 3, category: 'FACILITIES', caption: 'Gourmet Catering & Dining Facilities Hub', file_name: 'apt-kitchen-chef.jpg', isPrimary: false, isPublished: true },
-    { id: 'def-3-6', entity_type: 'PROPERTY', entity_id: 3, category: 'AMENITY', caption: 'Luxury Marble Wellness Ensuite Bath', file_name: 'apt-bathroom-spa.jpg', isPrimary: false, isPublished: true },
-  ],
-};
 
 // Normalized category metadata and grouping
 export const MEDIA_CATEGORIES = [
@@ -155,8 +70,8 @@ export default function PropertyMediaManager({
   const { user } = useAuth();
   const { addToast } = useToast();
 
-  const isPublisherRole = ['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(user?.role);
-  const isManager = user?.role === 'MANAGER' || user?.role === 'OPERATIONS_MANAGER';
+  const isManager = user?.role === 'MANAGER';
+  const canEditMedia = ['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase());
 
   // State
   const [mediaList, setMediaList] = useState([]);
@@ -181,10 +96,7 @@ export default function PropertyMediaManager({
       const res = await propertyMediaService.getMedia(property.id);
       let items = res?.data || res || [];
 
-      // Auto-fallback to curated building photos if empty
-      if (!items || items.length === 0) {
-        items = DEFAULT_BUILDING_MEDIA[property.id] || DEFAULT_BUILDING_MEDIA[1] || [];
-      }
+      if (!Array.isArray(items)) items = [];
 
       const normalized = items.map((item) => ({
         ...item,
@@ -197,53 +109,13 @@ export default function PropertyMediaManager({
         onMediaCountChanged(normalized.length);
       }
     } catch (err) {
-      console.warn('API getMedia notice, applying curated building gallery:', err);
-      const fallback = (DEFAULT_BUILDING_MEDIA[property.id] || DEFAULT_BUILDING_MEDIA[1] || []).map((item) => ({
-        ...item,
-        file_url: resolvePropertyPhotoUrl(item),
-        isPrimary: Boolean(item.is_primary || item.is_cover || item.isPrimary),
-        isPublished: true,
-      }));
-      setMediaList(fallback);
-      if (onMediaCountChanged) onMediaCountChanged(fallback.length);
+      console.warn('Unable to load property media:', err);
+      setMediaList([]);
+      if (onMediaCountChanged) onMediaCountChanged(0);
     } finally {
       setLoading(false);
     }
   }, [property?.id, onMediaCountChanged]);
-
-  // Handler to explicitly import and sync building photos to database
-  const handleImportDefaultBuildingPhotos = async () => {
-    if (!property?.id) return;
-    setLoading(true);
-    try {
-      const defaultPhotos = DEFAULT_BUILDING_MEDIA[property.id] || DEFAULT_BUILDING_MEDIA[1] || [];
-      const payload = defaultPhotos.map((p, idx) => ({
-        fileData: resolvePropertyPhotoUrl(p),
-        fileName: p.file_name,
-        category: p.category,
-        caption: p.caption,
-        isCover: idx === 0,
-        isPublished: true,
-      }));
-
-      await propertyMediaService.uploadMedia(property.id, payload);
-      addToast('All building photographs imported and synchronized successfully!', 'success');
-      await loadMedia();
-    } catch (err) {
-      console.warn('Sync notice:', err);
-      // Even if upload API fails, load local portfolio
-      const localPortfolio = (DEFAULT_BUILDING_MEDIA[property.id] || DEFAULT_BUILDING_MEDIA[1] || []).map((p) => ({
-        ...p,
-        file_url: resolvePropertyPhotoUrl(p),
-        isPrimary: Boolean(p.isPrimary),
-        isPublished: true,
-      }));
-      setMediaList(localPortfolio);
-      addToast('Building photographs imported and loaded for display.', 'success');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   useEffect(() => {
     loadMedia();
@@ -611,7 +483,7 @@ export default function PropertyMediaManager({
                 ))}
               </select>
             </div>
-            <button
+            {['ADMIN', 'OWNER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase()) && <button
               type="button"
               className="btn btn-outline"
               onClick={async () => {
@@ -633,8 +505,8 @@ export default function PropertyMediaManager({
             >
               <StarIcon size={16} />
               Set Homepage Hero
-            </button>
-            <button
+            </button>}
+            {canEditMedia && <button
               type="button"
               className="btn btn-primary"
               onClick={() => fileInputRef.current?.click()}
@@ -649,10 +521,11 @@ export default function PropertyMediaManager({
             >
               <UploadIcon size={18} />
               Upload Photos
-            </button>
+            </button>}
             <input
               type="file"
               ref={fileInputRef}
+              disabled={!canEditMedia}
               multiple
               accept="image/jpeg,image/png,image/webp"
               style={{ display: 'none' }}
@@ -704,7 +577,7 @@ export default function PropertyMediaManager({
         </div>
 
         {/* Manager Dual-Review Action Notice */}
-        {isManager && pendingReviewCount > 0 && (
+        {canEditMedia && pendingReviewCount > 0 && (
           <div
             style={{
               background: 'rgba(217, 119, 6, 0.08)',
@@ -722,7 +595,7 @@ export default function PropertyMediaManager({
               <AlertCircle size={20} style={{ color: '#d97706', flexShrink: 0 }} />
               <div style={{ fontSize: '0.825rem', color: 'var(--text-primary)' }}>
                 <strong>Dual-Review Governance:</strong> You have <strong>{pendingReviewCount}</strong> uploaded
-                photo(s) awaiting Administrator or Owner publication before they appear on the public guest portal.
+                photo(s) awaiting Owner and Operations Manager approval before publication.
               </div>
             </div>
             <Button
@@ -759,7 +632,7 @@ export default function PropertyMediaManager({
           textAlign: 'center',
           cursor: 'pointer',
           transition: 'all 0.2s ease',
-          display: 'flex',
+          display: canEditMedia ? 'flex' : 'none',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
@@ -1063,15 +936,6 @@ export default function PropertyMediaManager({
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleImportDefaultBuildingPhotos}
-            title="Import and synchronize full building photo portfolio (Exterior, Grounds, Amenities)"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem' }}
-          >
-            📥 Import Building Photos
-          </Button>
           {reordering && (
             <span style={{ fontSize: '0.8rem', color: 'var(--brand-accent)', fontWeight: 600 }}>
               Saving order updates...
@@ -1132,14 +996,14 @@ export default function PropertyMediaManager({
               ? 'This building has no photographs uploaded yet. Add high-resolution exterior, reception, or amenities images to showcase the property to guests and workforce.'
               : `No photographs categorized under ${activeCategoryFilter.toLowerCase()} yet. Upload images above and tag them to populate this category.`}
           </p>
-          <Button
+          {canEditMedia && <Button
             size="sm"
             variant="outline"
             onClick={() => fileInputRef.current?.click()}
             style={{ minHeight: '40px', marginTop: '0.5rem' }}
           >
             + Add Photos Now
-          </Button>
+          </Button>}
         </div>
       ) : (
         <div
@@ -1404,20 +1268,6 @@ export default function PropertyMediaManager({
                       )}
 
                       {/* Admin/Owner Direct Publish Toggle */}
-                      {isPublisherRole && (
-                        <button
-                          type="button"
-                          className="btn btn-outline"
-                          onClick={() => handleTogglePublish(media.id, media.isPublished)}
-                          style={{
-                            fontSize: '0.75rem',
-                            padding: '0.35rem 0.65rem',
-                            minHeight: '36px',
-                          }}
-                        >
-                          {media.isPublished ? 'Unpublish' : 'Publish'}
-                        </button>
-                      )}
 
                       <button
                         type="button"
@@ -1648,18 +1498,6 @@ export default function PropertyMediaManager({
                   style={{ minHeight: '38px' }}
                 >
                   Make Cover Photo
-                </Button>
-              )}
-              {isPublisherRole && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    handleTogglePublish(activeLightboxItem.id, activeLightboxItem.isPublished)
-                  }
-                  style={{ minHeight: '38px' }}
-                >
-                  {activeLightboxItem.isPublished ? 'Unpublish' : 'Publish'}
                 </Button>
               )}
               <Button

@@ -24,7 +24,7 @@ const EMERALD = {
 // ---------------------------------------------------------------------------
 // NoPropertyGuard — full-screen error shown when manager has no property
 // ---------------------------------------------------------------------------
-function NoPropertyGuard() {
+function NoPropertyGuard({ roleLabel }) {
   const [copied, setCopied] = useState(false);
 
   const handleContact = () => {
@@ -75,7 +75,7 @@ function NoPropertyGuard() {
           }}
         >
           Your account has not been assigned to a property. Please contact your
-          administrator to assign you to a property before accessing operations manager
+          administrator to assign you to a property before accessing {roleLabel.toLowerCase()}
           functions.
         </p>
 
@@ -564,7 +564,8 @@ export default function ManagerDashboard() {
 
   // ── Guard: no property assigned ──────────────────────────────────────────
   if (!propertyId) {
-    return <NoPropertyGuard />;
+    const roleLabel = String(user?.role || '').toUpperCase() === 'MANAGER' ? 'Manager' : 'Operations Manager';
+    return <NoPropertyGuard roleLabel={roleLabel} />;
   }
 
   // ── State ─────────────────────────────────────────────────────────────────
@@ -700,7 +701,7 @@ export default function ManagerDashboard() {
               {propertyName} Management Center
             </h1>
 
-            {/* MANAGER role badge */}
+            {/* Preserve the distinction between MANAGER and OPERATIONS_MANAGER. */}
             <span
               style={{
                 padding: '0.2rem 0.65rem',
@@ -715,7 +716,7 @@ export default function ManagerDashboard() {
                 color: '#ffffff',
               }}
             >
-              🏢 Operations Manager
+              🏢 {String(user?.role || '').toUpperCase() === 'MANAGER' ? 'Manager' : 'Operations Manager'}
             </span>
 
             <Badge status="info">📍 {propertyName}</Badge>

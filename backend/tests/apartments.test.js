@@ -4,7 +4,9 @@ const pool = require('../src/db/pool');
 
 describe('Apartment / Unit Management Tests (Section 9, 10, 11, 12, 14, 15)', () => {
   let adminToken = '';
+  let managerToken = '';
   let receptionistToken = '';
+  let testPropertyId = null;
   let createdUnitId = null;
 
   beforeAll(async () => {
@@ -14,16 +16,47 @@ describe('Apartment / Unit Management Tests (Section 9, 10, 11, 12, 14, 15)', ()
     });
     adminToken = aRes.body.data.token;
 
+    const mRes = await request(app).post('/api/v1/auth/login').send({
+      email: 'manager@bfa.com',
+      password: 'Bfa2026!Secure',
+    });
+    managerToken = mRes.body.data.token;
+
     const rRes = await request(app).post('/api/v1/auth/login').send({
       email: 'receptionist@bfa.com',
       password: 'Bfa2026!Secure',
     });
     receptionistToken = rRes.body.data.token;
+
+    const propertyRes = await request(app)
+      .post('/api/v1/properties')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({
+        name: 'Isolated Apartment Management Test Property',
+        code: `APT-${Date.now().toString().slice(-8)}`,
+        address: '1 Isolated Test Road',
+        city: 'Akure',
+      });
+    expect(propertyRes.status).toBe(201);
+    testPropertyId = propertyRes.body.data.id;
+
+    const assignmentRes = await request(app)
+      .post('/api/v1/properties/assignments')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ userId: 4, propertyId: testPropertyId, isPrimary: false });
+    expect(assignmentRes.status).toBe(200);
   });
 
   afterAll(async () => {
-    if (createdUnitId) {
-      await pool.query('DELETE FROM apartments WHERE id = ?', [createdUnitId]);
+    if (testPropertyId) {
+      await pool.query('DELETE FROM user_property_assignments WHERE user_id = ? AND property_id = ?', [4, testPropertyId]);
+      await pool.query('DELETE FROM property_review_comments WHERE property_id = ?', [testPropertyId]);
+      await pool.query('DELETE FROM property_submissions WHERE property_id = ?', [testPropertyId]);
+      await pool.query('DELETE FROM media_assets WHERE entity_type = \'PROPERTY\' AND entity_id = ?', [testPropertyId]);
+      await pool.query('DELETE FROM property_amenities WHERE property_id = ?', [testPropertyId]);
+      await pool.query('DELETE FROM apartments WHERE property_id = ?', [testPropertyId]);
+      await pool.query('DELETE FROM business_events WHERE property_id = ?', [testPropertyId]).catch(() => {});
+      await pool.query('DELETE FROM properties WHERE id = ?', [testPropertyId]);
     }
     await pool.closePool();
   });
@@ -52,13 +85,13 @@ describe('Apartment / Unit Management Tests (Section 9, 10, 11, 12, 14, 15)', ()
     expect(res.body.data).toHaveProperty('rate_per_night');
   });
 
-  test('3. Admin creates new unit under valid property', async () => {
+  test('3. Assigned Manager creates new unit under valid property', async () => {
     const unitNum = `U-${Date.now().toString().slice(-4)}`;
     const res = await request(app)
       .post('/api/v1/apartments')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${managerToken}`)
       .send({
-        property_id: 1,
+        property_id: testPropertyId,
         unit_number: unitNum,
         unit_name: `Deluxe Suite ${unitNum}`,
         unit_type: 'Deluxe',
@@ -75,7 +108,7 @@ describe('Apartment / Unit Management Tests (Section 9, 10, 11, 12, 14, 15)', ()
     expect(res.body.success).toBe(true);
     expect(res.body.data).toHaveProperty('id');
     expect(res.body.data.unit_number).toBe(unitNum);
-    expect(res.body.data.property_id).toBe(1);
+    expect(res.body.data.property_id).toBe(testPropertyId);
 
     createdUnitId = res.body.data.id;
   });
@@ -86,7 +119,7 @@ describe('Apartment / Unit Management Tests (Section 9, 10, 11, 12, 14, 15)', ()
 
     const res = await request(app)
       .post('/api/v1/apartments')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${managerToken}`)
       .send({
         property_id,
         unit_number,
@@ -99,10 +132,10 @@ describe('Apartment / Unit Management Tests (Section 9, 10, 11, 12, 14, 15)', ()
     expect(res.body.error.code).toBe('CONFLICT');
   });
 
-  test('5. Creating unit under non-existent property fails with 404 Not Found', async () => {
+  test('5. Assigned Manager cannot probe a different property by ID', async () => {
     const res = await request(app)
       .post('/api/v1/apartments')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${managerToken}`)
       .send({
         property_id: 99999,
         unit_number: '999',
@@ -110,14 +143,14 @@ describe('Apartment / Unit Management Tests (Section 9, 10, 11, 12, 14, 15)', ()
         rate_per_night: 100000.00,
       });
 
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(403);
     expect(res.body.success).toBe(false);
   });
 
-  test('6. Admin updates unit specifications and rates', async () => {
+  test('6. Assigned Manager updates unit specifications and rates', async () => {
     const res = await request(app)
       .put(`/api/v1/apartments/${createdUnitId}`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${managerToken}`)
       .send({
         rate_per_night: 250000.00,
         capacity: 3,

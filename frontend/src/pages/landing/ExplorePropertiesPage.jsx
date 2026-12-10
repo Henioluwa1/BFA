@@ -54,7 +54,7 @@ export default function ExplorePropertiesPage() {
 
   // Apartment Detail Modal State
   const [detailModalOpen, setDetailModalOpen] = useState(false);
-  const [detailPropertyId, setDetailPropertyId] = useState(1);
+  const [detailPropertyId, setDetailPropertyId] = useState(null);
   const [selectedRoomTypeForModal, setSelectedRoomTypeForModal] = useState(null);
 
   useEffect(() => {
@@ -109,6 +109,7 @@ export default function ExplorePropertiesPage() {
   }, []);
 
   const handleOpenBooking = async (property, unit = null) => {
+    if (!property?.id) return;
     setSelectedPropertyForBooking(property);
     if (unit) {
       setSelectedUnitForBooking(unit);
@@ -216,7 +217,7 @@ export default function ExplorePropertiesPage() {
   return (
     <div className="bfa-hospitality-scope bfa-explore-page">
       {/* Top Navigation */}
-      <PublicTopNav activeTab="residences" onOpenBooking={() => handleOpenBooking(properties[0] || { id: 1, name: 'Grand Horizon Tower' })} />
+      <PublicTopNav activeTab="residences" onOpenBooking={() => properties[0] && handleOpenBooking(properties[0])} />
 
       {/* Main Exploration Header */}
       <header className="bfa-explore-hero">
@@ -536,7 +537,7 @@ export default function ExplorePropertiesPage() {
       )}
 
       {/* Floating Concierge Chat */}
-      <FloatingChatWidget onOpenBooking={() => handleOpenBooking(properties[0] || { id: 1, name: 'Grand Horizon Tower' })} />
+      <FloatingChatWidget onOpenBooking={() => properties[0] && handleOpenBooking(properties[0])} />
     </div>
   );
 }

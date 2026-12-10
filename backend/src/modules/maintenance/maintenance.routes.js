@@ -7,7 +7,7 @@ const router = express.Router();
 
 router.use(requireAuth);
 
-const operationalRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'STAFF', 'RECEPTIONIST'];
+const operationalRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'STAFF', 'RECEPTIONIST'];
 const managementRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER'];
 const dispatchManagementRoles = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
 const identityAdminRoles = ['SUPER_ADMIN', 'ADMIN'];

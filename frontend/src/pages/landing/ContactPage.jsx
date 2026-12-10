@@ -29,13 +29,16 @@ export default function ContactPage() {
   const [bgWallpapers, setBgWallpapers] = useState([]);
   const [bgIndex, setBgIndex] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
+  const [properties, setProperties] = useState([]);
 
   useEffect(() => {
     let mounted = true;
     publicService.getProperties()
       .then((res) => {
         if (!mounted) return;
-        const urls = (res?.data || [])
+        const publicProperties = Array.isArray(res?.data) ? res.data : [];
+        setProperties(publicProperties);
+        const urls = publicProperties
           .map((p) => resolveMediaUrl(p.primary_photo_url || p.main_photo))
           .filter(Boolean);
         setBgWallpapers(urls);
@@ -113,7 +116,7 @@ export default function ContactPage() {
     },
     {
       q: 'Can I schedule a private walkthrough before committing to a stay?',
-      a: 'Absolutely. For corporate delegations, relocation clients, and prospective long-stay tenants, our VIP concierge can arrange a guided walkthrough of Grand Horizon Tower, Azure Bay, or The Royal Palms Suites with our guest relations manager.',
+      a: 'Absolutely. Our guest relations team can arrange a guided walkthrough of an available BFA residence.',
     },
     {
       q: 'What payment methods are supported for reservations?',
@@ -283,9 +286,11 @@ export default function ContactPage() {
                       onChange={(e) => setPropertyInterest(e.target.value)}
                     >
                       <option value="ALL">All Residences / General</option>
-                      <option value="GRAND_HORIZON">Grand Horizon Tower (Alagbaka GRA, Akure)</option>
-                      <option value="AZURE_BAY">Azure Bay Residences (Ijapo Estate, Akure)</option>
-                      <option value="ROYAL_PALMS">The Royal Palms Suites (Oba-Ile, Akure)</option>
+                      {properties.map((property) => (
+                        <option key={property.id} value={String(property.id)}>
+                          {property.name}{property.address ? ` (${property.address})` : ''}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -364,65 +369,25 @@ export default function ContactPage() {
             </div>
 
             <div className="bfa-desks-list">
-              {/* Grand Horizon Tower */}
-              <div className="bfa-desk-item">
+              {properties.map((property) => (
+              <div className="bfa-desk-item" key={property.id}>
                 <div className="bfa-desk-icon">
                   <Icons8Icon name="building" variant="blue" size={26} />
                 </div>
                 <div className="bfa-desk-content">
-                  <h4>Grand Horizon Tower (Alagbaka GRA, Akure)</h4>
+                  <h4>{property.name}</h4>
                   <p className="bfa-desk-address" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <Icons8Icon name="location" variant="blue" size={14} /> Plot 14, Alagbaka GRA Extension, Akure, Ondo State
+                    <Icons8Icon name="location" variant="blue" size={14} /> {[property.address, property.city, property.state].filter(Boolean).join(', ')}
                   </p>
-                  <div className="bfa-desk-links">
-                    <a href="tel:+23412345678" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                      <Icons8Icon name="phone" variant="blue" size={13} /> +234 1 234 5678
-                    </a>
-                    <span>•</span>
-                    <a href="mailto:alagbaka.concierge@bfa-apartments.com">alagbaka.concierge@bfa-apartments.com</a>
-                  </div>
+                  {(property.contact_phone || property.contact_email) && <div className="bfa-desk-links">
+                    {property.contact_phone && <a href={`tel:${property.contact_phone}`}><Icons8Icon name="phone" variant="blue" size={13} /> {property.contact_phone}</a>}
+                    {property.contact_phone && property.contact_email && <span>•</span>}
+                    {property.contact_email && <a href={`mailto:${property.contact_email}`}>{property.contact_email}</a>}
+                  </div>}
                 </div>
               </div>
-
-              {/* Azure Bay Residences */}
-              <div className="bfa-desk-item">
-                <div className="bfa-desk-icon">
-                  <Icons8Icon name="water" variant="blue" size={26} />
-                </div>
-                <div className="bfa-desk-content">
-                  <h4>Azure Bay Residences (Ijapo Estate, Akure)</h4>
-                  <p className="bfa-desk-address" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <Icons8Icon name="location" variant="blue" size={14} /> Block 7, Ijapo Central Estate, Akure, Ondo State
-                  </p>
-                  <div className="bfa-desk-links">
-                    <a href="tel:+23412345679" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                      <Icons8Icon name="phone" variant="blue" size={13} /> +234 1 234 5679
-                    </a>
-                    <span>•</span>
-                    <a href="mailto:ijapo.concierge@bfa-apartments.com">ijapo.concierge@bfa-apartments.com</a>
-                  </div>
-                </div>
-              </div>
-
-              {/* The Royal Palms Suites */}
-              <div className="bfa-desk-item">
-                <div className="bfa-desk-icon">
-                  <Icons8Icon name="palm-tree" variant="blue" size={26} />
-                </div>
-                <div className="bfa-desk-content">
-                  <h4>The Royal Palms Suites (Oba-Ile, Akure)</h4>
-                  <p className="bfa-desk-address" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <Icons8Icon name="location" variant="blue" size={14} /> Suite 24, Presidential Boulevard, Oba-Ile, Akure, Ondo State
-                  </p>
-                  <div className="bfa-desk-links">
-                    <a href="tel:+23412345680" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                      <Icons8Icon name="phone" variant="blue" size={13} /> +234 1 234 5680
-                    </a>
-                    <span>•</span>
-                    <a href="mailto:obaile.concierge@bfa-apartments.com">obaile.concierge@bfa-apartments.com</a>
-                  </div>
-                </div>
-              </div>
+              ))}
+              {properties.length === 0 && <p>Residence details are currently unavailable. Please browse the public residences page.</p>}
             </div>
 
             {/* Instant Fast Channels Callout */}

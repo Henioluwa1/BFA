@@ -28,10 +28,9 @@ class InternalSpacesService {
     }
     const apt = apts[0];
 
-    if (['OPERATIONS_MANAGER', 'MANAGER'].includes(user?.role) && user?.propertyId) {
-      if (parseInt(user.propertyId, 10) !== parseInt(apt.property_id, 10)) {
-        throw new ForbiddenError('You are not authorized to manage spaces for this property.');
-      }
+    await PropertiesService.validatePropertyScope(user, apt.property_id);
+    if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only assigned operational users may manage apartment spaces.');
     }
     return apt;
   }

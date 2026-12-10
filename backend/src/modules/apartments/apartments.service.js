@@ -29,20 +29,7 @@ class ApartmentsService {
    * Validate user's property scope
    */
   static async validatePropertyScope(user, propertyId) {
-    if (!user) return;
-    const role = (user.role || '').toUpperCase();
-    if (['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(role)) {
-      return;
-    }
-    if (role === 'OPERATIONS_MANAGER' && !user.propertyId) return;
-    if (['MANAGER', 'STAFF', 'RECEPTIONIST'].includes(role)) {
-      if (propertyId && String(user.propertyId || '') !== String(propertyId)) {
-        if (role !== 'MANAGER') throw new ForbiddenError(`You are only authorized to manage units in Property #${user.propertyId}.`);
-        const rows = await pool.query('SELECT created_by FROM properties WHERE id = ? LIMIT 1', [propertyId]);
-        if (rows[0] && Number(rows[0].created_by) === Number(user.id)) return;
-        throw new ForbiddenError(`You are only authorized to manage units in Property #${user.propertyId}.`);
-      }
-    }
+    if (user) await PropertiesService.validatePropertyScope(user, propertyId);
   }
 
   /**
@@ -76,6 +63,9 @@ class ApartmentsService {
    * Create new apartment unit
    */
   static async createApartment(data, user, req = null) {
+    if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only a Manager or Operations Manager may add apartment units.');
+    }
     const rawNumber = data.unit_number || data.apartment_code;
     if (!data.property_id || !rawNumber || !data.unit_name) {
       throw new ValidationError('Property ID, unit number / Apartment ID, and unit name are required.');
@@ -87,6 +77,13 @@ class ApartmentsService {
     const property = await PropertiesRepository.findById(data.property_id);
     if (!property) {
       throw new NotFoundError(`Property #${data.property_id} does not exist.`);
+    }
+    await PropertiesService.assertPropertyNotUnderReview(data.property_id);
+    if (
+      String(user?.role || '').toUpperCase() === 'OPERATIONS_MANAGER' &&
+      !(property.status === 'ACTIVE' && property.approval_status === 'PUBLISHED')
+    ) {
+      throw new ForbiddenError('Only the responsible Manager may add apartments during property onboarding.');
     }
 
     // Verify unit number or manual Apartment ID unique within this property
@@ -162,6 +159,9 @@ class ApartmentsService {
    * Upload apartment-level photographs (including Main Apartment Photograph)
    */
   static async uploadApartmentMedia(apartmentId, mediaItems, user, req = null) {
+    if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only assigned operational users may upload apartment media.');
+    }
     const unit = await ApartmentsRepository.findById(apartmentId);
     if (!unit) {
       throw new NotFoundError(`Apartment unit #${apartmentId} not found.`);
@@ -179,8 +179,7 @@ class ApartmentsService {
     }
 
     const createdAssets = [];
-    const isPublisher = ['ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(user?.role);
-    const defaultPublished = isPublisher ? 1 : 0;
+    const defaultPublished = 0;
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
@@ -275,6 +274,9 @@ class ApartmentsService {
    * Save dynamic apartment amenities (Unlimited amenities allowed)
    */
   static async saveApartmentAmenities(apartmentId, amenitiesList, user, req = null) {
+    if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only assigned operational users may manage apartment amenities.');
+    }
     const unit = await ApartmentsRepository.findById(apartmentId);
     if (!unit) {
       throw new NotFoundError(`Apartment unit #${apartmentId} not found.`);
@@ -372,6 +374,9 @@ class ApartmentsService {
     const unit = await ApartmentsRepository.findById(apartmentId);
     if (!unit) throw new NotFoundError(`Apartment unit #${apartmentId} not found.`);
     await this.validatePropertyScope(user, unit.property_id);
+    if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only assigned operational users may change apartment media.');
+    }
 
     const media = await pool.query(
       "SELECT id FROM media_assets WHERE id = ? AND entity_type = 'APARTMENT' AND entity_id = ?",
@@ -388,6 +393,9 @@ class ApartmentsService {
     const unit = await ApartmentsRepository.findById(apartmentId);
     if (!unit) throw new NotFoundError(`Apartment unit #${apartmentId} not found.`);
     await this.validatePropertyScope(user, unit.property_id);
+    if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only assigned operational users may change apartment media.');
+    }
     if (!Array.isArray(orderedIds)) throw new ValidationError('orderedIds must be an array.');
 
     for (let i = 0; i < orderedIds.length; i++) {
@@ -403,6 +411,10 @@ class ApartmentsService {
     const unit = await ApartmentsRepository.findById(apartmentId);
     if (!unit) throw new NotFoundError(`Apartment unit #${apartmentId} not found.`);
     await this.validatePropertyScope(user, unit.property_id);
+    if (isPublished) throw new ForbiddenError('Apartment media can only be published with its approved submission.');
+    if (!['ADMIN', 'OWNER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only authorized reviewers may unpublish apartment media.');
+    }
     await pool.query(
       "UPDATE media_assets SET is_published = ? WHERE id = ? AND entity_type = 'APARTMENT' AND entity_id = ?",
       [isPublished ? 1 : 0, mediaId, apartmentId]
@@ -414,6 +426,9 @@ class ApartmentsService {
     const unit = await ApartmentsRepository.findById(apartmentId);
     if (!unit) throw new NotFoundError(`Apartment unit #${apartmentId} not found.`);
     await this.validatePropertyScope(user, unit.property_id);
+    if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only assigned operational users may remove apartment media.');
+    }
 
     const rows = await pool.query(
       "SELECT id, file_path FROM media_assets WHERE id = ? AND entity_type = 'APARTMENT' AND entity_id = ?",
@@ -432,6 +447,9 @@ class ApartmentsService {
    * Update apartment unit
    */
   static async updateApartment(id, data, user, req = null) {
+    if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only an assigned Manager or Operations Manager may update apartment information.');
+    }
     const unit = await ApartmentsRepository.findById(id);
     if (!unit) {
       throw new NotFoundError(`Apartment unit #${id} not found.`);
@@ -566,7 +584,7 @@ class ApartmentsService {
     if (normalizedStatus === 'AVAILABLE') {
       // 1. Check if blocking maintenance requests exist
       const maintRows = await pool.query(
-        'SELECT COUNT(*) as count FROM maintenance_requests WHERE apartment_id = ? AND status IN ("OPEN", "IN_PROGRESS") AND blocking_unit = 1',
+        "SELECT COUNT(*) as count FROM maintenance_requests WHERE apartment_id = ? AND status IN ('OPEN', 'IN_PROGRESS') AND blocking_unit = 1",
         [id]
       );
       if (parseInt(maintRows[0]?.count || 0, 10) > 0) {

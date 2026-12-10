@@ -111,8 +111,7 @@ export default function OwnerStaffOperationsPage() {
   const isRoleEligible = (role, op) => {
     if (!op.isDelegable) return false;
     const upper = String(role || '').toUpperCase();
-    const norm = upper === 'MANAGER' ? 'OPERATIONS_MANAGER' : upper;
-    return op.allowedRoles.includes(upper) || op.allowedRoles.includes(norm);
+    return op.allowedRoles.includes(upper);
   };
 
   const handleCreateSubmit = async (e) => {
@@ -707,7 +706,7 @@ export default function OwnerStaffOperationsPage() {
                           <div className="bfa-oso-op-name">{op.name}</div>
                           <div className="bfa-oso-op-desc">{op.description}</div>
                           <div style={{ fontSize: '0.74rem', color: '#94a3b8', marginTop: '0.25rem' }}>
-                            Permitted Roles: {op.isDelegable ? op.allowedRoles.map((r) => (r === 'OPERATIONS_MANAGER' ? 'MANAGER' : r)).filter((v, i, a) => a.indexOf(v) === i).join(', ') : 'OWNER ONLY (Non-delegable)'}
+                            Permitted Roles: {op.isDelegable ? op.allowedRoles.map((r) => (r === 'OPERATIONS_MANAGER' ? 'OPERATIONS MANAGER' : r)).filter((v, i, a) => a.indexOf(v) === i).join(', ') : 'OWNER ONLY (Non-delegable)'}
                             {op.lastUpdatedAt && ` • Last updated: ${new Date(op.lastUpdatedAt).toLocaleString()}`}
                           </div>
                         </div>

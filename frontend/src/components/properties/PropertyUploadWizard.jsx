@@ -760,7 +760,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Grand Horizon Tower"
+                    placeholder="e.g. Your property name"
                     value={propertyData.name}
                     onChange={(e) => setPropertyData({ ...propertyData, name: e.target.value })}
                     style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }}

@@ -5,7 +5,7 @@ const { requireRoles } = require('../../core/middleware/authContext');
 
 const router = express.Router();
 
-const MANAGER_ROLES = ['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'OWNER', 'SUPER_ADMIN'];
+const MANAGER_ROLES = ['MANAGER', 'OPERATIONS_MANAGER'];
 const STAFF_ROLES = ['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'OWNER', 'SUPER_ADMIN', 'STAFF', 'RECEPTIONIST'];
 
 // Internal Spaces Routes (Level C in Property Hierarchy)
@@ -25,7 +25,7 @@ router.post('/:id/media', requireRoles(...MANAGER_ROLES), ApartmentsController.u
 router.get('/:id/media', ApartmentsController.getMedia);
 router.patch('/:id/media/:mediaId/cover', requireRoles(...MANAGER_ROLES), ApartmentsController.setCover);
 router.put('/:id/media/reorder', requireRoles(...MANAGER_ROLES), ApartmentsController.reorderMedia);
-router.patch('/:id/media/:mediaId/publish', requireRoles('ADMIN', 'OWNER', 'SUPER_ADMIN'), ApartmentsController.publishMedia);
+router.patch('/:id/media/:mediaId/publish', requireRoles('ADMIN', 'OWNER'), ApartmentsController.publishMedia);
 router.delete('/:id/media/:mediaId', requireRoles(...MANAGER_ROLES), ApartmentsController.deleteMedia);
 router.post('/:id/amenities', requireRoles(...MANAGER_ROLES), ApartmentsController.createAmenities);
 router.get('/:id/amenities', ApartmentsController.getAmenities);

@@ -2,6 +2,35 @@ const PropertiesService = require('./properties.service');
 const ApiResponse = require('../../utils/apiResponse');
 
 class PropertiesController {
+  static async listAssignments(req, res, next) {
+    try {
+      const data = await PropertiesService.listPropertyAssignments();
+      return ApiResponse.success(res, { message: 'Property assignments retrieved.', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async assignUser(req, res, next) {
+    try {
+      const data = await PropertiesService.assignUserToProperty(req.body || {}, req.user, req);
+      return ApiResponse.success(res, { message: 'User assigned to property.', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async removeUserAssignment(req, res, next) {
+    try {
+      const data = await PropertiesService.removeUserPropertyAssignment(
+        req.params.userId, req.params.propertyId, req.user, req
+      );
+      return ApiResponse.success(res, { message: 'Property assignment removed.', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async getAll(req, res, next) {
     try {
       const properties = await PropertiesService.listProperties({
@@ -222,7 +251,7 @@ class PropertiesController {
 
   static async getAmenities(req, res, next) {
     try {
-      const amenities = await PropertiesService.getPropertyAmenities(parseInt(req.params.id, 10));
+      const amenities = await PropertiesService.getPropertyAmenities(parseInt(req.params.id, 10), req.user);
       return ApiResponse.success(res, {
         message: 'Building amenities retrieved successfully',
         data: amenities,
@@ -258,6 +287,10 @@ class PropertiesController {
       const rows = await pool.query('SELECT id, name, status, approval_status FROM properties WHERE id = ?', [propId]);
       if (!rows.length) {
         return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: `Property #${propId} not found.` } });
+      }
+      await PropertiesService.validatePropertyScope(req.user, propId);
+      if (rows[0].status !== 'ACTIVE' || rows[0].approval_status !== 'PUBLISHED') {
+        return res.status(409).json({ success: false, error: { code: 'CONFLICT', message: 'Only an actively published property can be selected as the homepage hero.' } });
       }
       await pool.query('UPDATE properties SET is_featured_hero = (id = ?), updated_at = CURRENT_TIMESTAMP', [propId]);
       await AuditService.record({

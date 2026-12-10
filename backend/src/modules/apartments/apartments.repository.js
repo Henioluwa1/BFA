@@ -13,11 +13,25 @@ class ApartmentsRepository {
     `;
     const params = [];
 
-    // Server-side property scope enforcement
-    if (user && ['MANAGER', 'RECEPTIONIST', 'STAFF'].includes(user.role) && user.propertyId) {
-      sql += ' AND a.property_id = ?';
-      params.push(user.propertyId);
-    } else if (propertyId && propertyId !== 'all') {
+    // ADMIN and SUPER_ADMIN have portfolio visibility. Other roles are limited
+    // to legacy primary-property and explicit multi-property assignments.
+    const role = String(user?.role || '').toUpperCase();
+    if (user && !['ADMIN', 'SUPER_ADMIN'].includes(role)) {
+      if (!user.id) {
+        sql += ' AND 1 = 0';
+      } else {
+        sql += ` AND (
+          a.property_id = (SELECT u.property_id FROM users u WHERE u.id = ?)
+          OR EXISTS (SELECT 1 FROM user_property_assignments upa WHERE upa.user_id = ? AND upa.property_id = a.property_id)
+          ${role === 'MANAGER' ? 'OR p.created_by = ?' : ''}
+        )`;
+        params.push(user.id, user.id);
+        if (role === 'MANAGER') params.push(user.id);
+      }
+    }
+
+    // A requested property may narrow scope, never expand it.
+    if (propertyId && propertyId !== 'all') {
       sql += ' AND a.property_id = ?';
       params.push(propertyId);
     }

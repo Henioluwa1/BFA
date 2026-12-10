@@ -38,9 +38,12 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
   const [actionLoading, setActionLoading] = useState(false);
 
   const userRole = (user?.role || '').toUpperCase();
-  const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(userRole);
   const isOwner = userRole === 'OWNER';
-  const canReview = isAdmin || isOwner;
+  const isOperationsManager = userRole === 'OPERATIONS_MANAGER';
+  const canReview = isOperationsManager || isOwner;
+  const canRequestChanges = userRole === 'ADMIN';
+  const canPublish = ['ADMIN', 'OWNER', 'OPERATIONS_MANAGER'].includes(userRole);
+  const canResubmit = userRole === 'MANAGER' && ['CHANGES_REQUESTED', 'REJECTED'].includes(submission?.status);
 
   const loadData = useCallback(async () => {
     if (!property?.id) return;
@@ -101,6 +104,21 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
       if (onSuccess) onSuccess();
     } catch (err) {
       addToast(err.message || 'Review action failed.', 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleResubmit = async () => {
+    if (!property?.id) return;
+    setActionLoading(true);
+    try {
+      await propertyService.submitForApproval(property.id);
+      addToast('Corrected property information submitted for review.', 'success');
+      await loadData();
+      onSuccess?.();
+    } catch (err) {
+      addToast(err.message || 'Unable to resubmit property corrections.', 'error');
     } finally {
       setActionLoading(false);
     }
@@ -197,7 +215,7 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
             </div>
 
             {/* Publication Gate CTA */}
-            {isFullyApproved && !isPublished && canReview && (
+            {isFullyApproved && !isPublished && canPublish && (
               <Button
                 variant="primary"
                 size="sm"
@@ -332,7 +350,15 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
           )}
 
           {/* Review Decision Panel (for authorized Admin/Owner reviewers) */}
-          {canReview && !isSubmitter && !isPublished && submission?.status !== 'PUBLISHED' && (
+          {canResubmit && !isPublished && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '12px 0' }}>
+              <Button variant="primary" size="sm" onClick={handleResubmit} loading={actionLoading}>
+                <Send size={14} style={{ marginRight: 4 }} /> Submit Corrected Information for Review
+              </Button>
+            </div>
+          )}
+
+          {(canReview || canRequestChanges) && !isSubmitter && !isPublished && submission?.status !== 'PUBLISHED' && (
             <div
               style={{
                 background: 'rgba(212, 175, 55, 0.05)',
@@ -347,7 +373,7 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <UserCheck size={18} style={{ color: '#d4af37' }} />
                 <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Submit Your {isOwner ? 'Owner' : 'Admin'} Review Decision
+                  {canRequestChanges ? 'Administrator Correction Request' : `Submit Your ${isOwner ? 'Owner' : 'Operations Manager'} Review Decision`}
                 </span>
               </div>
 
@@ -373,7 +399,7 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
               </div>
 
               <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                <Button
+                {canReview && <Button
                   variant="outline"
                   size="sm"
                   onClick={() => handleReviewAction('REJECTED')}
@@ -381,7 +407,7 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
                   style={{ borderColor: '#ef4444', color: '#ef4444' }}
                 >
                   <XCircle size={14} style={{ marginRight: '4px' }} /> Reject Submission
-                </Button>
+                </Button>}
 
                 <Button
                   variant="outline"
@@ -393,15 +419,15 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
                   <AlertTriangle size={14} style={{ marginRight: '4px' }} /> Request Changes
                 </Button>
 
-                <Button
+                {canReview && <Button
                   variant="primary"
                   size="sm"
                   onClick={() => handleReviewAction('APPROVED')}
                   loading={actionLoading}
                   style={{ background: '#10b981', borderColor: '#10b981', fontWeight: 700 }}
                 >
-                  <CheckCircle size={14} style={{ marginRight: '4px' }} /> Grant {isOwner ? 'Owner' : 'Admin'} Approval
-                </Button>
+                  <CheckCircle size={14} style={{ marginRight: '4px' }} /> Grant {isOwner ? 'Owner' : 'Operations Manager'} Approval
+                </Button>}
               </div>
             </div>
           )}

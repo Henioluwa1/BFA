@@ -28,7 +28,7 @@ describe('Property & Apartment Publication Pipeline', () => {
           }]];
         }
         if (sql.includes('FROM properties WHERE id = ?')) {
-          return [[{ id: 1, name: 'Grand Horizon Tower', status: 'ARCHIVED', is_archived: true }]];
+          return [[{ id: 1, name: 'Grand Horizon Tower', status: 'ARCHIVED', approval_status: 'PUBLISHED', is_archived: true }]];
         }
         return [[]];
       }),
@@ -55,7 +55,7 @@ describe('Property & Apartment Publication Pipeline', () => {
           }]];
         }
         if (sql.includes('FROM properties WHERE id = ?')) {
-          return [[{ id: 2, name: 'Azure Bay Residences', status: 'ACTIVE', is_archived: false }]];
+          return [[{ id: 2, name: 'Azure Bay Residences', status: 'ACTIVE', approval_status: 'PUBLISHED', is_archived: false }]];
         }
         if (sql.includes('FROM apartments WHERE id = ?')) {
           return [[]];
@@ -88,7 +88,7 @@ describe('Property & Apartment Publication Pipeline', () => {
           }]];
         }
         if (sql.includes('FROM properties WHERE id = ?')) {
-          return [[{ id: 2, name: 'Azure Bay Residences', status: 'ACTIVE', is_archived: false }]];
+          return [[{ id: 2, name: 'Azure Bay Residences', status: 'ACTIVE', approval_status: 'PUBLISHED', is_archived: false }]];
         }
         if (sql.includes('FROM apartments WHERE id = ?')) {
           return [[{ id: 4, rate_per_night: 195000, entered_rate_per_night: 195000, approved_rate_per_night: null }]];
@@ -117,6 +117,6 @@ describe('Property & Apartment Publication Pipeline', () => {
 
     await expect(
       PropertiesService.updatePropertyStatus(2, 'PUBLISHED', { id: 2, role: 'ADMIN' })
-    ).rejects.toThrow(/Owner and Operations Manager approvals/i);
+    ).rejects.toThrow(/only be changed through the property submission workflow/i);
   });
 });

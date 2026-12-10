@@ -5,6 +5,7 @@ const pool = require('../src/db/pool');
 describe('Properties Management & Scoping Tests (Section 5, 6, 7, 8, 13)', () => {
   let superAdminToken = '';
   let adminToken = '';
+  let managerToken = '';
   let receptionistToken = '';
   let createdPropertyId = null;
 
@@ -22,6 +23,12 @@ describe('Properties Management & Scoping Tests (Section 5, 6, 7, 8, 13)', () =>
       password: 'Bfa2026!Secure',
     });
     adminToken = aRes.body.data.token;
+
+    const mRes = await request(app).post('/api/v1/auth/login').send({
+      email: 'manager@bfa.com',
+      password: 'Bfa2026!Secure',
+    });
+    managerToken = mRes.body.data.token;
 
     // 3. Authenticate Receptionist
     const rRes = await request(app).post('/api/v1/auth/login').send({
@@ -56,7 +63,7 @@ describe('Properties Management & Scoping Tests (Section 5, 6, 7, 8, 13)', () =>
     expect(prop).toHaveProperty('total_units');
     expect(prop).toHaveProperty('available_units');
     expect(prop).toHaveProperty('occupied_units');
-    expect(typeof prop.total_units).toBe('number');
+    expect(Number.isFinite(Number(prop.total_units))).toBe(true);
   });
 
   test('2. Get property by ID returns full relational details and address', async () => {
@@ -71,11 +78,11 @@ describe('Properties Management & Scoping Tests (Section 5, 6, 7, 8, 13)', () =>
     expect(res.body.data.code).toBeDefined();
   });
 
-  test('3. Admin creates new property with comprehensive metadata', async () => {
+  test('3. Manager creates new property with comprehensive metadata', async () => {
     const uniqueCode = `TST${Date.now().toString().slice(-4)}`;
     const res = await request(app)
       .post('/api/v1/properties')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${managerToken}`)
       .send({
         code: uniqueCode,
         name: 'Victoria Island Executive Suites',
@@ -104,7 +111,7 @@ describe('Properties Management & Scoping Tests (Section 5, 6, 7, 8, 13)', () =>
 
     const res = await request(app)
       .post('/api/v1/properties')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${managerToken}`)
       .send({
         code: existingCode,
         name: 'Duplicate Test Property',
@@ -117,10 +124,10 @@ describe('Properties Management & Scoping Tests (Section 5, 6, 7, 8, 13)', () =>
     expect(res.body.error.code).toBe('CONFLICT');
   });
 
-  test('5. Admin updates property details and notes', async () => {
+  test('5. Assigned Manager updates property details and notes', async () => {
     const res = await request(app)
       .put(`/api/v1/properties/${createdPropertyId}`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${managerToken}`)
       .send({
         name: 'Victoria Island Executive Suites (Renovated)',
         description: 'Updated premium description',

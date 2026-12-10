@@ -8,6 +8,7 @@ const AccountingRepository = require('../src/modules/accounting/accounting.repos
 describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', () => {
   let superAdminToken = '';
   let adminToken = '';
+  let ownerToken = '';
   let managerToken = '';
   let operationsManagerToken = '';
   let staffToken = '';
@@ -31,6 +32,12 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
       password: 'Bfa2026!Secure',
     });
     adminToken = adminRes.body.data.token;
+
+    const ownerRes = await request(app).post('/api/v1/auth/login').send({
+      email: 'owner@bfa.com',
+      password: 'Bfa2026!Secure',
+    });
+    ownerToken = ownerRes.body.data.token;
 
     const managerRes = await request(app).post('/api/v1/auth/login').send({
       email: 'manager@bfa.com',
@@ -373,7 +380,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     // Approve expense (triggers automated posting hook)
     const approveRes = await request(app)
       .post(`/api/v1/expenses/${expenseId}/approve`)
-      .set('Authorization', `Bearer ${adminToken}`);
+      .set('Authorization', `Bearer ${ownerToken}`);
 
     expect(approveRes.status).toBe(200);
     expect(approveRes.body.data.status).toBe('APPROVED');
@@ -401,7 +408,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
     // Void expense -> must trigger automated reversal of the journal
     const voidRes = await request(app)
       .post(`/api/v1/expenses/${expenseId}/void`)
-      .set('Authorization', `Bearer ${superAdminToken}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
       .send({ reason: 'Duplicate invoice submitted by fuel vendor' });
 
     expect(voidRes.status).toBe(200);
@@ -409,7 +416,7 @@ describe('Phase 2 — Automated Subledger-to-General-Ledger Posting Bridges', ()
 
     // Verify original journal is marked is_reversed
     const originalJournal = await AccountingRepository.findJournalById(record.journal_entry_id);
-    expect(originalJournal.is_reversed).toBe(1);
+    expect(Boolean(originalJournal.is_reversed)).toBe(true);
     expect(originalJournal.reversed_by_journal_id).not.toBeNull();
   });
 

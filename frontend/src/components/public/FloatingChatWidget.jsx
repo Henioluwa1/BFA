@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { contactService, extensionService } from '../../services/api';
+import { contactService, extensionService, publicService } from '../../services/api';
 import './FloatingChatWidget.css';
 
 const CATEGORY_OPTIONS = [
@@ -11,13 +11,6 @@ const CATEGORY_OPTIONS = [
   { value: 'STAY_EXTENSION', label: 'Stay Extension (+1 Night)' },
   { value: 'ACCOMMODATION_ENQUIRY', label: 'Accommodation Enquiry' },
   { value: 'OTHER', label: 'Other' },
-];
-
-const PROPERTY_OPTIONS = [
-  { value: 'ALL', label: 'All Residences / General' },
-  { value: 'GRAND_HORIZON', label: 'Grand Horizon Tower (Alagbaka GRA)' },
-  { value: 'AZURE_BAY', label: 'Azure Bay Residences (Ijapo Estate)' },
-  { value: 'ROYAL_PALMS', label: 'The Royal Palms Suites (Oba-Ile)' },
 ];
 
 const readFileAsBase64 = (file) =>
@@ -39,6 +32,7 @@ const FloatingChatWidget = () => {
   const [phone, setPhone] = useState('');
   const [inquiryCategory, setInquiryCategory] = useState('GENERAL_ENQUIRY');
   const [propertyInterest, setPropertyInterest] = useState('ALL');
+  const [properties, setProperties] = useState([]);
   const [bookingReference, setBookingReference] = useState('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
@@ -63,6 +57,14 @@ const FloatingChatWidget = () => {
   const [extProofFile, setExtProofFile] = useState(null);
   const [extActionLoading, setExtActionLoading] = useState(false);
   const [extActionMessage, setExtActionMessage] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    publicService.getProperties().then((res) => {
+      if (active) setProperties(Array.isArray(res?.data) ? res.data : []);
+    }).catch(() => { if (active) setProperties([]); });
+    return () => { active = false; };
+  }, []);
 
   // Close widget cleanly when navigating to /app/* staff routes
   useEffect(() => {
@@ -431,9 +433,10 @@ const FloatingChatWidget = () => {
                     <div className="bfa-form-group-compact">
                       <label>Residence</label>
                       <select value={propertyInterest} onChange={(e) => setPropertyInterest(e.target.value)}>
-                        {PROPERTY_OPTIONS.map((p) => (
-                          <option key={p.value} value={p.value}>
-                            {p.label}
+                        <option value="ALL">All Residences / General</option>
+                        {properties.map((property) => (
+                          <option key={property.id} value={String(property.id)}>
+                            {property.name}{property.address ? ` (${property.address})` : ''}
                           </option>
                         ))}
                       </select>

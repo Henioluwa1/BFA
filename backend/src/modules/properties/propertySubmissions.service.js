@@ -5,7 +5,47 @@ const ChatService = require('../chat/chat.service');
 const BusinessEventsService = require('../businessEvents/businessEvents.service');
 const { ValidationError, ForbiddenError, NotFoundError, ConflictError } = require('../../core/errors/apiError');
 
+async function assertSubmissionScope(user, propertyId) {
+  const role = String(user?.role || '').toUpperCase();
+  if (['ADMIN', 'SUPER_ADMIN'].includes(role)) return;
+  if (!user?.id) throw new ForbiddenError('A property assignment is required to access this submission.');
+  const rows = await pool.query(
+    `SELECT 1 FROM user_property_assignments WHERE user_id = ? AND property_id = ?
+     UNION ALL SELECT 1 FROM users WHERE id = ? AND property_id = ?
+     ${role === 'MANAGER' ? 'UNION ALL SELECT 1 FROM properties WHERE id = ? AND created_by = ?' : ''}
+     LIMIT 1`,
+    role === 'MANAGER'
+      ? [user.id, propertyId, user.id, propertyId, propertyId, user.id]
+      : [user.id, propertyId, user.id, propertyId]
+  );
+  if (!rows.length) throw new ForbiddenError('You are not assigned to this property submission.');
+}
+
 class PropertySubmissionsService {
+  static async assertPropertyOnboardingComplete(conn, propertyId) {
+    const [propertyRows] = await conn.query('SELECT amenities FROM properties WHERE id = ? LIMIT 1', [propertyId]);
+    if (!propertyRows.length) throw new NotFoundError(`Property #${propertyId} does not exist.`);
+    const [apartmentRows] = await conn.query('SELECT COUNT(*) AS total FROM apartments WHERE property_id = ?', [propertyId]);
+    const [photoRows] = await conn.query(
+      "SELECT COUNT(*) AS total FROM media_assets WHERE entity_type = 'PROPERTY' AND entity_id = ?",
+      [propertyId]
+    );
+    const [amenityRows] = await conn.query('SELECT COUNT(*) AS total FROM property_amenities WHERE property_id = ?', [propertyId]);
+    let legacyAmenities = propertyRows[0].amenities || [];
+    if (typeof legacyAmenities === 'string') {
+      try { legacyAmenities = JSON.parse(legacyAmenities); } catch { legacyAmenities = legacyAmenities.split(',').map((x) => x.trim()).filter(Boolean); }
+    }
+    if (Number(apartmentRows[0]?.total || 0) < 1) {
+      throw new ConflictError('Add at least one apartment before submitting property onboarding for review.');
+    }
+    if (Number(photoRows[0]?.total || 0) < 1) {
+      throw new ConflictError('Upload at least one property photo before submitting onboarding for review.');
+    }
+    if (Number(amenityRows[0]?.total || 0) < 1 && (!Array.isArray(legacyAmenities) || legacyAmenities.length < 1)) {
+      throw new ConflictError('Add at least one property amenity before submitting onboarding for review.');
+    }
+  }
+
   static async refreshPendingPropertySubmission({ propertyId, contentSnapshot, user }) {
     const rows = await pool.query(
       `SELECT id FROM property_submissions
@@ -39,7 +79,7 @@ class PropertySubmissionsService {
     const recipients = new Map();
     const addRecipients = async (roleSql, params = []) => {
       const rows = await pool.query(
-        `SELECT id FROM users WHERE status = 'ACTIVE' AND ${roleSql}`,
+        `SELECT u.id FROM users u WHERE u.status = 'ACTIVE' AND ${roleSql}`,
         params
       );
       rows.forEach((row) => recipients.set(Number(row.id), row));
@@ -49,17 +89,23 @@ class PropertySubmissionsService {
       const rows = await pool.query('SELECT id FROM users WHERE id = ? AND status = \'ACTIVE\'', [submission.submitted_by_id]);
       rows.forEach((row) => recipients.set(Number(row.id), row));
     }
+    const assignedReviewerPredicate = `(
+      u.property_id = ? OR EXISTS (
+        SELECT 1 FROM user_property_assignments upa
+        WHERE upa.user_id = u.id AND upa.property_id = ?
+      )
+    )`;
     if (eventType === 'PROPERTY_SUBMITTED_FOR_APPROVAL' || eventType === 'APARTMENT_SUBMITTED_FOR_APPROVAL') {
-      await addRecipients("role = 'OWNER'");
-      await addRecipients("role = 'OPERATIONS_MANAGER' AND (property_id IS NULL OR property_id = ?)", [submission.property_id]);
+      await addRecipients(`role = 'OWNER' AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
+      await addRecipients(`role = 'OPERATIONS_MANAGER' AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
     } else if (eventType === 'PROPERTY_APPROVED_BY_OWNER' || eventType === 'APARTMENT_APPROVED_BY_OWNER') {
-      await addRecipients("role = 'OPERATIONS_MANAGER' AND (property_id IS NULL OR property_id = ?)", [submission.property_id]);
+      await addRecipients(`role = 'OPERATIONS_MANAGER' AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
     } else if (eventType.endsWith('_APPROVED_BY_OPERATIONS_MANAGER')) {
-      await addRecipients("role IN ('OWNER', 'ADMIN')");
+      await addRecipients(`role IN ('OWNER', 'ADMIN') AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
     } else if (eventType.endsWith('_REJECTED') || eventType.endsWith('_CHANGES_REQUESTED')) {
-      await addRecipients("role IN ('OWNER', 'OPERATIONS_MANAGER') AND (property_id IS NULL OR property_id = ?)", [submission.property_id]);
+      await addRecipients(`role IN ('OWNER', 'OPERATIONS_MANAGER') AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
     } else if (eventType.endsWith('_PUBLISHED')) {
-      await addRecipients("role IN ('OWNER', 'OPERATIONS_MANAGER') AND (property_id IS NULL OR property_id = ?)", [submission.property_id]);
+      await addRecipients(`role IN ('OWNER', 'OPERATIONS_MANAGER') AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
     }
 
     const title = eventType === 'PROPERTY_SUBMITTED_FOR_APPROVAL'
@@ -145,18 +191,22 @@ class PropertySubmissionsService {
     if (!validTypes.includes(submissionType)) {
       throw new ValidationError(`Invalid submission type: ${submissionType}`);
     }
+    const submitterRole = String(user?.role || '').toUpperCase();
+    if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(submitterRole)) {
+      throw new ForbiddenError('Only a Manager or assigned Operations Manager may submit property changes.');
+    }
+    if (submissionType === 'NEW_PROPERTY' && submitterRole !== 'MANAGER') {
+      throw new ForbiddenError('Only a Manager may submit new property onboarding.');
+    }
 
     const snapshotJson = typeof contentSnapshot === 'string' ? contentSnapshot : JSON.stringify(contentSnapshot || {});
     const createRecord = async (conn) => {
       const [props] = await conn.query('SELECT id, created_by FROM properties WHERE id = ? FOR UPDATE', [propertyId]);
       if (!props.length) throw new NotFoundError(`Property #${propertyId} does not exist.`);
-      if (['OPERATIONS_MANAGER', 'MANAGER'].includes(String(user.role || '').toUpperCase())) {
-        const propertyScoped = user.propertyId && parseInt(user.propertyId, 10) === parseInt(propertyId, 10);
-        const createdByUser = Number(props[0].created_by) === Number(user.id);
-        const operationsWideScope = String(user.role || '').toUpperCase() === 'OPERATIONS_MANAGER' && !user.propertyId;
-        if (!propertyScoped && !createdByUser && !operationsWideScope) {
-          throw new ForbiddenError('Managers can only create submissions for their assigned or created property.');
-        }
+      await assertSubmissionScope(user, propertyId);
+
+      if (submissionType === 'NEW_PROPERTY') {
+        await this.assertPropertyOnboardingComplete(conn, propertyId);
       }
 
       if (submissionType === 'NEW_PROPERTY') {
@@ -282,18 +332,17 @@ class PropertySubmissionsService {
     `;
     const params = [];
 
-    if (String(user.role || '').toUpperCase() === 'MANAGER') {
-      if (user.propertyId) {
-        sql += ' AND (s.property_id = ? OR p.created_by = ?)';
-        params.push(user.propertyId, user.id);
-      } else {
-        sql += ' AND p.created_by = ?';
-        params.push(user.id);
-      }
-    } else if (String(user.role || '').toUpperCase() === 'OPERATIONS_MANAGER' && user.propertyId) {
-      sql += ' AND s.property_id = ?';
-      params.push(user.propertyId);
-    } else if (query.propertyId && query.propertyId !== 'all') {
+    const role = String(user?.role || '').toUpperCase();
+    if (user && !['ADMIN', 'SUPER_ADMIN'].includes(role)) {
+      sql += ` AND (
+        s.property_id = (SELECT u.property_id FROM users u WHERE u.id = ?)
+        OR EXISTS (SELECT 1 FROM user_property_assignments upa WHERE upa.user_id = ? AND upa.property_id = s.property_id)
+        ${role === 'MANAGER' ? 'OR p.created_by = ?' : ''}
+      )`;
+      params.push(user.id, user.id);
+      if (role === 'MANAGER') params.push(user.id);
+    }
+    if (query.propertyId && query.propertyId !== 'all') {
       sql += ' AND s.property_id = ?';
       params.push(parseInt(query.propertyId, 10));
     }
@@ -353,17 +402,7 @@ class PropertySubmissionsService {
 
     const submission = rows[0];
 
-    if (user && String(user.role || '').toUpperCase() === 'MANAGER') {
-      if (!user.propertyId || parseInt(user.propertyId, 10) !== parseInt(submission.property_id, 10)) {
-        const propertyRows = await pool.query('SELECT created_by FROM properties WHERE id = ? LIMIT 1', [submission.property_id]);
-        if (!propertyRows[0] || Number(propertyRows[0].created_by) !== Number(user.id)) {
-          throw new ForbiddenError('You are not authorized to view submissions outside your assigned property.');
-        }
-      }
-    } else if (user && String(user.role || '').toUpperCase() === 'OPERATIONS_MANAGER' && user.propertyId &&
-      parseInt(user.propertyId, 10) !== parseInt(submission.property_id, 10)) {
-      throw new ForbiddenError('You are not authorized to view submissions outside your assigned property.');
-    }
+    if (user) await assertSubmissionScope(user, submission.property_id);
 
     const comments = await pool.query(
       `SELECT c.*, u.name as author_name, u.role as author_role
@@ -410,8 +449,11 @@ class PropertySubmissionsService {
     }
 
     const userRole = String(user.role || '').toUpperCase();
-    if (!['OWNER', 'OPERATIONS_MANAGER'].includes(userRole)) {
-      throw new ForbiddenError('Only the Owner and Operations Manager are authorized to review or approve submissions.');
+    if (!['OWNER', 'OPERATIONS_MANAGER', 'ADMIN'].includes(userRole)) {
+      throw new ForbiddenError('Only an authorized property reviewer may review submissions.');
+    }
+    if (userRole === 'ADMIN' && action !== 'CHANGES_REQUESTED') {
+      throw new ForbiddenError('Administrators may request corrections but cannot approve or reject property submissions.');
     }
 
     if (['CHANGES_REQUESTED', 'REJECTED'].includes(action) && !String(decisionNotes || commentContent || '').trim()) {
@@ -433,6 +475,8 @@ class PropertySubmissionsService {
           ? (() => { try { return JSON.parse(lockedRows[0].content_snapshot || '{}'); } catch { return {}; } })()
           : (lockedRows[0].content_snapshot || {}),
       };
+
+      await assertSubmissionScope(user, submission.property_id);
 
       if (
         userRole === 'MANAGER' &&
@@ -457,6 +501,7 @@ class PropertySubmissionsService {
 
       const isOwner = userRole === 'OWNER';
       const isOps = userRole === 'OPERATIONS_MANAGER';
+      const isAdminCorrection = userRole === 'ADMIN';
 
       if (isOwner && submission.owner_review_status !== 'PENDING') {
         throw new ConflictError('Owner review is no longer pending for this submission.');
@@ -480,10 +525,13 @@ class PropertySubmissionsService {
       const updates = [];
       const params = [];
 
-      if (isOwner) {
+      if (isAdminCorrection) {
+        updates.push('admin_review_status = ?', 'admin_reviewed_by_id = ?', 'admin_decision_notes = ?', 'admin_reviewed_at = NOW()');
+        params.push(action, user.id, decisionNotes || null);
+      } else if (isOwner) {
         updates.push('owner_review_status = ?', 'owner_reviewed_by_id = ?', 'owner_decision_notes = ?', 'owner_reviewed_at = NOW()');
         params.push(action, user.id, decisionNotes || null);
-      } else {
+      } else if (isOps) {
         updates.push('ops_review_status = ?', 'ops_reviewed_by_id = ?', 'ops_decision_notes = ?', 'ops_reviewed_at = NOW()');
         params.push(action, user.id, decisionNotes || null);
       }
@@ -652,7 +700,7 @@ class PropertySubmissionsService {
    */
   static async publishSubmission(id, user, req = null) {
     const userRole = String(user.role || '').toUpperCase();
-    if (!['ADMIN', 'OWNER', 'SUPER_ADMIN', 'OPERATIONS_MANAGER'].includes(userRole)) {
+    if (!['ADMIN', 'OWNER', 'OPERATIONS_MANAGER'].includes(userRole)) {
       throw new ForbiddenError('You are not authorized to publish submissions.');
     }
 
@@ -665,6 +713,8 @@ class PropertySubmissionsService {
         throw new NotFoundError(`Submission #${id} not found.`);
       }
       const sub = lockedRows[0];
+
+      await assertSubmissionScope(user, sub.property_id);
 
       if (
         userRole === 'MANAGER' &&
@@ -691,16 +741,19 @@ class PropertySubmissionsService {
 
       if (sub.entity_type === 'APARTMENT' && sub.apartment_id) {
         const [propRows] = await conn.query(
-          'SELECT id, name, status, is_archived FROM properties WHERE id = ? FOR UPDATE',
+          'SELECT id, name, status, approval_status, is_archived FROM properties WHERE id = ? FOR UPDATE',
           [sub.property_id]
         );
         const parentProp = propRows[0];
         if (!parentProp) {
           throw new NotFoundError(`Parent property #${sub.property_id} not found.`);
         }
-        if (parentProp.status === 'ARCHIVED' || parentProp.is_archived) {
+        if (parentProp.is_archived || parentProp.status === 'ARCHIVED') {
+          throw new ConflictError(`Cannot publish apartment: parent property "${parentProp.name}" is ARCHIVED.`);
+        }
+        if (parentProp.status !== 'ACTIVE' || parentProp.approval_status !== 'PUBLISHED') {
           throw new ConflictError(
-            `Cannot publish apartment: parent property "${parentProp.name}" is ARCHIVED. Restore/publish the parent property first.`
+            `Cannot publish apartment: parent property "${parentProp.name}" must be explicitly published first.`
           );
         }
 
@@ -734,6 +787,9 @@ class PropertySubmissionsService {
           [id, sub.apartment_id]
         );
       } else {
+        if (sub.submission_type === 'NEW_PROPERTY') {
+          await this.assertPropertyOnboardingComplete(conn, sub.property_id);
+        }
         await conn.query(
           `UPDATE properties
            SET status = 'ACTIVE',

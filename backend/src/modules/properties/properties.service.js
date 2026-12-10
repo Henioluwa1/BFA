@@ -4,7 +4,6 @@ const crypto = require('crypto');
 const pool = require('../../db/pool');
 const PropertiesRepository = require('./properties.repository');
 const PropertySubmissionsService = require('./propertySubmissions.service');
-const BusinessEventsService = require('../businessEvents/businessEvents.service');
 const AuditService = require('../../core/audit/audit.service');
 const { ValidationError, ConflictError, NotFoundError, ForbiddenError } = require('../../core/errors/apiError');
 
@@ -26,23 +25,42 @@ const VALID_CATEGORIES = [
 ];
 
 class PropertiesService {
+  static async assertPropertyNotUnderReview(propertyId) {
+    const rows = await pool.query(
+      `SELECT id FROM property_submissions
+       WHERE property_id = ? AND entity_type = 'PROPERTY'
+         AND status IN ('PENDING_OWNER_APPROVAL', 'PENDING_OPS_APPROVAL', 'SUBMITTED', 'IN_REVIEW', 'APPROVED')
+       LIMIT 1`,
+      [propertyId]
+    );
+    if (rows.length) {
+      throw new ConflictError('Property content is locked while a review is active. Wait for a correction request before changing the submission.');
+    }
+  }
+
   /**
    * Validate that the user is authorized for the given property
    */
   static async validatePropertyScope(user, propertyId) {
     if (!user) return;
-    const role = (user.role || '').toUpperCase();
-    if (['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(role)) {
-      return; // Authorized across all properties
-    }
-    if (role === 'OPERATIONS_MANAGER' && !user.propertyId) return;
-    if (['OPERATIONS_MANAGER', 'MANAGER', 'STAFF', 'RECEPTIONIST'].includes(role)) {
-      if (propertyId && String(user.propertyId || '') !== String(propertyId)) {
-        if (role !== 'MANAGER') throw new ForbiddenError(`You are only authorized to access Property #${user.propertyId}.`);
-        const createdRows = await pool.query('SELECT created_by FROM properties WHERE id = ? LIMIT 1', [propertyId]);
-        if (createdRows[0] && Number(createdRows[0].created_by) === Number(user.id)) return;
-        throw new ForbiddenError(`You are only authorized to access Property #${user.propertyId}.`);
-      }
+    const role = String(user.role || '').toUpperCase();
+    if (['ADMIN', 'SUPER_ADMIN'].includes(role)) return;
+    if (!propertyId || !user.id) throw new ForbiddenError('A property assignment is required to access this record.');
+
+    const rows = await pool.query(
+      `SELECT 1
+       FROM user_property_assignments
+       WHERE user_id = ? AND property_id = ?
+       UNION ALL
+       SELECT 1 FROM users WHERE id = ? AND property_id = ?
+       ${role === 'MANAGER' ? 'UNION ALL SELECT 1 FROM properties WHERE id = ? AND created_by = ?' : ''}
+       LIMIT 1`,
+      role === 'MANAGER'
+        ? [user.id, propertyId, user.id, propertyId, propertyId, user.id]
+        : [user.id, propertyId, user.id, propertyId]
+    );
+    if (!rows.length) {
+      throw new ForbiddenError(`You are not assigned to Property #${propertyId}.`);
     }
   }
 
@@ -51,6 +69,88 @@ class PropertiesService {
    */
   static async listProperties({ search, status, user } = {}) {
     return PropertiesRepository.findAll({ search, status, user });
+  }
+
+  static async listPropertyAssignments() {
+    return pool.query(
+      `SELECT upa.id, upa.user_id, u.name AS user_name, u.email, u.role,
+              upa.property_id, p.name AS property_name, p.code AS property_code,
+              upa.is_primary, upa.assigned_by_id, upa.assigned_at
+       FROM user_property_assignments upa
+       JOIN users u ON u.id = upa.user_id
+       JOIN properties p ON p.id = upa.property_id
+       ORDER BY p.name, u.name, upa.id`
+    );
+  }
+
+  static async assignUserToProperty({ userId, propertyId, isPrimary = false }, actor, req = null) {
+    const userRows = await pool.query('SELECT id, property_id FROM users WHERE id = ? LIMIT 1', [userId]);
+    if (!userRows.length) throw new NotFoundError(`User #${userId} was not found.`);
+    const property = await PropertiesRepository.findById(propertyId);
+    if (!property) throw new NotFoundError(`Property #${propertyId} was not found.`);
+
+    const makePrimary = Boolean(isPrimary) || !userRows[0].property_id;
+    await pool.withTransaction(async (conn) => {
+      if (makePrimary) {
+        await conn.query('UPDATE user_property_assignments SET is_primary = FALSE WHERE user_id = ?', [userId]);
+      }
+      const [existing] = await conn.query(
+        'SELECT id FROM user_property_assignments WHERE user_id = ? AND property_id = ? FOR UPDATE',
+        [userId, propertyId]
+      );
+      if (existing.length) {
+        await conn.query(
+          'UPDATE user_property_assignments SET is_primary = ?, assigned_by_id = ?, assigned_at = CURRENT_TIMESTAMP WHERE id = ?',
+          [makePrimary, actor.id, existing[0].id]
+        );
+      } else {
+        await conn.query(
+          'INSERT INTO user_property_assignments (user_id, property_id, is_primary, assigned_by_id) VALUES (?, ?, ?, ?)',
+          [userId, propertyId, makePrimary, actor.id]
+        );
+      }
+      if (makePrimary) await conn.query('UPDATE users SET property_id = ? WHERE id = ?', [propertyId, userId]);
+    });
+
+    await AuditService.record({
+      req, actorId: actor.id, actorEmail: actor.email, actorRole: actor.role,
+      action: 'PROPERTY_USER_ASSIGNED', entityType: 'user_property_assignment',
+      entityId: `${userId}:${propertyId}`,
+      newValues: { userId: Number(userId), propertyId: Number(propertyId), isPrimary: makePrimary },
+    });
+    return { userId: Number(userId), propertyId: Number(propertyId), isPrimary: makePrimary };
+  }
+
+  static async removeUserPropertyAssignment(userId, propertyId, actor, req = null) {
+    const result = await pool.withTransaction(async (conn) => {
+      const [users] = await conn.query('SELECT id, property_id FROM users WHERE id = ? FOR UPDATE', [userId]);
+      if (!users.length) throw new NotFoundError(`User #${userId} was not found.`);
+      const [assignments] = await conn.query(
+        'SELECT id FROM user_property_assignments WHERE user_id = ? AND property_id = ? FOR UPDATE',
+        [userId, propertyId]
+      );
+      if (!assignments.length) return { removed: false, primaryPropertyId: users[0].property_id || null };
+      await conn.query('DELETE FROM user_property_assignments WHERE id = ?', [assignments[0].id]);
+      let primaryPropertyId = users[0].property_id || null;
+      if (String(primaryPropertyId) === String(propertyId)) {
+        const [remaining] = await conn.query(
+          'SELECT id, property_id FROM user_property_assignments WHERE user_id = ? ORDER BY is_primary DESC, id ASC LIMIT 1 FOR UPDATE',
+          [userId]
+        );
+        primaryPropertyId = remaining[0]?.property_id || null;
+        if (remaining[0]) await conn.query('UPDATE user_property_assignments SET is_primary = TRUE WHERE id = ?', [remaining[0].id]);
+        await conn.query('UPDATE users SET property_id = ? WHERE id = ?', [primaryPropertyId, userId]);
+      }
+      return { removed: true, primaryPropertyId };
+    });
+
+    await AuditService.record({
+      req, actorId: actor.id, actorEmail: actor.email, actorRole: actor.role,
+      action: 'PROPERTY_USER_UNASSIGNED', entityType: 'user_property_assignment',
+      entityId: `${userId}:${propertyId}`,
+      newValues: { userId: Number(userId), propertyId: Number(propertyId), ...result },
+    });
+    return result;
   }
 
   /**
@@ -71,6 +171,9 @@ class PropertiesService {
    * Create a new property
    */
   static async createProperty(data, user, req = null) {
+    if (String(user?.role || '').toUpperCase() !== 'MANAGER') {
+      throw new ForbiddenError('Only a Manager may initiate a new property onboarding.');
+    }
     if (!data.name || !data.code || !data.address) {
       throw new ValidationError('Property name, code, and address are required.');
     }
@@ -85,14 +188,13 @@ class PropertiesService {
       city: data.city || 'Akure',
       state: data.state || 'Ondo State',
       country: data.country || 'Nigeria',
-      status: 'PENDING_APPROVAL',
-      approval_status: 'PENDING_OWNER_APPROVAL',
+      status: 'DRAFT',
+      approval_status: 'DRAFT',
       created_by: user?.id || null,
     };
 
     const uploadPaths = [];
     let newId;
-    let submissionRecord = null;
     try {
       await pool.withTransaction(async (conn) => {
         newId = await PropertiesRepository.create(propertyData, conn);
@@ -101,19 +203,6 @@ class PropertiesService {
           propertyAmenities = await this.savePropertyAmenities(newId, data.building_amenities, user, req, conn, uploadPaths, true);
         } else if (data.amenities && Array.isArray(data.amenities) && data.amenities.length > 0 && typeof data.amenities[0] === 'object') {
           propertyAmenities = await this.savePropertyAmenities(newId, data.amenities, user, req, conn, uploadPaths, true);
-        }
-        if (user?.id) {
-          const { building_amenities: _buildingAmenityInput, amenities: _amenityInput, ...propertySnapshot } = propertyData;
-          submissionRecord = await PropertySubmissionsService.createSubmission({
-            propertyId: newId,
-            entityType: 'PROPERTY',
-            submissionType: 'NEW_PROPERTY',
-            contentSnapshot: { id: newId, ...propertySnapshot, building_amenities: propertyAmenities },
-            user,
-            req,
-            transactionConn: conn,
-            deferDelivery: true,
-          });
         }
       });
     } catch (err) {
@@ -127,10 +216,6 @@ class PropertiesService {
     }
 
     const created = await PropertiesRepository.findById(newId);
-
-    if (submissionRecord) {
-      await BusinessEventsService.processPending({ limit: 20 });
-    }
 
     await AuditService.record({
       req,
@@ -156,7 +241,11 @@ class PropertiesService {
    * Update property details
    */
   static async updateProperty(id, data, user, req = null) {
+    if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only an assigned Manager or Operations Manager may update property information.');
+    }
     await this.validatePropertyScope(user, id);
+    await this.assertPropertyNotUnderReview(id);
 
     const property = await this.getPropertyById(id);
 
@@ -228,6 +317,10 @@ class PropertiesService {
    * Update property status (ACTIVE, INACTIVE, MAINTENANCE, ARCHIVED)
    */
   static async updatePropertyStatus(id, status, user, req = null) {
+    const role = String(user?.role || '').toUpperCase();
+    if (!['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'].includes(role)) {
+      throw new ForbiddenError('You are not authorized to change operational property status.');
+    }
     await this.validatePropertyScope(user, id);
 
     const property = await this.getPropertyById(id);
@@ -240,8 +333,11 @@ class PropertiesService {
       throw new ValidationError(`Invalid property status. Must be one of: ${validStatuses.join(', ')}`);
     }
 
-    if (['ACTIVE', 'PUBLISHED'].includes(status) && !['APPROVED', 'PUBLISHED'].includes(property.approval_status)) {
-      throw new ForbiddenError('Cannot publish property before both Owner and Operations Manager approvals are recorded.');
+    if (['PUBLISHED', 'APPROVED', 'REJECTED', 'CHANGES_REQUESTED', 'PENDING_APPROVAL', 'DRAFT', 'UNPUBLISHED'].includes(status)) {
+      throw new ForbiddenError('Approval and publication states can only be changed through the property submission workflow.');
+    }
+    if (status === 'ACTIVE' && property.approval_status !== 'PUBLISHED') {
+      throw new ForbiddenError('A property can only be made active through the explicit publication workflow.');
     }
 
     // If deactivating or archiving, verify active reservations
@@ -393,6 +489,7 @@ class PropertiesService {
   // ─── Multiple Property Media Upload & Management ───────────────────
   static async uploadPropertyMedia(propertyId, mediaItems, user, req = null) {
     await this.validatePropertyScope(user, propertyId);
+    await this.assertPropertyNotUnderReview(propertyId);
     await this.getPropertyById(propertyId);
 
     const items = Array.isArray(mediaItems) ? mediaItems : [mediaItems];
@@ -406,9 +503,11 @@ class PropertiesService {
     }
 
     const createdAssets = [];
-    const isPublisher = ['ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(user?.role);
-    // Managers can upload images for assigned property; published status is 0 (pending review) unless Admin
-    const defaultPublished = isPublisher ? 1 : 0;
+    if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only an assigned operational user may upload property media.');
+    }
+    // All new media stays private until its submission is explicitly approved and published.
+    const defaultPublished = 0;
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
@@ -495,13 +594,14 @@ class PropertiesService {
       action: 'PROPERTY_MEDIA_UPLOADED',
       entityType: 'property_media',
       entityId: String(propertyId),
-      newValues: { count: createdAssets.length, published: isPublisher },
+      newValues: { count: createdAssets.length, published: false },
     });
 
     return createdAssets;
   }
 
   static async getPropertyMedia(propertyId, user = null) {
+    if (user) await this.validatePropertyScope(user, propertyId);
     let sql = "SELECT id, entity_type, entity_id, category, file_path, file_name, file_url, mime_type, file_size_bytes, caption, display_order, is_primary, is_representative, is_published, submission_id, uploaded_by, created_at, updated_at FROM media_assets WHERE entity_type = 'PROPERTY' AND entity_id = ?";
     const params = [propertyId];
 
@@ -555,8 +655,11 @@ class PropertiesService {
   }
 
   static async publishPropertyMedia(propertyId, mediaId, isPublished, user, req = null) {
-    if (!['ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(user?.role)) {
-      throw new ForbiddenError('Only Administrators and Owners can publish property media.');
+    if (isPublished) {
+      throw new ForbiddenError('Property media can only be published with its approved property submission.');
+    }
+    if (!['ADMIN', 'OWNER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only an authorized reviewer may unpublish property media.');
     }
     await pool.query(
       "UPDATE media_assets SET is_published = ? WHERE id = ? AND entity_type = 'PROPERTY' AND entity_id = ?",
@@ -638,8 +741,12 @@ class PropertiesService {
    * Save dynamic building amenities for a property (Maximum 7 amenities)
    */
   static async savePropertyAmenities(propertyId, amenitiesList, user, req = null, transactionConn = null, uploadPaths = [], skipScopeCheck = false) {
+    if (user && !['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only an assigned operational user may manage property amenities.');
+    }
     if (user && !skipScopeCheck) {
       await this.validatePropertyScope(user, propertyId);
+      await this.assertPropertyNotUnderReview(propertyId);
     }
     if (!Array.isArray(amenitiesList)) {
       throw new ValidationError('Building amenities must be an array.');
@@ -724,7 +831,8 @@ class PropertiesService {
     return saved;
   }
 
-  static async getPropertyAmenities(propertyId) {
+  static async getPropertyAmenities(propertyId, user = null) {
+    if (user) await this.validatePropertyScope(user, propertyId);
     return PropertiesRepository.getPropertyAmenities(propertyId);
   }
 
@@ -846,14 +954,30 @@ class PropertiesService {
    * Submit property for dual-review executive approval
    */
   static async submitForApproval(propertyId, user, req = null) {
+    if (String(user?.role || '').toUpperCase() !== 'MANAGER') {
+      throw new ForbiddenError('Only the responsible Manager may submit property onboarding for review.');
+    }
     await this.validatePropertyScope(user, propertyId);
     const prop = await this.getPropertyById(propertyId);
 
     const hierarchySnapshot = await this.getPropertyHierarchy(propertyId, user);
+    if (!Array.isArray(hierarchySnapshot.apartments) || hierarchySnapshot.apartments.length === 0) {
+      throw new ConflictError('Add at least one apartment before submitting property onboarding for review.');
+    }
+    if (!Array.isArray(hierarchySnapshot.photos) || hierarchySnapshot.photos.length === 0) {
+      throw new ConflictError('Upload at least one property photo before submitting onboarding for review.');
+    }
+    if (!Array.isArray(hierarchySnapshot.building_amenities) || hierarchySnapshot.building_amenities.length === 0) {
+      const legacyAmenities = Array.isArray(hierarchySnapshot.amenities)
+        ? hierarchySnapshot.amenities
+        : (typeof hierarchySnapshot.amenities === 'string' ? hierarchySnapshot.amenities.split(',').map((item) => item.trim()).filter(Boolean) : []);
+      if (legacyAmenities.length === 0) {
+        throw new ConflictError('Add at least one property amenity before submitting onboarding for review.');
+      }
+    }
     const PropertySubmissionsService = require('./propertySubmissions.service');
-    // Property creation already opens the approval submission. The wizard calls this
-    // endpoint after adding units and media; refresh that submission instead of
-    // creating a second review request. Properties may be reviewed before units exist.
+    // A draft is created first. The wizard calls this endpoint only after the
+    // required apartments, amenities, and property media are present.
     let submission = await PropertySubmissionsService.refreshPendingPropertySubmission({
       propertyId,
       contentSnapshot: hierarchySnapshot,

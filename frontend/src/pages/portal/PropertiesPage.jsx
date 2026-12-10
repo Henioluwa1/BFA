@@ -15,6 +15,7 @@ import PropertyApprovalReviewModal from '../../components/properties/PropertyApp
 import AddUnitsToPropertyModal from '../../components/properties/AddUnitsToPropertyModal';
 import EditPropertyModal from '../../components/properties/EditPropertyModal';
 import PropertyDetailModal from '../../components/properties/PropertyDetailModal';
+import PropertyAssignmentsAdminModal from '../../components/properties/PropertyAssignmentsAdminModal';
 import ApartmentMediaAndSpecsModal from '../../components/properties/ApartmentMediaAndSpecsModal';
 import { Building, Layers, Image as ImageIcon } from '../../components/ui/Icons';
 
@@ -25,8 +26,11 @@ export default function PropertiesPage() {
   const { user, isSuperAdmin } = useAuth();
   const { addToast } = useToast();
 
-  const canManageProperties = ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'OPERATIONS_MANAGER', 'MANAGER'].includes(user?.role);
-  const canArchiveProperties = ['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(user?.role);
+  const canManageProperties = ['OPERATIONS_MANAGER', 'MANAGER'].includes(String(user?.role || '').toUpperCase());
+  const canInitiateProperty = String(user?.role || '').toUpperCase() === 'MANAGER';
+  const canReviewProperties = ['OWNER', 'OPERATIONS_MANAGER', 'ADMIN'].includes(String(user?.role || '').toUpperCase());
+  const canAdminAssignments = String(user?.role || '').toUpperCase() === 'ADMIN';
+  const canArchiveProperties = ['ADMIN', 'OWNER'].includes(String(user?.role || '').toUpperCase());
 
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState(() => searchParams.get('search') || '');
@@ -54,6 +58,7 @@ export default function PropertiesPage() {
 
   // Property Upload Wizard & Approval Governance Modals
   const [isWizardOpen, setIsWizardOpen] = useState(false);
+  const [isAssignmentsOpen, setIsAssignmentsOpen] = useState(false);
   const [reviewProperty, setReviewProperty] = useState(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
 
@@ -358,10 +363,11 @@ export default function PropertiesPage() {
         </div>
 
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          {canAdminAssignments && <Button variant="secondary" onClick={() => setIsAssignmentsOpen(true)}>Manage Assignments</Button>}
           <Button variant="secondary" onClick={() => navigate('/app/apartments')}>
             View All Units
           </Button>
-          {canManageProperties && (
+          {canInitiateProperty && (
             <>
               <Button
                 variant="primary"
@@ -768,7 +774,7 @@ export default function PropertiesPage() {
                     >
                       📷 Gallery
                     </Button>
-                    <Button
+                    {canReviewProperties && <Button
                       size="sm"
                       variant="outline"
                       onClick={() => {
@@ -779,7 +785,17 @@ export default function PropertiesPage() {
                       style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', borderColor: '#d4af37', color: '#d4af37' }}
                     >
                       🛡️ Review / Publish
-                    </Button>
+                    </Button>}
+                    {canInitiateProperty && ['CHANGES_REQUESTED', 'REJECTED'].includes(String(prop.approval_status || '').toUpperCase()) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => { setReviewProperty(prop); setIsReviewModalOpen(true); }}
+                        title="Inspect reviewer feedback and resubmit corrected information"
+                      >
+                        Respond to Review
+                      </Button>
+                    )}
                     {canManageProperties && (
                       <>
                         <Button
@@ -1002,6 +1018,12 @@ export default function PropertiesPage() {
         />
       )}
 
+      <PropertyAssignmentsAdminModal
+        isOpen={isAssignmentsOpen}
+        onClose={() => { setIsAssignmentsOpen(false); refreshProperties(); }}
+        properties={properties}
+      />
+
       {/* Property Approval & Review Modal */}
       {isReviewModalOpen && reviewProperty && (
         <PropertyApprovalReviewModal
@@ -1025,6 +1047,7 @@ export default function PropertiesPage() {
           }}
           property={detailProperty}
           canManage={canManageProperties}
+          canReview={canReviewProperties}
           canArchive={canArchiveProperties}
           onEditProperty={(p) => handleOpenEdit(p)}
           onOpenGallery={(p) => handleOpenGalleryModal(p)}

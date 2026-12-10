@@ -211,6 +211,7 @@ describe('Stage 2.6 Housekeeping & Unit Turnover', () => {
   });
 
   test('ApartmentsService blocks STAFF from approving INSPECTED_READY and blocks skipping DIRTY -> AVAILABLE', async () => {
+    jest.spyOn(ApartmentsService, 'validatePropertyScope').mockResolvedValue(true);
     jest.spyOn(ApartmentsRepository, 'findById').mockResolvedValue({
       id: 2,
       property_id: 1,

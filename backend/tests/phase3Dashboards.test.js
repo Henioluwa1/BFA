@@ -7,11 +7,14 @@ const path = require('path');
 describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
   const tokens = {};
   const password = 'Bfa2026!Secure';
+  let turnoverPropertyId = null;
+  let turnoverApartmentId = null;
 
   const roleCredentials = {
     SUPER_ADMIN: 'superadmin@bfa.com',
     ADMIN: 'admin@bfa.com',
     MANAGER: 'manager@bfa.com',
+    OPERATIONS_MANAGER: 'operationsmanager@bfa.com',
     RECEPTIONIST: 'receptionist@bfa.com',
     STAFF: 'staff@bfa.com',
     AGENT: 'agent@bfa.com',
@@ -19,7 +22,7 @@ describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
   };
 
   beforeAll(async () => {
-    // Authenticate all 7 authoritative roles
+    // Authenticate all 8 authoritative roles.
     for (const [role, email] of Object.entries(roleCredentials)) {
       const res = await request(app)
         .post('/api/v1/auth/login')
@@ -29,10 +32,53 @@ describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
       expect(res.body?.data?.token).toBeDefined();
       tokens[role] = res.body.data.token;
     }
+
+    const propertyRes = await request(app)
+      .post('/api/v1/properties')
+      .set('Authorization', `Bearer ${tokens.MANAGER}`)
+      .send({
+        name: 'Phase 3 Isolated Turnover Property',
+        code: `P3-${Date.now().toString().slice(-8)}`,
+        address: '2 Isolated Test Road',
+        city: 'Akure',
+      });
+    expect(propertyRes.status).toBe(201);
+    turnoverPropertyId = propertyRes.body.data.id;
+
+    const assignmentRes = await request(app)
+      .post('/api/v1/properties/assignments')
+      .set('Authorization', `Bearer ${tokens.ADMIN}`)
+      .send({ userId: 5, propertyId: turnoverPropertyId, isPrimary: false });
+    expect(assignmentRes.status).toBe(200);
+
+    const apartmentRes = await request(app)
+      .post('/api/v1/apartments')
+      .set('Authorization', `Bearer ${tokens.MANAGER}`)
+      .send({
+        property_id: turnoverPropertyId,
+        unit_number: `P3-${Date.now().toString().slice(-6)}`,
+        unit_name: 'Isolated Turnover Unit',
+        rate_per_night: 100000,
+      });
+    expect(apartmentRes.status).toBe(201);
+    turnoverApartmentId = apartmentRes.body.data.id;
   }, 30000);
 
+  afterAll(async () => {
+    if (!turnoverPropertyId) return;
+    await pool.query('DELETE FROM user_property_assignments WHERE user_id = ? AND property_id = ?', [5, turnoverPropertyId]);
+    await pool.query('DELETE FROM property_review_comments WHERE property_id = ?', [turnoverPropertyId]);
+    await pool.query('DELETE FROM property_submissions WHERE property_id = ?', [turnoverPropertyId]);
+    await pool.query('DELETE FROM media_assets WHERE entity_type = \'PROPERTY\' AND entity_id = ?', [turnoverPropertyId]);
+    await pool.query('DELETE FROM property_amenities WHERE property_id = ?', [turnoverPropertyId]);
+    if (turnoverApartmentId) await pool.query('DELETE FROM housekeeping_tasks WHERE apartment_id = ?', [turnoverApartmentId]);
+    await pool.query('DELETE FROM apartments WHERE property_id = ?', [turnoverPropertyId]);
+    await pool.query('DELETE FROM business_events WHERE property_id = ?', [turnoverPropertyId]).catch(() => {});
+    await pool.query('DELETE FROM properties WHERE id = ?', [turnoverPropertyId]);
+  });
+
   describe('1. Role-Based Access Control (RBAC) on Dashboard Data Endpoints', () => {
-    test('RECEPTIONIST: Can access front-office stats, arrivals and departures; CANNOT access financial overview', async () => {
+    test('RECEPTIONIST: Can access front-office stats and only personal financial attribution', async () => {
       // Allowed Front Office endpoints
       const foStatsRes = await request(app)
         .get('/api/v1/front-office/stats')
@@ -51,14 +97,16 @@ describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
         .set('Authorization', `Bearer ${tokens.RECEPTIONIST}`);
       expect(depRes.status).toBe(200);
 
-      // Forbidden Financial endpoint (HTTP 403)
+      // The overview endpoint returns this user's personal attribution only.
       const finRes = await request(app)
         .get('/api/v1/financial/overview')
         .set('Authorization', `Bearer ${tokens.RECEPTIONIST}`);
-      expect(finRes.status).toBe(403);
+      expect(finRes.status).toBe(200);
+      expect(finRes.body?.data?.scope).toBe('PERSONAL');
+      expect(finRes.body?.data?.isPersonalView).toBe(true);
     });
 
-    test('STAFF: Can access maintenance stats; CANNOT access financial overview or front-office stats', async () => {
+    test('STAFF: Can access maintenance stats and only personal financial attribution', async () => {
       // Allowed Maintenance stats
       const maintRes = await request(app)
         .get('/api/v1/maintenance/stats')
@@ -73,25 +121,29 @@ describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
         .set('Authorization', `Bearer ${tokens.STAFF}`);
       expect(foRes.status).toBe(403);
 
-      // Forbidden Financial overview (HTTP 403)
+      // The overview endpoint returns this user's personal attribution only.
       const finRes = await request(app)
         .get('/api/v1/financial/overview')
         .set('Authorization', `Bearer ${tokens.STAFF}`);
-      expect(finRes.status).toBe(403);
+      expect(finRes.status).toBe(200);
+      expect(finRes.body?.data?.scope).toBe('PERSONAL');
+      expect(finRes.body?.data?.isPersonalView).toBe(true);
     });
 
-    test('AGENT: Strictly isolated; CANNOT access financial overview or front-office stats', async () => {
+    test('AGENT: Strictly isolated; only personal financial attribution and no front-office stats', async () => {
       // Forbidden Front Office (HTTP 403)
       const foRes = await request(app)
         .get('/api/v1/front-office/stats')
         .set('Authorization', `Bearer ${tokens.AGENT}`);
       expect(foRes.status).toBe(403);
 
-      // Forbidden Financial overview (HTTP 403)
+      // The overview endpoint returns this user's personal attribution only.
       const finRes = await request(app)
         .get('/api/v1/financial/overview')
         .set('Authorization', `Bearer ${tokens.AGENT}`);
-      expect(finRes.status).toBe(403);
+      expect(finRes.status).toBe(200);
+      expect(finRes.body?.data?.scope).toBe('PERSONAL');
+      expect(finRes.body?.data?.isPersonalView).toBe(true);
 
       // Allowed commissions summary
       const commRes = await request(app)
@@ -119,8 +171,8 @@ describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
       expect(maintRes.status).toBe(200);
     });
 
-    test('ADMIN & MANAGER: Can access operational velocity endpoints and financial overview', async () => {
-      for (const role of ['ADMIN', 'MANAGER']) {
+    test('ADMIN and OPERATIONS_MANAGER can view authorized financials; MANAGER cannot', async () => {
+      for (const role of ['ADMIN', 'OPERATIONS_MANAGER']) {
         const foRes = await request(app)
           .get('/api/v1/front-office/stats')
           .set('Authorization', `Bearer ${tokens[role]}`);
@@ -136,9 +188,14 @@ describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
           .set('Authorization', `Bearer ${tokens[role]}`);
         expect(maintRes.status).toBe(200);
       }
+
+      const managerFinancialRes = await request(app)
+        .get('/api/v1/financial/overview')
+        .set('Authorization', `Bearer ${tokens.MANAGER}`);
+      expect(managerFinancialRes.status).toBe(403);
     });
 
-    test('SUPER_ADMIN: Can access system health, global financial overview, and telemetry', async () => {
+    test('SUPER_ADMIN: Can access system health and telemetry, but not financials', async () => {
       const healthRes = await request(app)
         .get('/api/v1/health')
         .set('Authorization', `Bearer ${tokens.SUPER_ADMIN}`);
@@ -149,8 +206,7 @@ describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
       const finRes = await request(app)
         .get('/api/v1/financial/overview?propertyId=all')
         .set('Authorization', `Bearer ${tokens.SUPER_ADMIN}`);
-      expect(finRes.status).toBe(200);
-      expect(finRes.body?.data).toHaveProperty('kpis');
+      expect(finRes.status).toBe(403);
     });
   });
 
@@ -178,22 +234,23 @@ describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
   });
 
   describe('3. Architectural Integrity: Frontend Role Mapping & Components', () => {
-    test('DashboardPage.jsx implements explicit routing for all 7 roles', () => {
-      const dashboardPagePath = path.resolve(__dirname, '../../frontend/src/pages/DashboardPage.jsx');
+    test('portal DashboardPage implements explicit routing for all 8 distinct roles', () => {
+      const dashboardPagePath = path.resolve(__dirname, '../../frontend/src/pages/portal/DashboardPage.jsx');
       expect(fs.existsSync(dashboardPagePath)).toBe(true);
 
       const content = fs.readFileSync(dashboardPagePath, 'utf8');
-      const requiredRoles = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'RECEPTIONIST', 'STAFF', 'AGENT', 'OWNER'];
+      const requiredRoles = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF', 'AGENT', 'OWNER'];
       for (const role of requiredRoles) {
         expect(content).toContain(`'${role}'`);
       }
     });
 
-    test('All 6 dedicated dashboard component files exist in frontend/src/components/dashboard/', () => {
+    test('All 7 dedicated dashboard component files exist in frontend/src/components/dashboard/', () => {
       const dashboardDir = path.resolve(__dirname, '../../frontend/src/components/dashboard');
       const expectedFiles = [
         'SuperAdminDashboard.jsx',
-        'AdminManagerDashboard.jsx',
+        'AdminDashboard.jsx',
+        'ManagerDashboard.jsx',
         'ReceptionistDashboard.jsx',
         'StaffDashboard.jsx',
         'AgentDashboard.jsx',
@@ -205,9 +262,31 @@ describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
         expect(fs.existsSync(filePath)).toBe(true);
       }
     });
+
+    test('MANAGER remains distinct from OPERATIONS_MANAGER in dashboard and delegated actions', () => {
+      const managerDashboardPath = path.resolve(__dirname, '../../frontend/src/components/dashboard/ManagerDashboard.jsx');
+      const operationsPath = path.resolve(__dirname, '../../frontend/src/pages/portal/OwnerStaffOperationsPage.jsx');
+      const dashboard = fs.readFileSync(managerDashboardPath, 'utf8');
+      const operations = fs.readFileSync(operationsPath, 'utf8');
+
+      expect(dashboard).toContain("=== 'MANAGER' ? 'Manager' : 'Operations Manager'");
+      expect(operations).toContain('return op.allowedRoles.includes(upper);');
+      expect(operations).not.toContain("upper === 'MANAGER' ? 'OPERATIONS_MANAGER'");
+    });
   });
 
   describe('4. Targeted Remediation Verification (DEF-01 & DEF-02)', () => {
+    const prepareUnitForTurnover = async () => {
+      await pool.query(
+        "UPDATE housekeeping_tasks SET status = 'COMPLETED' WHERE apartment_id = ? AND status NOT IN ('COMPLETED', 'CANCELLED')",
+        [turnoverApartmentId]
+      );
+      await pool.query(
+        "UPDATE apartments SET status = 'DIRTY', housekeeping_status = 'DIRTY', maintenance_status = 'OPERATIONAL' WHERE id = ?",
+        [turnoverApartmentId]
+      );
+    };
+
     test('DEF-01: StaffDashboard.jsx maps maintenance overview object fields (open, inProgress, criticalOpen)', () => {
       const staffDashboardPath = path.resolve(__dirname, '../../frontend/src/components/dashboard/StaffDashboard.jsx');
       expect(fs.existsSync(staffDashboardPath)).toBe(true);
@@ -235,35 +314,43 @@ describe('Phase 3 Role-Specific Dashboards Test Suite', () => {
     });
 
     test('DEF-02: Backend state machine blocks direct DIRTY -> AVAILABLE bypass transition (HTTP 409)', async () => {
-      // Temporarily mark Unit 3 as DIRTY
-      await pool.query(`UPDATE apartments SET status = 'DIRTY' WHERE id = 3`);
+      // Isolate the test unit from prior suite activity and give it a known dirty state.
+      await prepareUnitForTurnover();
 
       // Attempt invalid direct transition to AVAILABLE
       const invalidRes = await request(app)
-        .patch('/api/v1/apartments/3/status')
+        .patch(`/api/v1/apartments/${turnoverApartmentId}/status`)
         .set('Authorization', `Bearer ${tokens.STAFF}`)
         .send({ status: 'AVAILABLE' });
 
       expect(invalidRes.status).toBe(409);
-      expect(invalidRes.body?.error?.message || invalidRes.body?.message).toContain('cannot bypass cleaning');
+      expect(invalidRes.body?.error?.message || invalidRes.body?.message).toMatch(/cannot become AVAILABLE|cannot bypass cleaning/i);
     });
 
     test('DEF-02: Progressive turnover transition (DIRTY -> CLEANING -> AVAILABLE) succeeds', async () => {
-      // Ensure Unit 3 starts at DIRTY
-      await pool.query(`UPDATE apartments SET status = 'DIRTY' WHERE id = 3`);
+      // Ensure Unit 3 starts cleanly isolated in DIRTY state.
+      await prepareUnitForTurnover();
 
       // Step 1: Valid transition from DIRTY to CLEANING
       const step1Res = await request(app)
-        .patch('/api/v1/apartments/3/status')
+        .patch(`/api/v1/apartments/${turnoverApartmentId}/status`)
         .set('Authorization', `Bearer ${tokens.STAFF}`)
         .send({ status: 'CLEANING' });
 
       expect(step1Res.status).toBe(200);
       expect(step1Res.body?.data?.status).toBe('CLEANING');
 
-      // Step 2: Valid transition from CLEANING to AVAILABLE
+      // A Manager performs the required readiness inspection; attendants cannot self-approve it.
+      const inspectionRes = await request(app)
+        .patch(`/api/v1/apartments/${turnoverApartmentId}/readiness`)
+        .set('Authorization', `Bearer ${tokens.MANAGER}`)
+        .send({ housekeepingStatus: 'INSPECTED_READY', maintenanceStatus: 'OPERATIONAL' });
+      expect(inspectionRes.status).toBe(200);
+      expect(inspectionRes.body?.data?.housekeeping_status).toBe('INSPECTED_READY');
+
+      // Step 2: Once inspected, the attendant can return the unit to availability.
       const step2Res = await request(app)
-        .patch('/api/v1/apartments/3/status')
+        .patch(`/api/v1/apartments/${turnoverApartmentId}/status`)
         .set('Authorization', `Bearer ${tokens.STAFF}`)
         .send({ status: 'AVAILABLE' });
 

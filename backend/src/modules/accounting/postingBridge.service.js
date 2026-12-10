@@ -1440,7 +1440,7 @@ class PostingBridgeService {
 
   static async listPostingRecords(query, user = null) {
     const params = { ...query };
-    if (['MANAGER', 'STAFF'].includes(user?.role?.toUpperCase())) {
+    if (['MANAGER', 'STAFF', 'OPERATIONS_MANAGER'].includes(user?.role?.toUpperCase())) {
       if (!user.propertyId) {
         // Fail closed: Property-scoped user without assigned property receives empty set
         return { data: [], total: 0, page: 1, limit: 50 };
@@ -1452,7 +1452,7 @@ class PostingBridgeService {
 
   static async listExceptions(query, user = null) {
     const params = { ...query };
-    if (['MANAGER', 'STAFF'].includes(user?.role?.toUpperCase())) {
+    if (['MANAGER', 'STAFF', 'OPERATIONS_MANAGER'].includes(user?.role?.toUpperCase())) {
       if (!user.propertyId) {
         // Fail closed: Property-scoped user without assigned property receives empty set
         return { data: [], total: 0, page: 1, limit: 50 };
@@ -1469,7 +1469,7 @@ class PostingBridgeService {
       throw new NotFoundError(`Posting exception #${exceptionId} not found.`);
     }
 
-    if (user && ['MANAGER', 'STAFF'].includes(user?.role?.toUpperCase())) {
+    if (user && ['MANAGER', 'STAFF', 'OPERATIONS_MANAGER'].includes(user?.role?.toUpperCase())) {
       if (!user.propertyId || (exception.property_id && exception.property_id !== user.propertyId)) {
         throw new ForbiddenError('You do not have permission to access or resolve posting exceptions for this property.');
       }

@@ -118,6 +118,9 @@ export const propertyService = {
   setFeaturedHero: (id) => api.patch(`/properties/${id}/featured-hero`),
   saveAmenities: (id, amenities) => api.post(`/properties/${id}/amenities`, { amenities }),
   getAmenities: (id) => api.get(`/properties/${id}/amenities`),
+  getAssignments: () => api.get('/properties/assignments'),
+  assignUser: (data) => api.post('/properties/assignments', data),
+  removeAssignment: (userId, propertyId) => api.delete(`/properties/assignments/${userId}/${propertyId}`),
 };
 
 export const propertySubmissionService = {

@@ -7,6 +7,7 @@ describe('Property Governance, Dual-Review Workflow & Role Boundaries', () => {
   let adminToken = '';
   let managerToken = '';
   let ownerToken = '';
+  let operationsManagerToken = '';
   let receptionistToken = '';
   let testSubmissionId = null;
 
@@ -39,6 +40,12 @@ describe('Property Governance, Dual-Review Workflow & Role Boundaries', () => {
     });
     ownerToken = ownerRes.body.data.token;
 
+    const opsRes = await request(app).post('/api/v1/auth/login').send({
+      email: 'operationsmanager@bfa.com',
+      password: 'Bfa2026!Secure',
+    });
+    operationsManagerToken = opsRes.body.data.token;
+
     // 5. Receptionist login
     const recRes = await request(app).post('/api/v1/auth/login').send({
       email: 'receptionist@bfa.com',
@@ -68,7 +75,7 @@ describe('Property Governance, Dual-Review Workflow & Role Boundaries', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
-    expect(res.body.data.status).toBe('SUBMITTED');
+    expect(res.body.data.status).toBe('PENDING_OWNER_APPROVAL');
     expect(res.body.data.admin_review_status).toBe('PENDING');
     expect(res.body.data.owner_review_status).toBe('PENDING');
     testSubmissionId = res.body.data.id;
@@ -93,24 +100,24 @@ describe('Property Governance, Dual-Review Workflow & Role Boundaries', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send();
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(409);
     expect(res.body.success).toBe(false);
-    expect(res.body.error.message).toMatch(/Dual-Approval Gate Violation/i);
+    expect(res.body.error.message).toMatch(/Both Owner .* and Operations Manager .* approvals are required/i);
   });
 
-  test('4. First Independent Review: Admin approves submission, but status remains APPROVED_BY_ADMIN (not published)', async () => {
+  test('4. Owner review advances the submission to Operations Manager approval, without publishing', async () => {
     const res = await request(app)
       .post(`/api/v1/properties/submissions/${testSubmissionId}/review`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
       .send({
         action: 'APPROVED',
         decisionNotes: 'Admin review completed: content complies with portfolio standards.',
       });
 
     expect(res.status).toBe(200);
-    expect(res.body.data.admin_review_status).toBe('APPROVED');
-    expect(res.body.data.owner_review_status).toBe('PENDING');
-    expect(res.body.data.status).toBe('APPROVED_BY_ADMIN');
+    expect(res.body.data.owner_review_status).toBe('APPROVED');
+    expect(res.body.data.ops_review_status).toBe('PENDING');
+    expect(res.body.data.status).toBe('PENDING_OPS_APPROVAL');
   });
 
   test('5. Single-Approval Publication Rejection: Attempting to publish with only Admin approval is blocked (403)', async () => {
@@ -119,14 +126,14 @@ describe('Property Governance, Dual-Review Workflow & Role Boundaries', () => {
       .set('Authorization', `Bearer ${ownerToken}`)
       .send();
 
-    expect(res.status).toBe(403);
-    expect(res.body.error.message).toMatch(/strictly require independent approval from BOTH the Admin and the Owner/i);
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toMatch(/Both Owner .* and Operations Manager .* approvals are required/i);
   });
 
-  test('6. Second Independent Review: Owner approves submission, status advances to FULLY_APPROVED', async () => {
+  test('6. Operations Manager second review advances to approved, without publication', async () => {
     const res = await request(app)
       .post(`/api/v1/properties/submissions/${testSubmissionId}/review`)
-      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('Authorization', `Bearer ${operationsManagerToken}`)
       .send({
         action: 'APPROVED',
         decisionNotes: 'Owner sovereign review: description and presentation approved for publication.',
@@ -134,8 +141,8 @@ describe('Property Governance, Dual-Review Workflow & Role Boundaries', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.owner_review_status).toBe('APPROVED');
-    expect(res.body.data.admin_review_status).toBe('APPROVED');
-    expect(res.body.data.status).toBe('FULLY_APPROVED');
+    expect(res.body.data.ops_review_status).toBe('APPROVED');
+    expect(res.body.data.status).toBe('APPROVED');
   });
 
   test('7. Publication Execution: Once FULLY_APPROVED, publication succeeds and records audit trail', async () => {
@@ -155,7 +162,7 @@ describe('Property Governance, Dual-Review Workflow & Role Boundaries', () => {
       .post('/api/v1/properties/submissions')
       .set('Authorization', `Bearer ${managerToken}`)
       .send({
-        propertyId: 2,
+        propertyId: 1,
         submissionType: 'PHOTO_UPDATE',
         contentSnapshot: { note: 'Proposed photo update' },
       });

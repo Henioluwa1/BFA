@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Sparkles,
   ShieldCheck,
@@ -20,6 +20,7 @@ import {
 } from './primitives';
 import '../../styles/hospitalityTokens.css';
 import './DesignSystemShowcase.css';
+import { publicService } from '../../services/api';
 
 /**
  * DesignSystemShowcase
@@ -27,8 +28,21 @@ import './DesignSystemShowcase.css';
  */
 export default function DesignSystemShowcase() {
   const [inputText, setInputText] = useState('Executive Suite 101');
-  const [selectedEnclave, setSelectedEnclave] = useState('ght');
+  const [selectedEnclave, setSelectedEnclave] = useState('');
+  const [properties, setProperties] = useState([]);
   const [btnLoading, setBtnLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    publicService.getProperties().then((res) => {
+      const records = Array.isArray(res?.data) ? res.data : [];
+      if (active) {
+        setProperties(records);
+        setSelectedEnclave(records[0] ? String(records[0].id) : '');
+      }
+    }).catch(() => { if (active) setProperties([]); });
+    return () => { active = false; };
+  }, []);
 
   const colors = [
     { name: 'Deep Forest', hex: '#192A2A', role: 'Architectural brand dark, hero backgrounds, primary buttons' },
@@ -144,12 +158,8 @@ export default function DesignSystemShowcase() {
               label="Residential Enclave"
               value={selectedEnclave}
               onChange={(e) => setSelectedEnclave(e.target.value)}
-              options={[
-                { value: 'ght', label: 'Grand Horizon Tower — Alagbaka GRA' },
-                { value: 'abr', label: 'Azure Bay Residences — Ijapo Estate' },
-                { value: 'rps', label: 'The Royal Palms Suites — Oba-Ile' },
-              ]}
-              helperText="Select one of three independent Akure enclaves"
+              options={properties.map((property) => ({ value: String(property.id), label: property.name }))}
+              helperText="Options are loaded from the published property registry"
             />
 
             <BfaInput

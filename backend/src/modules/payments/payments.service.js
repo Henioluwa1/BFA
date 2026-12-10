@@ -211,6 +211,31 @@ class PaymentsService {
         }
       }
 
+      // PostgreSQL uniqueness conflicts abort the current transaction unless
+      // handled by the INSERT itself. DO NOTHING lets the losing callback read
+      // and return the canonical payment in the same transaction.
+      if (pool.isPostgres() && provider && finalProviderRef) {
+        const [insertRes] = await conn.query(
+          `INSERT INTO payment_transactions
+           (reservation_id, transaction_reference, payment_method, amount, currency, status, provider, provider_reference, metadata, paid_at)
+           VALUES (?, ?, ?, ?, ?, 'SUCCESS', ?, ?, ?, CURRENT_TIMESTAMP)
+           ON CONFLICT (provider, provider_reference) DO NOTHING`,
+          [reservation.id, txRef, cleanMethod, numAmount, currency, provider, finalProviderRef, JSON.stringify(metadata)]
+        );
+        insertId = insertRes.insertId;
+        if (!insertId) {
+          const [canonicalRows] = await conn.query(
+            'SELECT * FROM payment_transactions WHERE provider = ? AND provider_reference = ? LIMIT 1',
+            [provider, finalProviderRef]
+          );
+          if (!canonicalRows.length) {
+            throw new ConflictError('Payment reference was concurrently claimed but the canonical transaction is unavailable.');
+          }
+          insertId = canonicalRows[0].id;
+          txRef = canonicalRows[0].transaction_reference;
+          return;
+        }
+      } else {
       // Transactional recording with unique provider reference race-safety
       try {
         const [insertRes] = await conn.query(
@@ -233,6 +258,7 @@ class PaymentsService {
           }
         }
         throw insertErr;
+      }
       }
 
       newPaidAmount = Math.min(parseFloat(reservation.total_amount), parseFloat(reservation.paid_amount || 0) + numAmount);

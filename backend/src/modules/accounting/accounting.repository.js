@@ -346,7 +346,9 @@ class AccountingRepository {
       WHERE j.id = ?
     `;
     if (forUpdate) {
-      sql += ' FOR UPDATE';
+      // PostgreSQL rejects locking the nullable side of outer joins. The
+      // reversal workflow only needs to lock the journal row itself.
+      sql += pool.isPostgres() ? ' FOR UPDATE OF j' : ' FOR UPDATE';
     }
 
     const rows = conn === pool ? await pool.query(sql, [id]) : (await conn.query(sql, [id]))[0];
