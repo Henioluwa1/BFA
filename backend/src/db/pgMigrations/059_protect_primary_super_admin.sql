@@ -14,6 +14,11 @@ BEGIN
       RAISE EXCEPTION 'The primary Super Admin account cannot be renamed, downgraded, or deactivated.';
     END IF;
   END IF;
+  -- A DELETE trigger must return OLD to allow non-protected accounts to be
+  -- deleted; returning NEW would silently suppress every delete operation.
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
   RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
