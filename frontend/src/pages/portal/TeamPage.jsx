@@ -501,8 +501,11 @@ export default function TeamPage() {
                 type="email"
                 className="form-control"
                 value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                // Use the latest state snapshot so rapid keystrokes are never
+                // overwritten by a stale closure during modal re-renders.
+                onChange={(e) => setForm((previous) => ({ ...previous, email: e.target.value }))}
                 required
+                autoComplete="email"
               />
             </div>
 
