@@ -62,6 +62,7 @@ export default function TeamPage() {
   const { addToast } = useToast();
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
   const isAdmin = ['ADMIN', 'SUPER_ADMIN'].includes(currentUser?.role);
+  const canCreateUsers = currentUser?.role === 'OWNER';
 
   const [activeTab, setActiveTab] = useState('users'); // 'users' | 'roles'
   const [users, setUsers] = useState([]);
@@ -224,7 +225,7 @@ export default function TeamPage() {
           <Button variant="secondary" onClick={loadData} disabled={loading}>
             {loading ? 'Refreshing...' : '↻ Refresh'}
           </Button>
-          {isAdmin && (
+          {canCreateUsers && (
             <Button variant="primary" onClick={handleOpenCreate}>
               + Register New User
             </Button>
