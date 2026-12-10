@@ -644,7 +644,7 @@ class EmployeesService {
    * Strictly forbids altering employee ID, department, manager, property, or status!
    */
   static async updateMyProfile(data, req) {
-    const myProfile = await this.getMyProfile(req);
+    let myProfile = await this.getMyProfile(req);
 
     // Whitelist only allowed personal fields
     const safeData = {
@@ -660,6 +660,21 @@ class EmployeesService {
       skills: data.skills,
       bio_notes: data.bio_notes,
     };
+
+    // Newly provisioned users do not have an employee row yet. Materialize
+    // the lightweight employee shell on their first profile save so the
+    // normal profile repository can persist all completion fields.
+    if (myProfile.is_user_profile) {
+      const first = myProfile.first_name || 'BFA';
+      const last = myProfile.last_name || 'User';
+      const code = `${myProfile.employee_code}-${Date.now()}`;
+      const created = await pool.query(
+        `INSERT INTO employees (employee_code, user_id, property_id, first_name, last_name, full_name, email, phone, department, job_title, employment_type, employment_status, hire_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FULL_TIME', 'ACTIVE', CURRENT_DATE)`,
+        [code, req.user.id, myProfile.property_id || null, first, last, myProfile.full_name, myProfile.email, safeData.phone || 'PENDING', myProfile.department, myProfile.job_title]
+      );
+      myProfile = await this.getMyProfile(req);
+    }
 
     await pool.withTransaction(async (conn) => {
       await EmployeesRepository.update(myProfile.id, { phone: safeData.phone }, conn);
