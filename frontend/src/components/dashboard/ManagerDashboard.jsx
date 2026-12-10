@@ -122,6 +122,60 @@ function NoPropertyGuard({ roleLabel }) {
   );
 }
 
+function GlobalManagerSetup({ onOpenProperties }) {
+  return (
+    <div
+      style={{
+        minHeight: '70vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '2rem',
+      }}
+    >
+      <div
+        style={{
+          maxWidth: '560px',
+          width: '100%',
+          background: 'var(--bg-card)',
+          border: `1.5px solid ${EMERALD.border}`,
+          borderLeft: `5px solid ${EMERALD.dark}`,
+          borderRadius: '0.75rem',
+          padding: '2.5rem 2rem',
+          textAlign: 'center',
+          boxShadow: '0 4px 24px rgba(21,128,61,0.08)',
+        }}
+      >
+        <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🌐</div>
+        <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: EMERALD.label, marginBottom: '0.5rem' }}>
+          Global Manager Workspace
+        </h2>
+        <p style={{ fontSize: '0.9375rem', color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: '1.5rem' }}>
+          You have global access and are not restricted to one property. Set up the system by registering the first property, then manage its units and operations from here.
+        </p>
+        <button
+          onClick={onOpenProperties}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            background: EMERALD.base,
+            color: '#ffffff',
+            border: 'none',
+            borderRadius: '0.5rem',
+            padding: '0.7rem 1.25rem',
+            fontWeight: 700,
+            fontSize: '0.9rem',
+            cursor: 'pointer',
+          }}
+        >
+          🏢 Open Property Setup
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // QuickActionCard — individual clickable action tile
 // ---------------------------------------------------------------------------
@@ -562,11 +616,7 @@ export default function ManagerDashboard() {
   // Managers are assigned to a single property via user.property_id / user.propertyId.
   const propertyId = user?.property_id || user?.propertyId || activeProperty?.id;
 
-  // ── Guard: no property assigned ──────────────────────────────────────────
-  if (!propertyId) {
-    const roleLabel = String(user?.role || '').toUpperCase() === 'MANAGER' ? 'Manager' : 'Operations Manager';
-    return <NoPropertyGuard roleLabel={roleLabel} />;
-  }
+  const isGlobalManager = String(user?.role || '').toUpperCase() === 'MANAGER' && !propertyId;
 
   // ── State ─────────────────────────────────────────────────────────────────
   const [loading, setLoading]               = useState(true);
@@ -634,9 +684,21 @@ export default function ManagerDashboard() {
   };
 
   useEffect(() => {
+    if (!propertyId) {
+      setLoading(false);
+      return;
+    }
     loadData();
     // Re-fetch whenever the scoped property changes
   }, [propertyId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!propertyId) {
+    if (isGlobalManager) {
+      return <GlobalManagerSetup onOpenProperties={() => navigate('/app/properties')} />;
+    }
+    const roleLabel = String(user?.role || '').toUpperCase() === 'MANAGER' ? 'Manager' : 'Operations Manager';
+    return <NoPropertyGuard roleLabel={roleLabel} />;
+  }
 
   // ── Front-office actions ──────────────────────────────────────────────────
   const handleCheckIn = async (reservationId) => {

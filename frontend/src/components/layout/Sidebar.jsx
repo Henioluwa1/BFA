@@ -72,7 +72,7 @@ const navGroups = [
       {
         path: '/app/properties',
         label: 'Properties & Buildings',
-        roles: ['ADMIN', 'OWNER'],
+        roles: ['ADMIN', 'OWNER', 'MANAGER'],
         icon: (
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="nav-icon">
             <rect x="4" y="2" width="16" height="20" rx="2" ry="2" />
