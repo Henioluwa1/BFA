@@ -497,7 +497,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
             },
           ]);
         } catch (imgErr) {
-          console.warn('Main building photo upload warning:', imgErr.message);
+          throw new Error(`Main building photo upload failed: ${imgErr.message}`);
         }
       }
 
@@ -513,7 +513,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
           }));
           await propertyService.saveAmenities(newPropertyId, formattedAmenities);
         } catch (amnErr) {
-          console.warn('Building amenities save warning:', amnErr.message);
+          throw new Error(`Building amenities save failed: ${amnErr.message}`);
         }
       }
 
@@ -549,7 +549,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                 },
               ]);
             } catch (aptImgErr) {
-              console.warn(`Unit ${unit.apartment_code} main photo upload warning:`, aptImgErr.message);
+              throw new Error(`Unit ${unit.apartment_code} main photo upload failed: ${aptImgErr.message}`);
             }
           }
 
@@ -565,7 +565,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
               }));
               await apartmentService.saveAmenities(newAptId, formattedAptAmn);
             } catch (aptAmnErr) {
-              console.warn(`Unit ${unit.apartment_code} amenities save warning:`, aptAmnErr.message);
+              throw new Error(`Unit ${unit.apartment_code} amenities save failed: ${aptAmnErr.message}`);
             }
           }
 
@@ -592,7 +592,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                   await internalSpacesService.uploadMedia(newSpaceId, spaceMediaPayload);
                 }
               } catch (spErr) {
-                console.warn('Internal space creation warning:', spErr.message);
+                throw new Error(`Internal space '${space.name}' save failed: ${spErr.message}`);
               }
             }
           }

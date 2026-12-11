@@ -109,7 +109,7 @@ class PropertiesController {
 
   static async uploadMedia(req, res, next) {
     try {
-      const mediaItems = req.body.images || req.body.mediaItems || req.body;
+      const mediaItems = req.body.images || req.body.media || req.body.mediaItems || req.body;
       const result = await PropertiesService.uploadPropertyMedia(
         parseInt(req.params.id, 10),
         mediaItems,

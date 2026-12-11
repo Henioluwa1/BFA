@@ -113,7 +113,10 @@ export const propertyService = {
   archive: (id, mode = 'archive') => api.delete(`/properties/${id}`, { params: { mode } }),
   submitForApproval: (id) => api.post(`/properties/${id}/submit-approval`),
   getApartments: (id) => api.get(`/properties/${id}/apartments`),
-  uploadMedia: (id, media) => api.post(`/properties/${id}/media`, { media }),
+  // Property media endpoints use the same `images` envelope as the
+  // dedicated propertyMediaService. Keep this contract consistent so the
+  // controller receives the actual media array, not { media: [...] }.
+  uploadMedia: (id, media) => api.post(`/properties/${id}/media`, { images: media }),
   getMedia: (id) => api.get(`/properties/${id}/media`),
   setFeaturedHero: (id) => api.patch(`/properties/${id}/featured-hero`),
   saveAmenities: (id, amenities) => api.post(`/properties/${id}/amenities`, { amenities }),
