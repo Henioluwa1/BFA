@@ -83,6 +83,12 @@ class OperationsAnalyticsService {
       return null;
     }
 
+    // A newly provisioned MANAGER may not have a primary property yet. The
+    // Property Performance page is portfolio-oriented, so that manager may
+    // inspect the authorized property portfolio until an explicit assignment
+    // is made. Assigned managers remain strictly property-scoped below.
+    if (role === 'MANAGER' && !user?.propertyId) return null;
+
     if (!user?.propertyId) {
       throw new ForbiddenError('Access denied: User is not assigned to any property.');
     }
