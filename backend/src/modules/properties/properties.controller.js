@@ -279,6 +279,40 @@ class PropertiesController {
     }
   }
 
+  static async requestDeletion(req, res, next) {
+    try {
+      const data = await PropertiesService.requestPropertyDeletion(
+        parseInt(req.params.id, 10), req.body || {}, req.user, req
+      );
+      return ApiResponse.created(res, {
+        message: 'Property deletion request sent to the assigned Property Manager.',
+        data,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async listDeletionRequests(req, res, next) {
+    try {
+      const data = await PropertiesService.listPropertyDeletionRequests(req.user);
+      return ApiResponse.success(res, { message: 'Property deletion requests retrieved.', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async reviewDeletionRequest(req, res, next) {
+    try {
+      const data = await PropertiesService.reviewPropertyDeletionRequest(
+        parseInt(req.params.requestId, 10), req.body || {}, req.user, req
+      );
+      return ApiResponse.success(res, { message: 'Property deletion request reviewed.', data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async setFeaturedHero(req, res, next) {
     try {
       const pool = require('../../db/pool');

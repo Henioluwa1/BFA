@@ -42,6 +42,8 @@ router.post('/', requireRoles('ADMIN', 'MANAGER'), PropertiesController.create);
 router.put('/:id', requireRoles('OPERATIONS_MANAGER', 'MANAGER'), PropertiesController.update);
 router.patch('/:id/status', requireRoles('ADMIN', 'OPERATIONS_MANAGER', 'MANAGER'), PropertiesController.updateStatus);
 router.post('/:id/submit-approval', requireRoles('ADMIN', 'MANAGER'), PropertiesController.submitForApproval);
-router.delete('/:id', requireRoles('ADMIN', 'OWNER', 'SUPER_ADMIN'), PropertiesController.archiveOrDelete);
+router.post('/:id/deletion-request', requireRoles('OWNER'), PropertiesController.requestDeletion);
+router.post('/deletion-requests/:requestId/review', requireRoles('MANAGER'), PropertiesController.reviewDeletionRequest);
+router.delete('/:id', requireRoles('ADMIN', 'OWNER', 'MANAGER', 'SUPER_ADMIN'), PropertiesController.archiveOrDelete);
 
 module.exports = router;

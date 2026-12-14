@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const pool = require('../../db/pool');
 const PropertiesRepository = require('./properties.repository');
 const PropertySubmissionsService = require('./propertySubmissions.service');
+const NotificationsService = require('../notifications/notifications.service');
 const AuditService = require('../../core/audit/audit.service');
 const { ValidationError, ConflictError, NotFoundError, ForbiddenError } = require('../../core/errors/apiError');
 
@@ -398,9 +399,9 @@ class PropertiesService {
    * - Otherwise archives (status = 'ARCHIVED', is_archived = true), preserving all history.
    */
   static async archiveOrDeleteProperty(id, user, req = null, { mode = 'archive' } = {}) {
-    const ARCHIVE_ROLES = ['ADMIN', 'OWNER', 'SUPER_ADMIN'];
+    const ARCHIVE_ROLES = ['ADMIN', 'OWNER', 'MANAGER', 'SUPER_ADMIN'];
     if (!ARCHIVE_ROLES.includes((user?.role || '').toUpperCase())) {
-      throw new ForbiddenError('Only Admins and Owners may archive or delete properties.');
+      throw new ForbiddenError('Only authorized property managers, Admins, and Owners may archive or delete properties.');
     }
 
     await this.validatePropertyScope(user, id);
@@ -474,6 +475,102 @@ class PropertiesService {
           : `Property "${property.name}" has been archived and removed from public availability.`,
       data: updated,
     };
+  }
+
+  static async requestPropertyDeletion(propertyId, { reason = '', mode = 'delete' } = {}, user, req = null) {
+    if (String(user?.role || '').toUpperCase() !== 'OWNER') {
+      throw new ForbiddenError('Only an Owner may request property deletion.');
+    }
+    const property = await this.getPropertyById(propertyId);
+    const normalizedMode = mode === 'archive' ? 'archive' : 'delete';
+    const managers = await pool.query(
+      `SELECT DISTINCT u.id, u.name, u.email
+       FROM users u
+       LEFT JOIN user_property_assignments upa ON upa.user_id = u.id AND upa.property_id = ?
+       WHERE u.role = 'MANAGER' AND u.status = 'ACTIVE'
+         AND (upa.id IS NOT NULL OR u.property_id = ? OR u.id = ?)
+       ORDER BY u.id`,
+      [propertyId, propertyId, property.created_by]
+    );
+    if (!managers.length) {
+      throw new ConflictError('No active Property Manager is assigned to this property. Assign a manager before requesting deletion.');
+    }
+
+    const [existing] = await pool.query(
+      `SELECT id FROM property_deletion_requests
+       WHERE property_id = ? AND status = 'PENDING' LIMIT 1`, [propertyId]
+    );
+    if (existing) throw new ConflictError('A deletion request for this property is already pending.');
+
+    const [result] = await pool.query(
+      `INSERT INTO property_deletion_requests
+       (property_id, requested_by_id, manager_id, mode, reason)
+       VALUES (?, ?, ?, ?, ?)`,
+      [propertyId, user.id, managers[0].id, normalizedMode, String(reason || '').trim() || null]
+    );
+    const requestId = result.insertId;
+    for (const manager of managers) {
+      await NotificationsService.dispatchNotification({
+        recipientId: manager.id,
+        propertyId,
+        title: 'Property deletion request',
+        message: `${property.name} has a deletion request awaiting your review.`,
+        category: 'APPROVAL',
+        priority: 'HIGH',
+        sourceEntityType: 'property_deletion_request',
+        sourceEntityId: requestId,
+        linkUrl: `/app/properties?deletionRequest=${requestId}`,
+        idempotencyKey: `property-deletion-request:${requestId}:${manager.id}`,
+      });
+    }
+    await AuditService.record({ req, actorId: user.id, actorEmail: user.email, actorRole: user.role,
+      action: 'PROPERTY_DELETION_REQUESTED', entityType: 'property_deletion_request', entityId: String(requestId),
+      newValues: { propertyId, mode: normalizedMode, managerIds: managers.map((manager) => manager.id), reason: reason || null } });
+    return { id: requestId, propertyId, status: 'PENDING', mode: normalizedMode, managers };
+  }
+
+  static async listPropertyDeletionRequests(user) {
+    const role = String(user?.role || '').toUpperCase();
+    if (!['OWNER', 'MANAGER'].includes(role)) throw new ForbiddenError('You are not authorized to view deletion requests.');
+    const where = role === 'OWNER' ? 'r.requested_by_id = ?' : 'r.manager_id = ?';
+    return pool.query(
+      `SELECT r.*, p.name AS property_name, p.code AS property_code,
+              requester.name AS requester_name, manager.name AS manager_name,
+              reviewer.name AS reviewer_name
+       FROM property_deletion_requests r
+       LEFT JOIN properties p ON p.id = r.property_id
+       JOIN users requester ON requester.id = r.requested_by_id
+       JOIN users manager ON manager.id = r.manager_id
+       LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by_id
+       WHERE ${where} ORDER BY r.created_at DESC`, [user.id]
+    );
+  }
+
+  static async reviewPropertyDeletionRequest(requestId, { action = 'REJECTED', notes = '' } = {}, user, req = null) {
+    const normalizedAction = String(action).toUpperCase();
+    if (!['APPROVED', 'REJECTED'].includes(normalizedAction)) throw new ValidationError('Action must be APPROVED or REJECTED.');
+    const rows = await pool.query('SELECT * FROM property_deletion_requests WHERE id = ? LIMIT 1', [requestId]);
+    const request = rows[0];
+    if (!request) throw new NotFoundError(`Deletion request #${requestId} was not found.`);
+    if (Number(request.manager_id) !== Number(user.id)) throw new ForbiddenError('Only the assigned Property Manager may review this request.');
+    if (request.status !== 'PENDING') throw new ConflictError(`Deletion request is already ${request.status.toLowerCase()}.`);
+
+    if (normalizedAction === 'REJECTED') {
+      await pool.query(`UPDATE property_deletion_requests SET status = 'REJECTED', reviewed_by_id = ?, review_notes = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ?`, [user.id, String(notes || '').trim() || null, requestId]);
+    } else {
+      if (!request.property_id) throw new ConflictError('The requested property no longer exists.');
+      await this.archiveOrDeleteProperty(request.property_id, user, req, { mode: request.mode });
+      await pool.query(`UPDATE property_deletion_requests SET status = 'APPROVED', reviewed_by_id = ?, review_notes = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ?`, [user.id, String(notes || '').trim() || null, requestId]);
+    }
+    await NotificationsService.dispatchNotification({
+      recipientId: request.requested_by_id,
+      propertyId: request.property_id,
+      title: `Property deletion request ${normalizedAction.toLowerCase()}`,
+      message: `Your property deletion request was ${normalizedAction.toLowerCase()} by the Property Manager.`,
+      category: 'APPROVAL', priority: 'MEDIUM', sourceEntityType: 'property_deletion_request', sourceEntityId: requestId,
+      linkUrl: '/app/properties', idempotencyKey: `property-deletion-review:${requestId}:${normalizedAction}`,
+    });
+    return { id: requestId, status: normalizedAction };
   }
 
   /**

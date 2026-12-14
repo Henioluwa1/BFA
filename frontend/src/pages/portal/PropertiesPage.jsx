@@ -30,7 +30,9 @@ export default function PropertiesPage() {
   const canInitiateProperty = String(user?.role || '').toUpperCase() === 'MANAGER';
   const canReviewProperties = ['OWNER', 'OPERATIONS_MANAGER', 'ADMIN'].includes(String(user?.role || '').toUpperCase());
   const canAdminAssignments = String(user?.role || '').toUpperCase() === 'ADMIN';
-  const canArchiveProperties = ['ADMIN', 'OWNER'].includes(String(user?.role || '').toUpperCase());
+  const canArchiveProperties = ['ADMIN', 'OWNER', 'MANAGER'].includes(String(user?.role || '').toUpperCase());
+  const isOwner = String(user?.role || '').toUpperCase() === 'OWNER';
+  const isManager = String(user?.role || '').toUpperCase() === 'MANAGER';
 
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState(() => searchParams.get('search') || '');
@@ -70,6 +72,7 @@ export default function PropertiesPage() {
   const [archiveTarget, setArchiveTarget] = useState(null);
   const [archiveConfirmText, setArchiveConfirmText] = useState('');
   const [isArchiving, setIsArchiving] = useState(false);
+  const [deletionRequests, setDeletionRequests] = useState([]);
 
   // Property units quick view modal
   const [unitsModalProperty, setUnitsModalProperty] = useState(null);
@@ -321,6 +324,45 @@ export default function PropertiesPage() {
     }
   };
 
+  const refreshDeletionRequests = async () => {
+    if (!isOwner && !isManager) return;
+    try {
+      const res = await propertyService.getDeletionRequests();
+      setDeletionRequests(res?.data || res || []);
+    } catch (err) {
+      addToast(`Unable to load property deletion requests: ${err.message}`, 'error');
+    }
+  };
+
+  useEffect(() => {
+    refreshDeletionRequests();
+  }, [isOwner, isManager]);
+
+  const handleRequestDeletion = async (property) => {
+    const reason = window.prompt(`Why should "${property.name}" be deleted?`, 'No longer required');
+    if (reason === null) return;
+    try {
+      await propertyService.requestDeletion(property.id, { reason, mode: 'delete' });
+      addToast('Deletion request sent to the assigned Property Manager.', 'success');
+      refreshDeletionRequests();
+    } catch (err) {
+      addToast(`Deletion request failed: ${err.message}`, 'error');
+    }
+  };
+
+  const handleReviewDeletionRequest = async (requestId, action) => {
+    const notes = action === 'REJECTED' ? window.prompt('Reason for rejecting this request:', '') : '';
+    if (action === 'REJECTED' && notes === null) return;
+    try {
+      await propertyService.reviewDeletionRequest(requestId, { action, notes });
+      addToast(`Deletion request ${action.toLowerCase()}.`, 'success');
+      await refreshDeletionRequests();
+      refreshProperties();
+    } catch (err) {
+      addToast(`Unable to review deletion request: ${err.message}`, 'error');
+    }
+  };
+
   // Quick Units inspection for property
   const handleOpenUnitsModal = async (prop) => {
     setUnitsModalProperty(prop);
@@ -385,6 +427,25 @@ export default function PropertiesPage() {
           )}
         </div>
       </div>
+
+      {isManager && deletionRequests.some((request) => request.status === 'PENDING') && (
+        <Card title="Pending Property Deletion Requests" style={{ marginBottom: '1.25rem' }}>
+          <div style={{ display: 'grid', gap: '0.65rem' }}>
+            {deletionRequests.filter((request) => request.status === 'PENDING').map((request) => (
+              <div key={request.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                <div>
+                  <strong>{request.property_name || `Property #${request.property_id}`}</strong>
+                  <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Requested by {request.requester_name} · {request.reason || 'No reason provided'}</div>
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <Button size="sm" variant="outline" onClick={() => handleReviewDeletionRequest(request.id, 'REJECTED')}>Reject</Button>
+                  <Button size="sm" variant="primary" onClick={() => handleReviewDeletionRequest(request.id, 'APPROVED')}>Approve Deletion</Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* 1b. Portfolio KPI Strip */}
       <div
@@ -830,6 +891,17 @@ export default function PropertiesPage() {
                         title="Archive or safely delete this property"
                       >
                         Archive / Delete
+                      </Button>
+                    )}
+                    {isOwner && prop.status !== 'ARCHIVED' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        style={{ borderColor: '#f59e0b', color: '#f59e0b' }}
+                        onClick={() => handleRequestDeletion(prop)}
+                        title="Send a deletion request to the assigned Property Manager"
+                      >
+                        Request Deletion
                       </Button>
                     )}
                   </div>

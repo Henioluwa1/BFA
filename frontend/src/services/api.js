@@ -111,6 +111,9 @@ export const propertyService = {
   update: (id, data) => api.put(`/properties/${id}`, data),
   updateStatus: (id, data) => api.patch(`/properties/${id}/status`, data),
   archive: (id, mode = 'archive') => api.delete(`/properties/${id}`, { params: { mode } }),
+  requestDeletion: (id, data) => api.post(`/properties/${id}/deletion-request`, data),
+  getDeletionRequests: () => api.get('/properties/deletion-requests'),
+  reviewDeletionRequest: (requestId, data) => api.post(`/properties/deletion-requests/${requestId}/review`, data),
   submitForApproval: (id) => api.post(`/properties/${id}/submit-approval`),
   getApartments: (id) => api.get(`/properties/${id}/apartments`),
   // Property media endpoints use the same `images` envelope as the
