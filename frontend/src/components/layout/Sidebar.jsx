@@ -101,6 +101,16 @@ const navGroups = [
         ),
       },
       {
+        path: '/app/property-performance',
+        label: 'Property Performance',
+        roles: ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'],
+        icon: (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="nav-icon">
+            <path d="M3 3v18h18" /><path d="M7 16l4-5 3 3 5-7" />
+          </svg>
+        ),
+      },
+      {
         path: '/app/calendar',
         label: 'Availability Calendar',
         roles: ['ADMIN', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'OWNER', 'AGENT'],

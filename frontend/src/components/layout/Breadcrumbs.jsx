@@ -7,6 +7,7 @@ const routeNames = {
   calendar: 'Availability Calendar',
   reservations: 'All Reservations',
   apartments: 'Apartments & Units',
+  'property-performance': 'Property Performance',
   properties: 'Properties & Buildings',
   'front-office': 'Daily Front Desk',
   'receptionist-monitor': 'Receptionist Live Monitor',

@@ -40,6 +40,14 @@ export const ROUTES = [
     aliases: ['apartments', 'units', 'rooms', 'vacant units', 'available units', 'open apartments'],
   },
   {
+    routeId: 'property_performance',
+    path: '/app/property-performance',
+    displayName: 'Property Performance',
+    moduleGroup: 'PROPERTIES_UNITS',
+    permittedRoles: ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'OWNER'],
+    aliases: ['property performance', 'property evaluation', 'occupancy performance', 'property metrics'],
+  },
+  {
     routeId: 'calendar',
     path: '/app/calendar',
     displayName: 'Availability Calendar',

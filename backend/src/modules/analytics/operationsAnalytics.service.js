@@ -247,11 +247,14 @@ class OperationsAnalyticsService {
       ),
       pool.query(
         `SELECT property_id, COUNT(*)::int AS reservation_count,
+                SUM(CASE WHEN status IN ('CONFIRMED', 'CHECKED_IN') THEN 1 ELSE 0 END)::int AS confirmed_reservations,
                 SUM(CASE WHEN status IN ('CHECKED_IN', 'COMPLETED') THEN 1 ELSE 0 END)::int AS checkins,
                 SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END)::int AS checkouts,
+                SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END)::int AS cancelled_reservations,
+                COUNT(DISTINCT CASE WHEN status IN ('CONFIRMED', 'CHECKED_IN', 'COMPLETED') AND check_in_date < ? AND check_out_date > ? THEN apartment_id END)::int AS period_occupied_units,
                 ROUND(AVG(EXTRACT(EPOCH FROM (check_out_date::timestamp - check_in_date::timestamp)) / 86400.0) FILTER (WHERE status != 'CANCELLED'), 1) AS avg_stay_nights
          FROM reservations WHERE property_id = ANY(?) AND created_at BETWEEN ? AND ? GROUP BY property_id`,
-        [propIds, range.fromTs, range.toTs]
+        [range.toTs, range.fromTs, propIds, range.fromTs, range.toTs]
       ),
       !hasFinancialAccess
         ? Promise.resolve([])
@@ -321,10 +324,17 @@ class OperationsAnalyticsService {
           propertyName: p.name,
           propertyCode: p.code,
           totalUnits,
+          occupiedUnits: occupied,
+          readyUnits: ready,
+          periodOccupiedUnits: Number(r.period_occupied_units || 0),
+          periodOccupancyRatePct: totalUnits > 0 ? Number(((Number(r.period_occupied_units || 0) / totalUnits) * 100).toFixed(1)) : 0,
           occupancyRatePct: totalUnits > 0 ? Number(((occupied / totalUnits) * 100).toFixed(1)) : 0,
           readinessRatePct: totalUnits > 0 ? Number(((ready / totalUnits) * 100).toFixed(1)) : 0,
           maintenanceUnits: Number(a.maintenance_units || 0),
           reservationVolume: resCount,
+          confirmedReservations: Number(r.confirmed_reservations || 0),
+          completedStays: Number(r.checkouts || 0),
+          cancelledReservations: Number(r.cancelled_reservations || 0),
           checkInVolume: Number(r.checkins || 0),
           checkOutVolume: Number(r.checkouts || 0),
           avgStayNights: r.avg_stay_nights || null,

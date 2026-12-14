@@ -68,6 +68,7 @@ const CalendarPage = lazy(() => import('./pages/portal/CalendarPage'));
 const ReservationsPage = lazy(() => import('./pages/portal/ReservationsPage'));
 const GuestsPage = lazy(() => import('./pages/portal/GuestsPage'));
 const ApartmentsPage = lazy(() => import('./pages/portal/ApartmentsPage'));
+const PropertyPerformancePage = lazy(() => import('./pages/portal/PropertyPerformancePage'));
 const PropertiesPage = lazy(() => import('./pages/portal/PropertiesPage'));
 const ApprovalsPage = lazy(() => import('./pages/portal/ApprovalsPage'));
 const FinancialPage = lazy(() => import('./pages/portal/FinancialPage'));
@@ -143,6 +144,7 @@ function App() {
                       <Route path="guests" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF']}><GuestsPage /></ProtectedRoute>} />
                       <Route path="tenants" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF']}><GuestsPage /></ProtectedRoute>} />
                       <Route path="apartments" element={<ProtectedRoute allowedRoles={['OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF']}><ApartmentsPage /></ProtectedRoute>} />
+                      <Route path="property-performance" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER']}><PropertyPerformancePage /></ProtectedRoute>} />
                       <Route path="financial" element={<ProtectedRoute allowedRoles={['OWNER', 'ADMIN', 'OPERATIONS_MANAGER', 'STAFF', 'RECEPTIONIST', 'AGENT']}><FinancialPage /></ProtectedRoute>} />
                       <Route path="financials" element={<ProtectedRoute allowedRoles={['OWNER', 'ADMIN', 'OPERATIONS_MANAGER', 'STAFF', 'RECEPTIONIST', 'AGENT']}><NavigateToFinancial /></ProtectedRoute>} />
                       <Route path="reports" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF']}><ReportsPage /></ProtectedRoute>} />
