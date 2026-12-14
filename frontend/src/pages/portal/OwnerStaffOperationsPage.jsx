@@ -302,6 +302,18 @@ export default function OwnerStaffOperationsPage() {
           </div>
         </div>
         <div className="bfa-oso-kpi-card">
+          <div className="bfa-oso-kpi-label">Employee Records</div>
+          <div className="bfa-oso-kpi-val">
+            {metrics.registeredEmployeeRecords ?? 0} <span style={{ fontSize: '0.95rem', color: '#94a3b8' }}>/ {metrics.totalInternalEmployeeAccounts ?? 0}</span>
+          </div>
+          <div className="bfa-oso-kpi-sub">registered / internal accounts</div>
+        </div>
+        <div className={`bfa-oso-kpi-card ${(metrics.awaitingOnboarding || 0) > 0 ? 'warn' : ''}`}>
+          <div className="bfa-oso-kpi-label">Onboarding Status</div>
+          <div className="bfa-oso-kpi-val">{metrics.awaitingOnboarding ?? 0}</div>
+          <div className="bfa-oso-kpi-sub">awaiting completion</div>
+        </div>
+        <div className="bfa-oso-kpi-card">
           <div className="bfa-oso-kpi-label">Delegable Operations</div>
           <div className="bfa-oso-kpi-val">{metrics.totalDelegableOperations ?? 0}</div>
           <div className="bfa-oso-kpi-sub">{metrics.assignedOperationsCount ?? 0} assigned</div>
@@ -572,6 +584,9 @@ export default function OwnerStaffOperationsPage() {
                   <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
                     Created: {staff.createdAt ? new Date(staff.createdAt).toLocaleDateString() : '—'} • Assigned Operations:{' '}
                     <strong style={{ color: '#ffffff' }}>{staff.assignedOperationsCount}</strong>
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: staff.employeeId ? '#86efac' : '#fbbf24', marginTop: '0.35rem' }}>
+                    Employee identity: {staff.employeeId ? `${staff.employeeCode || `#${staff.employeeId}`} · ${staff.onboardingStatus}` : 'Not registered'}
                   </div>
 
                   <div className="bfa-oso-ops-pills">

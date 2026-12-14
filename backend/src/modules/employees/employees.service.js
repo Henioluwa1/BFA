@@ -678,22 +678,34 @@ class EmployeesService {
       bio_notes: data.bio_notes,
     };
 
-    // Newly provisioned users do not have an employee row yet. Materialize
-    // the lightweight employee shell on their first profile save so the
-    // normal profile repository can persist all completion fields.
-    if (myProfile.is_user_profile) {
-      const first = myProfile.first_name || 'BFA';
-      const last = myProfile.last_name || 'User';
-      const code = `${myProfile.employee_code}-${Date.now()}`;
-      const created = await pool.query(
-        `INSERT INTO employees (employee_code, user_id, property_id, first_name, last_name, full_name, email, phone, department, job_title, employment_type, employment_status, hire_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FULL_TIME', 'ACTIVE', CURRENT_DATE)`,
-        [code, req.user.id, myProfile.property_id || null, first, last, myProfile.full_name, myProfile.email, safeData.phone || 'PENDING', myProfile.department, myProfile.job_title]
-      );
-      myProfile = await this.getMyProfile(req);
-    }
-
     await pool.withTransaction(async (conn) => {
+      // Materialize a missing employee shell and its profile on the same
+      // connection. A profile failure must roll back the employee insert.
+      if (myProfile.is_user_profile) {
+        const first = myProfile.first_name || 'BFA';
+        const last = myProfile.last_name || 'User';
+        const code = `${myProfile.employee_code}-${Date.now()}`;
+        const employeeId = await EmployeesRepository.create(
+          {
+            employee_code: code,
+            user_id: req.user.id,
+            property_id: myProfile.property_id || null,
+            first_name: first,
+            last_name: last,
+            email: myProfile.email,
+            phone: safeData.phone || 'PENDING',
+            department: myProfile.department || 'OPERATIONS',
+            job_title: myProfile.job_title || 'STAFF',
+            employment_type: 'FULL_TIME',
+            employment_status: 'ACTIVE',
+            hire_date: new Date().toISOString().slice(0, 10),
+          },
+          conn
+        );
+        if (!employeeId) throw new ConflictError('Employee identifier could not be confirmed.');
+        myProfile = { ...myProfile, id: employeeId, user_id: req.user.id, is_user_profile: false };
+      }
+
       await EmployeesRepository.update(myProfile.id, { phone: safeData.phone }, conn);
       await EmployeesRepository.upsertProfile(myProfile.id, safeData, conn);
 

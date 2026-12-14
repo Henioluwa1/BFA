@@ -12,8 +12,132 @@ const {
 
 const ALLOWED_PROPOSED_ROLES = ['STAFF', 'RECEPTIONIST', 'MANAGER', 'OPERATIONS_MANAGER'];
 const PRIVILEGED_ROLES = ['SUPER_ADMIN', 'ADMIN', 'OWNER'];
+const INTERNAL_EMPLOYEE_ROLES = ['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF'];
+
+function unwrapRows(raw) {
+  return Array.isArray(raw?.[0]) ? raw[0] : raw;
+}
+
+function getInsertId(raw) {
+  const result = Array.isArray(raw) ? raw[0] : raw;
+  return result?.insertId ?? result?.rows?.[0]?.id ?? result?.[0]?.id ?? result?.[0]?.insertId ?? null;
+}
 
 class EmployeeOnboardingService {
+  /**
+   * Create one authenticated internal employee identity in a single transaction.
+   * This is the shared provisioning primitive for direct staff management and
+   * approved employee onboarding requests. Owners, guests, agents and other
+   * non-employee identities must not use this method.
+   */
+  static async createEmployeeAccount(data, { actor = null, req = null } = {}) {
+    const role = String(data?.role || '').trim().toUpperCase();
+    if (!INTERNAL_EMPLOYEE_ROLES.includes(role)) {
+      throw new ForbiddenError(`Role '${role || 'UNKNOWN'}' is not eligible for employee account provisioning.`);
+    }
+
+    const email = String(data?.email || '').trim().toLowerCase();
+    const fullName = String(data?.fullName || data?.full_name || data?.name || '').trim();
+    if (!fullName) throw new ValidationError('Full name is required.');
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new ValidationError('A valid employee email address is required.');
+    }
+
+    const existing = await pool.query(
+      `SELECT u.id AS user_id, e.id AS employee_id
+       FROM users u LEFT JOIN employees e ON e.user_id = u.id
+       WHERE LOWER(u.email) = ? LIMIT 1`,
+      [email]
+    );
+    if (existing.length > 0) {
+      throw new ConflictError(`An account with email '${email}' already exists.`);
+    }
+
+    const password = String(data?.password || '').trim();
+    if (password.length < 8) throw new ValidationError('Password must be at least 8 characters long.');
+
+    const result = await pool.withTransaction(async (conn) => {
+      const created = await this.provisionWithinTransaction(conn, {
+        ...data,
+        role,
+        email,
+        fullName,
+        password,
+      });
+      return created;
+    });
+
+    try {
+      await AuditService.record({
+        req,
+        actorId: actor?.id || null,
+        actorEmail: actor?.email || null,
+        actorRole: actor?.role || null,
+        action: 'EMPLOYEE_ACCOUNT_PROVISIONED',
+        entityType: 'employee',
+        entityId: String(result.employeeId),
+        newValues: { userId: result.userId, employeeId: result.employeeId, role, propertyId: result.propertyId },
+      });
+    } catch (err) {
+      // Identity creation is already committed; audit delivery must not expose credentials or make
+      // a successful account appear failed. The audit service has its own retry/operational path.
+      console.warn('Employee account audit delivery failed:', err.message);
+    }
+
+    return { ...result, temporaryPassword: data.password };
+  }
+
+  /** Provision user, employee and profile using the caller's existing transaction. */
+  static async provisionWithinTransaction(conn, data) {
+    const nameParts = data.fullName.trim().split(/\s+/);
+    const firstName = data.firstName || nameParts[0] || data.fullName;
+    const lastName = data.lastName || nameParts.slice(1).join(' ') || '-';
+    const phone = data.phone ? String(data.phone).trim() : 'PENDING';
+    const propertyId = data.propertyId || data.property_id || null;
+    const department = data.department || 'OPERATIONS';
+    const jobTitle = data.jobTitle || data.job_title || data.role.replace(/_/g, ' ');
+    const passwordHash = await bcrypt.hash(String(data.password), 10);
+    const temporaryPasswordExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    const userRaw = await conn.query(
+      `INSERT INTO users (name, email, phone, password_hash, role, property_id, status, needs_onboarding, force_password_change, profile_completed, temporary_password_expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, TRUE, TRUE, FALSE, ?)`,
+      [data.fullName, data.email, data.phone || null, passwordHash, data.role, propertyId, data.status || 'ACTIVE', temporaryPasswordExpiresAt]
+    );
+    const userId = getInsertId(userRaw);
+    if (!userId) throw new ConflictError('Employee account identifier could not be confirmed.');
+
+    let employeeCode = String(data.employeeCode || data.employee_code || `EMP-${String(userId).padStart(6, '0')}`).trim().toUpperCase();
+    const codeRows = unwrapRows(await conn.query('SELECT id FROM employees WHERE employee_code = ? LIMIT 1', [employeeCode]));
+    if (codeRows.length > 0) employeeCode = `EMP-${String(userId).padStart(6, '0')}`;
+
+    const employeeRaw = await conn.query(
+      `INSERT INTO employees (
+         employee_code, user_id, property_id, manager_id, first_name, last_name, full_name,
+         email, phone, department, job_title, employment_type, employment_status, hire_date, profile_completed
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE)`,
+      [employeeCode, userId, propertyId, data.managerId || data.manager_id || null, firstName, lastName, data.fullName,
+        data.email, phone, department, jobTitle, data.employmentType || data.employment_type || 'FULL_TIME',
+        data.employmentStatus || data.employment_status || 'ACTIVE', data.hireDate || data.hire_date || new Date().toISOString().slice(0, 10)]
+    );
+    const employeeId = getInsertId(employeeRaw);
+    if (!employeeId) throw new ConflictError('Employee identifier could not be confirmed.');
+
+    await conn.query(
+      `INSERT INTO employee_profiles (
+         employee_id, date_of_birth, gender, address, city, state, postal_code,
+         emergency_contact_name, emergency_contact_phone, emergency_contact_relation,
+         qualifications, skills, bio_notes
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [employeeId, data.date_of_birth || null, data.gender || null, data.address || null, data.city || null,
+        data.state || null, data.postal_code || null, data.emergency_contact_name || null,
+        data.emergency_contact_phone || null, data.emergency_contact_relation || null,
+        data.qualifications || null, data.skills || null, data.bio_notes || null]
+    );
+
+    return { userId, employeeId, employeeCode, propertyId, role: data.role, temporaryPasswordExpiresAt };
+  }
+
   static async createRequest(data, user, req = null) {
     const roleUpper = String(user?.role || '').toUpperCase();
     if (!['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'].includes(roleUpper)) {
@@ -240,43 +364,21 @@ class EmployeeOnboardingService {
           throw new ConflictError(`User with email '${r.email}' already exists.`);
         }
 
-        // Provision account with secure random credential hash (never placed in notifications/chat)
+        // Provision account, employee, and profile as one identity transaction.
         const randomSecret = crypto.randomBytes(24).toString('hex');
-        const passwordHash = await bcrypt.hash(randomSecret, 10);
-
-        const [uIns] = await conn.query(
-          `INSERT INTO users (name, email, password_hash, role, property_id, status, needs_onboarding, profile_completed)
-           VALUES (?, ?, ?, ?, ?, 'ACTIVE', TRUE, FALSE)`,
-          [r.full_name, r.email.toLowerCase(), passwordHash, r.proposed_role, r.property_id || null]
-        );
-        createdUserId = uIns.insertId;
-
-        const nameParts = r.full_name.trim().split(/\s+/);
-        const firstName = nameParts[0] || r.full_name;
-        const lastName = nameParts.slice(1).join(' ') || '-';
-        const empCode = `EMP-${String(createdUserId).padStart(4, '0')}`;
-
-        const [eIns] = await conn.query(
-          `INSERT INTO employees (
-             employee_code, user_id, property_id, first_name, last_name, full_name,
-             email, phone, department, job_title, employment_status, hire_date,
-             manager_id, profile_completed
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', CURRENT_DATE, ?, FALSE)`,
-          [
-            empCode,
-            createdUserId,
-            r.property_id || null,
-            firstName,
-            lastName,
-            r.full_name,
-            r.email.toLowerCase(),
-            r.phone || null,
-            r.department || 'OPERATIONS',
-            r.job_title || r.proposed_role.replace(/_/g, ' '),
-            r.reporting_manager_id || null,
-          ]
-        );
-        createdEmpId = eIns.insertId;
+        const provisioned = await this.provisionWithinTransaction(conn, {
+          fullName: r.full_name,
+          email: r.email.toLowerCase(),
+          phone: r.phone,
+          password: randomSecret,
+          role: r.proposed_role,
+          propertyId: r.property_id,
+          managerId: r.reporting_manager_id,
+          department: r.department,
+          jobTitle: r.job_title,
+        });
+        createdUserId = provisioned.userId;
+        createdEmpId = provisioned.employeeId;
       }
 
       await conn.query(

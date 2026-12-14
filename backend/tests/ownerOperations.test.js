@@ -1,5 +1,6 @@
 const pool = require('../src/db/pool');
 const OwnerOperationsService = require('../src/modules/ownerOperations/ownerOperations.service');
+const EmployeeOnboardingService = require('../src/modules/employees/employeeOnboarding.service');
 const {
   OPERATIONS_CATALOGUE,
   isRoleEligibleForOperation,
@@ -19,6 +20,10 @@ jest.mock('../src/core/audit/audit.service', () => ({
   record: jest.fn().mockResolvedValue(true),
 }));
 
+jest.mock('../src/modules/employees/employeeOnboarding.service', () => ({
+  createEmployeeAccount: jest.fn(),
+}));
+
 const OWNER = { id: 7, name: 'Chief Emeka BFA', email: 'owner@bfa.com', role: 'OWNER' };
 const ADMIN_CALLER = { id: 2, name: 'Sarah Jenkins', email: 'admin@bfa.com', role: 'ADMIN' };
 const MANAGER_CALLER = { id: 3, name: 'Marcus Vance', email: 'manager@bfa.com', role: 'OPERATIONS_MANAGER' };
@@ -26,6 +31,13 @@ const MANAGER_CALLER = { id: 3, name: 'Marcus Vance', email: 'manager@bfa.com', 
 describe('Owner Staff & Operations Assignment Centre', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    EmployeeOnboardingService.createEmployeeAccount.mockResolvedValue({
+      userId: 25,
+      employeeId: 35,
+      employeeCode: 'EMP-000025',
+      propertyId: null,
+      role: 'ADMIN',
+    });
   });
 
   test('Blocks ADMIN and MANAGER from Owner-only governance methods', async () => {
@@ -58,14 +70,15 @@ describe('Owner Staff & Operations Assignment Centre', () => {
   });
 
   test('Owner creates ADMIN and MANAGER accounts without exposing password_hash', async () => {
-    pool.query
-      .mockResolvedValueOnce([]) // email check
-      .mockResolvedValueOnce({ insertId: 25 }) // insert user
-      .mockResolvedValueOnce({ insertId: 1 }) // audit log insert
-      .mockResolvedValueOnce([
-        { id: 25, name: 'New Admin', email: 'newadmin@bfa.com', phone: '+2348011112222', role: 'ADMIN', property_id: null, status: 'ACTIVE', created_at: new Date() },
-      ])
-      .mockResolvedValueOnce([]); // assignments
+    pool.query.mockImplementation(async (sql) => {
+      if (String(sql).includes('LOWER(u.email)')) return [];
+      if (String(sql).includes('UPPER(u.role)')) {
+        return [{ id: 25, name: 'New Admin', email: 'newadmin@bfa.com', phone: '+2348011112222', role: 'ADMIN', property_id: null, status: 'ACTIVE', created_at: new Date() }];
+      }
+      if (String(sql).includes('FROM operational_assignments')) return [];
+      if (String(sql).includes('FROM employees e')) return [];
+      return { insertId: 1 };
+    });
 
     const created = await OwnerOperationsService.createStaffAccount(
       { name: 'New Admin', email: 'newadmin@bfa.com', phone: '+2348011112222', password: 'Password123!', role: 'ADMIN' },

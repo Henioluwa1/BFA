@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const pool = require('../../db/pool');
+const EmployeeOnboardingService = require('../employees/employeeOnboarding.service');
 const auditService = require('../../core/audit/audit.service');
 const { ValidationError, ForbiddenError, NotFoundError, ConflictError } = require('../../core/errors/apiError');
 const { getRolePermissions } = require('../auth/auth.service');
@@ -208,6 +209,28 @@ class UsersService {
     // Role elevation safety: Only SUPER_ADMIN can create another SUPER_ADMIN, ADMIN, or OWNER
     if (['SUPER_ADMIN', 'ADMIN', 'OWNER'].includes(cleanRole) && caller && callerRole !== 'SUPER_ADMIN' && callerRole !== 'OWNER') {
       throw new ForbiddenError('Only Super Admin is authorized to grant administrative or owner authority.');
+    }
+
+    if (['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST', 'STAFF'].includes(cleanRole)) {
+      const provisioned = await EmployeeOnboardingService.createEmployeeAccount(
+        {
+          name: name.trim(),
+          fullName: name.trim(),
+          email: cleanEmail,
+          password: temporaryPassword,
+          role: cleanRole,
+          propertyId: property_id,
+          status,
+        },
+        { actor: caller, req }
+      );
+      const created = await this.getUserById(provisioned.userId);
+      return {
+        ...created,
+        employeeId: provisioned.employeeId,
+        temporaryPassword,
+        temporaryPasswordExpiresAt: provisioned.temporaryPasswordExpiresAt || null,
+      };
     }
 
     const passwordHash = await bcrypt.hash(temporaryPassword, 10);

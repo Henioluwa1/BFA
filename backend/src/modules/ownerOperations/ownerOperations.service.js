@@ -1,4 +1,3 @@
-const bcrypt = require('bcryptjs');
 const pool = require('../../db/pool');
 const auditService = require('../../core/audit/audit.service');
 const {
@@ -12,6 +11,7 @@ const {
   getOperationByKey,
   isRoleEligibleForOperation,
 } = require('./operationsCatalogue');
+const EmployeeOnboardingService = require('../employees/employeeOnboarding.service');
 
 const ELIGIBLE_STAFF_ROLES = ['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
 
@@ -75,6 +75,13 @@ class OwnerOperationsService {
        FROM operational_assignments
        WHERE assignment_status = 'ASSIGNED' AND assigned_user_id IS NOT NULL`
     );
+    const employeeRows = await pool.query(
+      `SELECT e.id AS employee_id, e.user_id, e.employee_code, e.employment_status,
+              e.profile_completed, ep.employee_id AS profile_employee_id
+       FROM employees e
+       LEFT JOIN employee_profiles ep ON ep.employee_id = e.id`
+    );
+    const employeeByUser = new Map((employeeRows || []).map((row) => [Number(row.user_id), row]));
 
     const byUser = new Map();
     for (const a of assignments || []) {
@@ -90,6 +97,7 @@ class OwnerOperationsService {
 
     return (users || []).map((u) => {
       const ops = byUser.get(Number(u.id)) || [];
+      const employee = employeeByUser.get(Number(u.id)) || null;
       return {
         id: u.id,
         name: u.name,
@@ -103,10 +111,46 @@ class OwnerOperationsService {
         status: u.status,
         lastLoginAt: u.last_login_at,
         createdAt: u.created_at,
+        employeeId: employee?.employee_id || null,
+        employeeCode: employee?.employee_code || null,
+        employmentStatus: employee?.employment_status || null,
+        profileCompleted: Boolean(employee?.profile_completed && employee?.profile_employee_id),
+        onboardingStatus: employee
+          ? (employee.profile_completed && employee.profile_employee_id ? 'COMPLETE' : 'PROFILE_INCOMPLETE')
+          : 'EMPLOYEE_RECORD_MISSING',
         assignedOperationsCount: ops.length,
         assignedOperations: ops,
       };
     });
+  }
+
+  /**
+   * Workforce totals are employee-authoritative. User rows are used only for
+   * account metrics and are deliberately not the driving table here.
+   */
+  static async getEmployeeMetrics(caller) {
+    this.assertOwnerOnly(caller);
+
+    const employees = await pool.query(
+      `SELECT e.id, e.user_id, e.employment_status, e.profile_completed,
+              ep.employee_id AS profile_employee_id
+       FROM employees e
+       LEFT JOIN employee_profiles ep ON ep.employee_id = e.id`
+    );
+    const rows = employees || [];
+    const totalEmployeeRecords = rows.length;
+    const linkedEmployeeAccounts = rows.filter((row) => row.user_id !== null && row.user_id !== undefined).length;
+    const activeEmployees = rows.filter((row) => String(row.employment_status || '').toUpperCase() === 'ACTIVE').length;
+    const inactiveEmployees = totalEmployeeRecords - activeEmployees;
+    const awaitingOnboarding = rows.filter((row) => !row.profile_completed).length;
+
+    return {
+      totalEmployeeRecords,
+      linkedEmployeeAccounts,
+      activeEmployees,
+      inactiveEmployees,
+      awaitingOnboarding,
+    };
   }
 
   /**
@@ -169,16 +213,24 @@ class OwnerOperationsService {
       }
     }
 
-    const passwordHash = await bcrypt.hash(String(password), 10);
     const cleanPhone = phone ? String(phone).trim().slice(0, 40) : null;
     const cleanPropId = propertyId ? Number(propertyId) : null;
-
-    const inserted = await pool.query(
-      `INSERT INTO users (name, email, phone, password_hash, role, property_id, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [String(name).trim(), cleanEmail, cleanPhone, passwordHash, dbRole, cleanPropId, cleanStatus]
+    const provisioned = await EmployeeOnboardingService.createEmployeeAccount(
+      {
+        name: String(name).trim(),
+        fullName: String(name).trim(),
+        email: cleanEmail,
+        phone: cleanPhone,
+        password: String(password),
+        role: dbRole,
+        propertyId: cleanPropId,
+        status: cleanStatus,
+        department: dbRole === 'ADMIN' ? 'MANAGEMENT' : 'OPERATIONS',
+        jobTitle: dbRole === 'ADMIN' ? 'Operations Administrator' : 'Operations Manager',
+      },
+      { actor: caller, req }
     );
-    const newUserId = inserted.insertId || inserted[0]?.id || inserted[0]?.insertId;
+    const newUserId = provisioned.userId;
 
     await this.insertAssignmentAudit({
       operationKey: 'STAFF_ACCOUNT',
@@ -200,7 +252,7 @@ class OwnerOperationsService {
       action: 'OWNER_STAFF_CREATED',
       entityType: 'user',
       entityId: String(newUserId),
-      newValues: { id: newUserId, name: String(name).trim(), email: cleanEmail, role: dbRole, status: cleanStatus },
+      newValues: { id: newUserId, employeeId: provisioned.employeeId, name: String(name).trim(), email: cleanEmail, role: dbRole, status: cleanStatus },
       requestId: req?.id,
       ipAddress: req?.ip,
       userAgent: req?.get ? req.get('user-agent') : null,
@@ -356,6 +408,7 @@ class OwnerOperationsService {
     const totalManagers = staff.filter((s) => s.roleLabel === 'MANAGER').length;
     const activeStaff = staff.filter((s) => s.status === 'ACTIVE').length;
     const inactiveStaff = staff.filter((s) => s.status !== 'ACTIVE').length;
+    const employeeMetrics = await this.getEmployeeMetrics(caller);
 
     const sortedByCount = [...staff].sort((a, b) => b.assignedOperationsCount - a.assignedOperationsCount);
     const topAssignee = sortedByCount[0] && sortedByCount[0].assignedOperationsCount > 0 ? sortedByCount[0] : null;
@@ -366,6 +419,8 @@ class OwnerOperationsService {
         totalManagers,
         activeStaff,
         inactiveStaff,
+        totalInternalEmployeeAccounts: staff.length,
+        ...employeeMetrics,
         totalDelegableOperations: delegableOps.length,
         assignedOperationsCount: assignedOps.length,
         unassignedOperationsCount: unassignedOps.length,

@@ -87,6 +87,14 @@ The complete permission table and boundary notes are in [BFA_PROPERTY_PERMISSION
 - Continued frontend review found and corrected a role presentation/delegation defect: the shared manager dashboard now labels MANAGER and OPERATIONS_MANAGER distinctly, and the Owner/Staff delegation screen no longer treats MANAGER as OPERATIONS_MANAGER when checking delegable actions. The regression was verified in the focused 16/16 Phase 3 suite; production role acceptance remains pending.
 - Git working tree includes prior user work and unrelated untracked reports/uploads. This review did not clean or overwrite those files.
 
+## Unified employee identity implementation (2026-12-14)
+
+The staff-account identity split was corrected in the current workspace. `EmployeeOnboardingService.createEmployeeAccount` is now the shared provisioning path for eligible internal roles (`ADMIN`, `MANAGER`, `OPERATIONS_MANAGER`, `RECEPTIONIST`, and `STAFF`). It creates `users`, `employees`, and `employee_profiles` in one transaction using the actual generated IDs. Owner Staff & Operations creation and the general user-creation service use this path; Owner, Super Admin, guest, and agent identities remain outside it.
+
+Owner governance now reports the linked employee ID/code, onboarding state, total internal accounts, registered employee records, active/inactive employees, and records awaiting onboarding. Existing authorization and property-scope checks remain in place.
+
+The existing PostgreSQL schema already has one-to-one uniqueness for `employees.user_id` and `employee_profiles.employee_id`; no additive constraint migration was required. No production reconciliation or backfill was executed. Live database inspection and isolated PostgreSQL tests remain blocked until the configured test/production PostgreSQL service is available.
+
 ## Client release gate
 
 Before client submission, provide the named source specification/UAT materials and approved internal test accounts; make the isolated PostgreSQL runner reachable from the supported test host; resolve and retest the **255 remaining failed tests**, rerun migrations and the complete backend suite; execute role-based workflows and responsive checks; and verify displayed contact details with the business owner. Deploy only after those checks pass.
