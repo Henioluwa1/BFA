@@ -392,11 +392,85 @@ class PropertiesService {
     return updated;
   }
 
+  static async hardDeletePropertyCascade(conn, propertyId) {
+    const quoteIdentifier = (value) => pool.isPostgres()
+      ? `"${String(value).replace(/"/g, '""')}"`
+      : `\`${String(value).replace(/`/g, '``')}\``;
+
+    const metadataSql = pool.isPostgres()
+      ? `SELECT kcu.table_name, kcu.column_name, rc.delete_rule
+         FROM information_schema.key_column_usage kcu
+         JOIN information_schema.referential_constraints rc
+           ON rc.constraint_schema = kcu.constraint_schema
+          AND rc.constraint_name = kcu.constraint_name
+         WHERE kcu.constraint_schema = current_schema()
+           AND kcu.referenced_table_name = ?`
+      : `SELECT kcu.TABLE_NAME AS table_name, kcu.COLUMN_NAME AS column_name, rc.DELETE_RULE AS delete_rule
+         FROM information_schema.KEY_COLUMN_USAGE kcu
+         JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
+           ON rc.CONSTRAINT_SCHEMA = kcu.CONSTRAINT_SCHEMA
+          AND rc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
+         WHERE kcu.CONSTRAINT_SCHEMA = DATABASE()
+           AND kcu.REFERENCED_TABLE_NAME = ?`;
+
+    const [apartmentRows] = await conn.query(
+      'SELECT id FROM apartments WHERE property_id = ? FOR UPDATE', [propertyId]
+    );
+    const apartmentIds = apartmentRows.map((row) => Number(row.id)).filter(Number.isFinite);
+
+    const deleteRestrictedChildren = async (referencedTable, ids) => {
+      if (!ids.length) return;
+      const [references] = await conn.query(metadataSql, [referencedTable]);
+      const placeholders = ids.map(() => '?').join(', ');
+      for (const reference of references) {
+        const rule = String(reference.delete_rule || '').toUpperCase();
+        if (!['RESTRICT', 'NO ACTION'].includes(rule)) continue;
+        if (String(reference.table_name).toLowerCase() === String(referencedTable).toLowerCase()) continue;
+        await conn.query(
+          `DELETE FROM ${quoteIdentifier(reference.table_name)} WHERE ${quoteIdentifier(reference.column_name)} IN (${placeholders})`,
+          ids
+        );
+      }
+    };
+
+    // Remove apartment-owned rows first so apartment deletion cannot be blocked.
+    await deleteRestrictedChildren('apartments', apartmentIds);
+
+    // Media is polymorphic and therefore is not covered by the relational FK graph.
+    await conn.query("DELETE FROM media_assets WHERE entity_type = 'PROPERTY' AND entity_id = ?", [propertyId]);
+    if (apartmentIds.length) {
+      const placeholders = apartmentIds.map(() => '?').join(', ');
+      await conn.query(
+        `DELETE FROM media_assets WHERE entity_type = 'APARTMENT' AND entity_id IN (${placeholders})`,
+        apartmentIds
+      );
+    }
+
+    // Explicitly remove assignment/request links; user accounts remain intact and
+    // users.property_id is nulled by its existing FK rule.
+    await conn.query('DELETE FROM user_property_assignments WHERE property_id = ?', [propertyId]);
+    await conn.query('DELETE FROM property_deletion_requests WHERE property_id = ?', [propertyId]).catch(() => {});
+
+    // Remove all property-owned rows whose FK would otherwise restrict deletion.
+    const [propertyReferences] = await conn.query(metadataSql, ['properties']);
+    for (const reference of propertyReferences) {
+      const rule = String(reference.delete_rule || '').toUpperCase();
+      if (!['RESTRICT', 'NO ACTION'].includes(rule)) continue;
+      if (String(reference.table_name).toLowerCase() === 'properties') continue;
+      await conn.query(
+        `DELETE FROM ${quoteIdentifier(reference.table_name)} WHERE ${quoteIdentifier(reference.column_name)} = ?`,
+        [propertyId]
+      );
+    }
+
+    await conn.query('DELETE FROM properties WHERE id = ?', [propertyId]);
+  }
+
   /**
-   * Archive or safely delete a property.
-   * - Blocks if active/upcoming reservations exist.
-   * - If zero dependent records (apartments, reservations, submissions) and mode === 'delete', physically deletes.
-   * - Otherwise archives (status = 'ARCHIVED', is_archived = true), preserving all history.
+   * Archive or delete a property.
+   * Delete mode permanently removes the property and its property-owned inventory
+   * in one transaction. User accounts and employee records are preserved; only
+   * property assignment links are removed or nulled by their FK rules.
    */
   static async archiveOrDeleteProperty(id, user, req = null, { mode = 'archive' } = {}) {
     const ARCHIVE_ROLES = ['ADMIN', 'OWNER', 'MANAGER', 'SUPER_ADMIN'];
@@ -407,27 +481,21 @@ class PropertiesService {
     await this.validatePropertyScope(user, id);
     const property = await this.getPropertyById(id);
 
-    const activeCount = await PropertiesRepository.getActiveReservationsCount(id);
-    if (activeCount > 0) {
-      throw new ConflictError(
-        `Cannot archive or delete Property #${id} (${property.name}). There are ${activeCount} active or upcoming reservation(s) assigned to this property.`
-      );
+    if (mode !== 'delete') {
+      const activeCount = await PropertiesRepository.getActiveReservationsCount(id);
+      if (activeCount > 0) {
+        throw new ConflictError(
+          `Cannot archive Property #${id} (${property.name}). There are ${activeCount} active or upcoming reservation(s) assigned to this property.`
+        );
+      }
     }
 
-    const [aptRows, resRows, subRows] = await Promise.all([
-      pool.query('SELECT COUNT(*) AS cnt FROM apartments WHERE property_id = ?', [id]),
-      pool.query('SELECT COUNT(*) AS cnt FROM reservations WHERE property_id = ?', [id]),
-      pool.query('SELECT COUNT(*) AS cnt FROM property_submissions WHERE property_id = ?', [id]).catch(() => [{ cnt: 0 }]),
-    ]);
-
-    const aptCount = parseInt(aptRows[0]?.cnt || 0, 10);
-    const resCount = parseInt(resRows[0]?.cnt || 0, 10);
-    const subCount = parseInt(subRows[0]?.cnt || 0, 10);
-
-    if (mode === 'delete' && aptCount === 0 && resCount === 0 && subCount === 0) {
-      await pool.query("DELETE FROM media_assets WHERE entity_type = 'PROPERTY' AND entity_id = ?", [id]);
-      await pool.query('DELETE FROM property_amenities WHERE property_id = ?', [id]).catch(() => {});
-      await pool.query('DELETE FROM properties WHERE id = ?', [id]);
+    if (mode === 'delete') {
+      await pool.withTransaction(async (conn) => {
+        const [locked] = await conn.query('SELECT id FROM properties WHERE id = ? FOR UPDATE', [id]);
+        if (!locked.length) throw new NotFoundError(`Property #${id} was not found.`);
+        await this.hardDeletePropertyCascade(conn, id);
+      });
 
       await AuditService.record({
         req,
@@ -443,7 +511,7 @@ class PropertiesService {
 
       return {
         action: 'DELETED',
-        message: `Property "${property.name}" had no dependent apartments or reservations and was permanently deleted.`,
+        message: `Property "${property.name}" and all property-owned apartments, event spaces, and dependent records were permanently deleted. User accounts were preserved.`,
         data: null,
       };
     }
@@ -469,10 +537,7 @@ class PropertiesService {
 
     return {
       action: 'ARCHIVED',
-      message:
-        aptCount > 0 || resCount > 0
-          ? `Property "${property.name}" has dependent records (${aptCount} apartments, ${resCount} reservations) and was safely archived instead of deleted.`
-          : `Property "${property.name}" has been archived and removed from public availability.`,
+      message: `Property "${property.name}" has been archived and removed from public availability.`,
       data: updated,
     };
   }
