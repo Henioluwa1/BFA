@@ -879,7 +879,7 @@ export default function PropertiesPage() {
                         </Button>
                       </>
                     )}
-                    {canArchiveProperties && prop.status !== 'ARCHIVED' && (
+                    {canArchiveProperties && (
                       <Button
                         size="sm"
                         variant="outline"
