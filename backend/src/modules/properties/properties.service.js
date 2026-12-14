@@ -417,6 +417,19 @@ class PropertiesService {
       'SELECT id FROM apartments WHERE property_id = ? FOR UPDATE', [propertyId]
     );
     const apartmentIds = apartmentRows.map((row) => Number(row.id)).filter(Number.isFinite);
+    const mediaFilePaths = new Set();
+
+    const collectMediaFilePaths = async (entityType, ids) => {
+      if (!ids.length) return;
+      const placeholders = ids.map(() => '?').join(', ');
+      const [mediaRows] = await conn.query(
+        `SELECT file_path FROM media_assets WHERE entity_type = ? AND entity_id IN (${placeholders})`,
+        [entityType, ...ids]
+      );
+      for (const row of mediaRows) {
+        if (row.file_path) mediaFilePaths.add(row.file_path);
+      }
+    };
 
     const deleteRestrictedChildren = async (referencedTable, ids) => {
       if (!ids.length) return;
@@ -437,6 +450,21 @@ class PropertiesService {
     await deleteRestrictedChildren('apartments', apartmentIds);
 
     // Media is polymorphic and therefore is not covered by the relational FK graph.
+    await collectMediaFilePaths('PROPERTY', [propertyId]);
+    await collectMediaFilePaths('APARTMENT', apartmentIds);
+    if (apartmentIds.length) {
+      const placeholders = apartmentIds.map(() => '?').join(', ');
+      const [spaceMediaRows] = await conn.query(
+        `SELECT file_path FROM media_assets
+         WHERE internal_space_id IN (
+           SELECT id FROM apartment_internal_spaces WHERE apartment_id IN (${placeholders})
+         )`,
+        apartmentIds
+      );
+      for (const row of spaceMediaRows) {
+        if (row.file_path) mediaFilePaths.add(row.file_path);
+      }
+    }
     await conn.query("DELETE FROM media_assets WHERE entity_type = 'PROPERTY' AND entity_id = ?", [propertyId]);
     if (apartmentIds.length) {
       const placeholders = apartmentIds.map(() => '?').join(', ');
@@ -464,6 +492,17 @@ class PropertiesService {
     }
 
     await conn.query('DELETE FROM properties WHERE id = ?', [propertyId]);
+    return [...mediaFilePaths];
+  }
+
+  static removeDeletedPropertyMediaFiles(filePaths) {
+    for (const filePath of filePaths || []) {
+      try {
+        if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      } catch (err) {
+        console.warn(`Could not delete property media file ${filePath}:`, err.message);
+      }
+    }
   }
 
   /**
@@ -491,11 +530,12 @@ class PropertiesService {
     }
 
     if (mode === 'delete') {
-      await pool.withTransaction(async (conn) => {
+      const deletedMediaFilePaths = await pool.withTransaction(async (conn) => {
         const [locked] = await conn.query('SELECT id FROM properties WHERE id = ? FOR UPDATE', [id]);
         if (!locked.length) throw new NotFoundError(`Property #${id} was not found.`);
-        await this.hardDeletePropertyCascade(conn, id);
+        return this.hardDeletePropertyCascade(conn, id);
       });
+      this.removeDeletedPropertyMediaFiles(deletedMediaFilePaths);
 
       await AuditService.record({
         req,
