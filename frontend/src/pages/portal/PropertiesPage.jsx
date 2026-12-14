@@ -226,7 +226,7 @@ export default function PropertiesPage() {
               category: p.category,
               caption: p.caption,
               isCover: p.isCover,
-              displayOrder: idx + 1,
+              display_order: idx + 1,
             }))
           );
           if (user?.role === 'MANAGER') {

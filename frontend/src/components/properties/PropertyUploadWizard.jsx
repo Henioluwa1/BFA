@@ -82,7 +82,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
   });
 
   // Section 2: Main Building Photograph
-  const [mainBuildingPhoto, setMainBuildingPhoto] = useState(null); // { fileData, fileType, fileName, previewUrl, isPrimary: true }
+  const [mainBuildingPhotos, setMainBuildingPhotos] = useState([]); // [{ fileData, fileType, fileName, previewUrl, isPrimary }]
 
   // Section 3: Dynamic Property/Building Amenities (Max 7)
   const [buildingAmenities, setBuildingAmenities] = useState([
@@ -192,6 +192,25 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
       });
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleMainBuildingPhotoFiles = (files) => {
+    Array.from(files || []).forEach((file) => {
+      processImageFile(file, (data) => {
+        setMainBuildingPhotos((prev) => [
+          ...prev,
+          { ...data, isPrimary: prev.length === 0 },
+        ]);
+      });
+    });
+  };
+
+  const removeMainBuildingPhoto = (index) => {
+    setMainBuildingPhotos((prev) => {
+      const next = prev.filter((_, itemIndex) => itemIndex !== index);
+      if (next.length > 0 && !next.some((item) => item.isPrimary)) next[0] = { ...next[0], isPrimary: true };
+      return next;
+    });
   };
 
   // -------------------------------------------------------------
@@ -378,6 +397,10 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
       addToast('Full Property Address is required.', 'error');
       return false;
     }
+    if (mainBuildingPhotos.length === 0) {
+      addToast('Upload at least one property photograph before continuing.', 'error');
+      return false;
+    }
     if (buildingAmenities.length > 7) {
       addToast('Maximum of 7 building amenities allowed per property.', 'error');
       return false;
@@ -484,20 +507,22 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
       }
 
       // 2. Upload Main Building Photograph if provided
-      if (mainBuildingPhoto && mainBuildingPhoto.fileData) {
+      if (mainBuildingPhotos.length > 0) {
         try {
-          await propertyService.uploadMedia(newPropertyId, [
-            {
-              fileData: mainBuildingPhoto.fileData,
-              fileType: mainBuildingPhoto.fileType,
-              category: 'BUILDING_EXTERIOR',
-              caption: `${propertyData.name} - Main Building Photograph`,
-              isPrimary: true,
-              display_order: 0,
-            },
-          ]);
+          const uploadResult = await propertyService.uploadMedia(newPropertyId, mainBuildingPhotos.map((photo, index) => ({
+            fileData: photo.fileData,
+            fileType: photo.fileType,
+            category: 'BUILDING_EXTERIOR',
+            caption: `${propertyData.name} - Building Photograph ${index + 1}`,
+            isPrimary: Boolean(photo.isPrimary),
+            display_order: index,
+          })));
+          const uploaded = uploadResult?.data || uploadResult;
+          if (!Array.isArray(uploaded) || uploaded.length !== mainBuildingPhotos.length) {
+            throw new Error(`Only ${Array.isArray(uploaded) ? uploaded.length : 0} of ${mainBuildingPhotos.length} photos were persisted.`);
+          }
         } catch (imgErr) {
-          throw new Error(`Main building photo upload failed: ${imgErr.message}`);
+          throw new Error(`Building photo upload failed: ${imgErr.message}`);
         }
       }
 
@@ -880,43 +905,24 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                 This photograph represents the entire building/estate and will serve as the prominent visual facade across public listings and guest discovery.
               </p>
 
-              {mainBuildingPhoto ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '16px', background: 'var(--bg-surface)', padding: '14px', borderRadius: '8px', border: '1px solid var(--border-default)' }}>
-                  <img
-                    src={mainBuildingPhoto.previewUrl}
-                    alt="Main Building"
-                    style={{ width: '140px', height: '95px', objectFit: 'cover', borderRadius: '6px', border: '2px solid #d4af37' }}
-                  />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>
-                      {mainBuildingPhoto.fileName}
-                    </div>
-                    <div style={{ fontSize: '0.78rem', color: '#10b981', marginTop: '2px', fontWeight: 600 }}>
-                      ✓ Verified Main Building Photograph (Primary Cover)
-                    </div>
-                    <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                      <label style={{ cursor: 'pointer' }}>
-                        <Button variant="outline" size="sm" type="button" onClick={() => {}}>
-                          <Upload size={14} style={{ marginRight: '6px' }} /> Replace Photograph
-                        </Button>
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          style={{ display: 'none' }}
-                          onChange={(e) => processImageFile(e.target.files[0], (data) => setMainBuildingPhoto({ ...data, isPrimary: true }))}
-                        />
-                      </label>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        type="button"
-                        onClick={() => setMainBuildingPhoto(null)}
-                        style={{ color: '#ef4444', borderColor: '#ef4444' }}
-                      >
-                        <Trash2 size={14} style={{ marginRight: '6px' }} /> Remove
-                      </Button>
-                    </div>
+              {mainBuildingPhotos.length > 0 ? (
+                <div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '12px', marginBottom: '12px' }}>
+                    {mainBuildingPhotos.map((photo, index) => (
+                      <div key={`${photo.fileName}-${index}`} style={{ position: 'relative', background: 'var(--bg-surface)', padding: '8px', borderRadius: '8px', border: photo.isPrimary ? '2px solid #d4af37' : '1px solid var(--border-default)' }}>
+                        <img src={photo.previewUrl} alt={photo.fileName} style={{ width: '100%', height: '120px', objectFit: 'cover', borderRadius: '6px' }} />
+                        <div style={{ fontSize: '0.72rem', marginTop: '6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text-primary)' }}>{photo.fileName}</div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
+                          <span style={{ fontSize: '0.68rem', color: photo.isPrimary ? '#d4af37' : 'var(--text-muted)' }}>{photo.isPrimary ? 'PRIMARY COVER' : `PHOTO ${index + 1}`}</span>
+                          <button type="button" aria-label={`Remove ${photo.fileName}`} onClick={() => removeMainBuildingPhoto(index)} style={{ border: 0, background: 'transparent', color: '#ef4444', cursor: 'pointer' }}><Trash2 size={15} /></button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
+                  <label style={{ cursor: 'pointer' }}>
+                    <Button variant="outline" size="sm" type="button"><Upload size={14} style={{ marginRight: '6px' }} /> Add More Photos</Button>
+                    <input type="file" accept="image/jpeg,image/png,image/webp" multiple style={{ display: 'none' }} onChange={(e) => { handleMainBuildingPhotoFiles(e.target.files); e.target.value = ''; }} />
+                  </label>
                 </div>
               ) : (
                 <label
@@ -935,16 +941,17 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                 >
                   <Upload size={32} color="#d4af37" style={{ marginBottom: '8px' }} />
                   <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    Upload Main Building Photograph
+                    Upload Main Building Photographs
                   </span>
                   <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                    High-resolution exterior or facade photo (JPEG, PNG, WebP up to 10MB)
+                    Select multiple JPEG, PNG or WebP images (up to 10MB each). The first image becomes the primary cover.
                   </span>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
+                    multiple
                     style={{ display: 'none' }}
-                    onChange={(e) => processImageFile(e.target.files[0], (data) => setMainBuildingPhoto({ ...data, isPrimary: true }))}
+                    onChange={(e) => { handleMainBuildingPhotoFiles(e.target.files); e.target.value = ''; }}
                   />
                 </label>
               )}
@@ -1666,9 +1673,9 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                       </p>
                     )}
                   </div>
-                  {mainBuildingPhoto && (
+                  {mainBuildingPhotos[0] && (
                     <img
-                      src={mainBuildingPhoto.previewUrl}
+                      src={mainBuildingPhotos[0].previewUrl}
                       alt="Facade"
                       style={{ width: '100px', height: '70px', objectFit: 'cover', borderRadius: '6px', border: '2px solid #d4af37' }}
                     />

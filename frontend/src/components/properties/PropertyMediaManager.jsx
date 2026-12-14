@@ -233,7 +233,7 @@ export default function PropertyMediaManager({
         category: item.category,
         caption: item.caption,
         isCover: Boolean(item.isPrimary),
-        displayOrder: mediaList.length + idx + 1,
+        display_order: mediaList.length + idx + 1,
       }));
 
       await propertyMediaService.uploadMedia(property.id, payload);

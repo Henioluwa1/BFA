@@ -504,13 +504,21 @@ class PropertiesService {
     }
 
     const createdAssets = [];
+    const writtenPaths = [];
     if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
       throw new ForbiddenError('Only an assigned operational user may upload property media.');
     }
     // All new media stays private until its submission is explicitly approved and published.
     const defaultPublished = 0;
 
-    for (let i = 0; i < items.length; i++) {
+    try {
+      await pool.withTransaction(async (conn) => {
+        const txQuery = async (sql, params = []) => {
+          const [result] = await conn.query(sql, params);
+          return result;
+        };
+
+        for (let i = 0; i < items.length; i++) {
       const item = items[i];
       if (!item.fileData) {
         throw new ValidationError(`Item #${i + 1}: fileData (base64) is required.`);
@@ -549,13 +557,14 @@ class PropertiesService {
       const cleanFileName = `prop_${propertyId}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
       const filePath = path.join(uploadDir, cleanFileName);
       fs.writeFileSync(filePath, buffer);
+      writtenPaths.push(filePath);
 
       const category = VALID_CATEGORIES.includes(item.category) ? item.category : 'BUILDING_EXTERIOR';
-      const isPrimary = item.isPrimary || item.is_cover ? 1 : 0;
+      const isPrimary = item.isPrimary || item.is_cover || item.isCover ? 1 : 0;
 
       // If marked as primary cover, unset any existing primary cover for this property
       if (isPrimary) {
-        await pool.query("UPDATE media_assets SET is_primary = FALSE WHERE entity_type = 'PROPERTY' AND entity_id = ?", [propertyId]);
+        await txQuery("UPDATE media_assets SET is_primary = FALSE WHERE entity_type = 'PROPERTY' AND entity_id = ?", [propertyId]);
       }
 
       const sql = `
@@ -574,20 +583,27 @@ class PropertiesService {
         mimeType,
         buffer.length,
         item.caption || null,
-        item.display_order !== undefined ? item.display_order : i,
+        item.display_order !== undefined ? item.display_order : (item.displayOrder !== undefined ? item.displayOrder : i),
         isPrimary,
         defaultPublished,
         user?.id || null,
       ];
 
-      const res = await pool.query(sql, params);
+      const res = await txQuery(sql, params);
       const persistentUrl = `/api/v1/public/media/${res.insertId}`;
-      await pool.query('UPDATE media_assets SET file_url = ? WHERE id = ?', [persistentUrl, res.insertId]);
-      const inserted = await pool.query(
+      await txQuery('UPDATE media_assets SET file_url = ? WHERE id = ?', [persistentUrl, res.insertId]);
+      const inserted = await txQuery(
         'SELECT id, entity_type, entity_id, category, file_path, file_name, file_url, mime_type, file_size_bytes, caption, display_order, is_primary, is_representative, is_published, submission_id, uploaded_by, created_at, updated_at FROM media_assets WHERE id = ?',
         [res.insertId]
       );
       createdAssets.push(inserted[0]);
+        }
+      });
+    } catch (error) {
+      for (const filePath of writtenPaths) {
+        try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (_) { /* preserve original upload error */ }
+      }
+      throw error;
     }
 
     await AuditService.record({
