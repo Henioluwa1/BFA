@@ -25,6 +25,11 @@ const VALID_CATEGORIES = [
   'OTHER',
 ];
 
+const isMissingRelationError = (err) => (
+  ['42P01', '42S02', 'ER_NO_SUCH_TABLE'].includes(String(err?.code || '').toUpperCase())
+  || /relation .* does not exist|table .* doesn't exist|no such table/i.test(String(err?.message || ''))
+);
+
 class PropertiesService {
   static async assertPropertyNotUnderReview(propertyId) {
     const rows = await pool.query(
@@ -457,15 +462,19 @@ class PropertiesService {
     await collectMediaFilePaths('APARTMENT', apartmentIds);
     if (apartmentIds.length) {
       const placeholders = apartmentIds.map(() => '?').join(', ');
-      const [spaceMediaRows] = await conn.query(
-        `SELECT file_path FROM media_assets
-         WHERE internal_space_id IN (
-           SELECT id FROM apartment_internal_spaces WHERE apartment_id IN (${placeholders})
-         )`,
-        apartmentIds
-      );
-      for (const row of spaceMediaRows) {
-        if (row.file_path) mediaFilePaths.add(row.file_path);
+      try {
+        const [spaceMediaRows] = await conn.query(
+          `SELECT file_path FROM media_assets
+           WHERE internal_space_id IN (
+             SELECT id FROM apartment_internal_spaces WHERE apartment_id IN (${placeholders})
+           )`,
+          apartmentIds
+        );
+        for (const row of spaceMediaRows) {
+          if (row.file_path) mediaFilePaths.add(row.file_path);
+        }
+      } catch (err) {
+        if (!isMissingRelationError(err)) throw err;
       }
     }
     await conn.query("DELETE FROM media_assets WHERE entity_type = 'PROPERTY' AND entity_id = ?", [propertyId]);
@@ -641,7 +650,8 @@ class PropertiesService {
     const role = String(user?.role || '').toUpperCase();
     if (!['OWNER', 'MANAGER'].includes(role)) throw new ForbiddenError('You are not authorized to view deletion requests.');
     const where = role === 'OWNER' ? 'r.requested_by_id = ?' : 'r.manager_id = ?';
-    return pool.query(
+    try {
+      return await pool.query(
       `SELECT r.*, p.name AS property_name, p.code AS property_code,
               requester.name AS requester_name, manager.name AS manager_name,
               reviewer.name AS reviewer_name
@@ -651,7 +661,11 @@ class PropertiesService {
        JOIN users manager ON manager.id = r.manager_id
        LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by_id
        WHERE ${where} ORDER BY r.created_at DESC`, [user.id]
-    );
+      );
+    } catch (err) {
+      if (isMissingRelationError(err)) return [];
+      throw err;
+    }
   }
 
   static async reviewPropertyDeletionRequest(requestId, { action = 'REJECTED', notes = '' } = {}, user, req = null) {
