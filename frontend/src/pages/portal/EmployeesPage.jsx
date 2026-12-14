@@ -29,6 +29,7 @@ export default function EmployeesPage() {
   const { properties, activePropertyId } = useProperty();
   const { user } = useAuth();
   const { addToast } = useToast();
+  const isOwner = String(user?.role || '').toUpperCase() === 'OWNER';
 
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
@@ -50,7 +51,11 @@ export default function EmployeesPage() {
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [propertyFilter, setPropertyFilter] = useState(activePropertyId || 'all');
+  // Owner's workforce directory is company-wide by default. Its property
+  // select remains an intentional directory filter, independent of the
+  // application-wide property context. Other roles retain the established
+  // context-driven behavior and backend scope enforcement.
+  const [propertyFilter, setPropertyFilter] = useState('all');
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -91,10 +96,15 @@ export default function EmployeesPage() {
   };
   const [form, setForm] = useState(initialForm);
 
-  // Sync propertyFilter with PropertyContext
+  // Do not let the global property selector silently filter the Owner's
+  // company-wide employee directory or its statistics.
   useEffect(() => {
-    setPropertyFilter(activePropertyId || 'all');
-  }, [activePropertyId]);
+    if (isOwner) {
+      setPropertyFilter('all');
+    } else {
+      setPropertyFilter(activePropertyId || 'all');
+    }
+  }, [activePropertyId, isOwner]);
 
   // Fetch employees and stats
   const fetchData = async () => {
