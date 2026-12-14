@@ -403,8 +403,11 @@ class PropertiesService {
          JOIN information_schema.referential_constraints rc
            ON rc.constraint_schema = kcu.constraint_schema
           AND rc.constraint_name = kcu.constraint_name
+         JOIN information_schema.constraint_column_usage ccu
+           ON ccu.constraint_schema = kcu.constraint_schema
+          AND ccu.constraint_name = kcu.constraint_name
          WHERE kcu.constraint_schema = current_schema()
-           AND kcu.referenced_table_name = ?`
+           AND ccu.table_name = ?`
       : `SELECT kcu.TABLE_NAME AS table_name, kcu.COLUMN_NAME AS column_name, rc.DELETE_RULE AS delete_rule
          FROM information_schema.KEY_COLUMN_USAGE kcu
          JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
