@@ -335,8 +335,8 @@ class PropertiesService {
    */
   static async updatePropertyStatus(id, status, user, req = null) {
     const role = String(user?.role || '').toUpperCase();
-    const ownerExemptPublish = role === 'OWNER' && status === 'PUBLISHED';
-    if (!['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'].includes(role) && !ownerExemptPublish) {
+    const workflowExemptPublish = ['OWNER', 'MANAGER', 'OPERATIONS_MANAGER'].includes(role) && status === 'PUBLISHED';
+    if (!['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'].includes(role) && !workflowExemptPublish) {
       throw new ForbiddenError('You are not authorized to change operational property status.');
     }
     await this.validatePropertyScope(user, id);
@@ -352,11 +352,11 @@ class PropertiesService {
     }
 
     if (['APPROVED', 'REJECTED', 'CHANGES_REQUESTED', 'PENDING_APPROVAL', 'DRAFT', 'UNPUBLISHED'].includes(status)
-      || (status === 'PUBLISHED' && !ownerExemptPublish)) {
+      || (status === 'PUBLISHED' && !workflowExemptPublish)) {
       throw new ForbiddenError('Approval and publication states can only be changed through the property submission workflow.');
     }
 
-    if (ownerExemptPublish) {
+    if (workflowExemptPublish) {
       const latest = await pool.query(
         `SELECT id, owner_review_status, admin_review_status, ops_review_status, status
          FROM property_submissions
@@ -368,10 +368,10 @@ class PropertiesService {
       if (!submission || submission.owner_review_status !== 'APPROVED') {
         throw new ConflictError('Owner approval must be recorded before publishing this property.');
       }
-      // Explicit owner exception: the user has confirmed that the Administrator
-      // and Operations Manager accounts have not been initiated yet. In that
-      // state publication from the Properties page is the permitted terminal
-      // action and records both unavailable stages as skipped.
+      // Explicit workflow exception: the user has confirmed that the
+      // Administrator and Operations Manager accounts have not been initiated
+      // yet. In that state publication from the Properties page is the
+      // permitted terminal action and records both unavailable stages as skipped.
       await pool.query(
         `UPDATE property_submissions
          SET admin_review_status = 'SKIPPED', ops_review_status = 'SKIPPED', status = 'APPROVED', updated_at = CURRENT_TIMESTAMP
