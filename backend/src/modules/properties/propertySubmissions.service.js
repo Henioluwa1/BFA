@@ -27,7 +27,22 @@ async function assertSubmissionScope(user, propertyId) {
 class PropertySubmissionsService {
   static async getAdminStageState(conn) {
     const [rows] = await conn.query(
-      "SELECT id FROM users WHERE role = 'ADMIN' AND status = 'ACTIVE' ORDER BY id ASC LIMIT 1"
+      `SELECT id FROM users
+       WHERE role = 'ADMIN' AND status = 'ACTIVE'
+         AND COALESCE(profile_completed, FALSE) = TRUE
+         AND COALESCE(needs_onboarding, FALSE) = FALSE
+       ORDER BY id ASC LIMIT 1`
+    );
+    return { required: rows.length > 0, reviewerId: rows[0]?.id || null };
+  }
+
+  static async getOperationsStageState(conn) {
+    const [rows] = await conn.query(
+      `SELECT id FROM users
+       WHERE role IN ('OPERATIONS_MANAGER', 'MANAGER') AND status = 'ACTIVE'
+         AND COALESCE(profile_completed, FALSE) = TRUE
+         AND COALESCE(needs_onboarding, FALSE) = FALSE
+       ORDER BY id ASC LIMIT 1`
     );
     return { required: rows.length > 0, reviewerId: rows[0]?.id || null };
   }
@@ -562,9 +577,13 @@ class PropertySubmissionsService {
       const isOps = userRole === 'OPERATIONS_MANAGER';
       const isAdmin = userRole === 'ADMIN';
       const adminStage = await this.getAdminStageState(conn);
+      const opsStage = await this.getOperationsStageState(conn);
 
       if (isAdmin && !adminStage.required) {
         throw new ConflictError('No eligible active Administrator approval stage is currently required.');
+      }
+      if (isOps && !opsStage.required) {
+        throw new ConflictError('No eligible initiated Operations Manager approval stage is currently required.');
       }
 
       if (isOwner && submission.owner_review_status !== 'PENDING') {
@@ -607,7 +626,9 @@ class PropertySubmissionsService {
       }
 
       const newOwnerStatus = isOwner ? action : (submission.owner_review_status || 'PENDING');
-      const newOpsStatus = isOps ? action : (submission.ops_review_status || 'PENDING');
+      const newOpsStatus = isOps
+        ? action
+        : (opsStage.required ? (submission.ops_review_status || 'PENDING') : 'SKIPPED');
       const newAdminStatus = isAdmin
         ? action
         : (adminStage.required ? (submission.admin_review_status || 'PENDING') : 'SKIPPED');
@@ -627,6 +648,10 @@ class PropertySubmissionsService {
 
       if (!adminStage.required && submission.admin_review_status !== 'SKIPPED') {
         updates.push('admin_review_status = ?');
+        params.push('SKIPPED');
+      }
+      if (!opsStage.required && submission.ops_review_status !== 'SKIPPED') {
+        updates.push('ops_review_status = ?');
         params.push('SKIPPED');
       }
       updates.push('status = ?', 'updated_at = NOW()');
@@ -814,10 +839,12 @@ class PropertySubmissionsService {
       }
 
       const adminStage = await this.getAdminStageState(conn);
+      const opsStage = await this.getOperationsStageState(conn);
       const adminStatus = adminStage.required ? sub.admin_review_status : 'SKIPPED';
-      if (sub.owner_review_status !== 'APPROVED' || sub.ops_review_status !== 'APPROVED' || !['APPROVED', 'SKIPPED'].includes(adminStatus)) {
+      const opsStatus = opsStage.required ? sub.ops_review_status : 'SKIPPED';
+      if (sub.owner_review_status !== 'APPROVED' || !['APPROVED', 'SKIPPED'].includes(opsStatus) || !['APPROVED', 'SKIPPED'].includes(adminStatus)) {
         throw new ConflictError(
-          `Publication blocked: Owner (${sub.owner_review_status}), Administrator (${adminStatus}) and Operations Manager (${sub.ops_review_status}) approvals are required.`
+          `Publication blocked: Owner (${sub.owner_review_status}), Administrator (${adminStatus}) and Operations Manager (${opsStatus}) approvals are required.`
         );
       }
 
