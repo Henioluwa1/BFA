@@ -277,14 +277,20 @@ class PropertySubmissionsService {
       const versionNumber = (maxVersionRows[0]?.max_ver || 0) + 1;
       const prefix = resolvedEntityType === 'APARTMENT' ? 'BFA-APT' : 'BFA-SUB';
       const submissionCode = `${prefix}-${propertyId}-V${versionNumber}-${Date.now().toString(36).toUpperCase()}`;
+      // Determine reviewer requirements when the submission is created so
+      // future uploads inherit the same onboarding exemption as the current
+      // workflow. Uninitiated reviewer stages are recorded as SKIPPED from
+      // the start instead of being reintroduced as PENDING.
+      const adminStage = await this.getAdminStageState(conn);
+      const opsStage = await this.getOperationsStageState(conn);
       const [result] = await conn.query(
         `INSERT INTO property_submissions (
           submission_code, property_id, apartment_id, entity_type, version_number, document_version,
           submission_type, status, content_snapshot, submitted_by_id, submitted_at,
           admin_review_status, owner_review_status, ops_review_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING_OWNER_APPROVAL', ?, ?, NOW(), ?, 'PENDING', 'PENDING')`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING_OWNER_APPROVAL', ?, ?, NOW(), ?, ?, ?)`,
         [submissionCode, propertyId, apartmentId || null, resolvedEntityType, versionNumber, versionNumber, submissionType, snapshotJson, user.id,
-          (await this.getAdminStageState(conn)).required ? 'PENDING' : 'SKIPPED']
+          adminStage.required ? 'PENDING' : 'SKIPPED', 'PENDING', opsStage.required ? 'PENDING' : 'SKIPPED']
       );
       const submissionId = result.insertId;
 
