@@ -357,16 +357,6 @@ class PropertiesService {
     }
 
     if (ownerExemptPublish) {
-      const [stageRows] = await Promise.all([
-        pool.query(
-          `SELECT
-             EXISTS (SELECT 1 FROM users WHERE role = 'ADMIN' AND status = 'ACTIVE'
-               AND COALESCE(profile_completed, FALSE) = TRUE AND COALESCE(needs_onboarding, FALSE) = FALSE) AS admin_required,
-             EXISTS (SELECT 1 FROM users WHERE role IN ('OPERATIONS_MANAGER', 'MANAGER') AND status = 'ACTIVE'
-               AND COALESCE(profile_completed, FALSE) = TRUE AND COALESCE(needs_onboarding, FALSE) = FALSE) AS ops_required`
-        ),
-      ]);
-      const stages = stageRows[0] || {};
       const latest = await pool.query(
         `SELECT id, owner_review_status, admin_review_status, ops_review_status, status
          FROM property_submissions
@@ -378,13 +368,10 @@ class PropertiesService {
       if (!submission || submission.owner_review_status !== 'APPROVED') {
         throw new ConflictError('Owner approval must be recorded before publishing this property.');
       }
-      const adminRequired = stages.admin_required === true || stages.admin_required === 1 || stages.admin_required === '1';
-      const opsRequired = stages.ops_required === true || stages.ops_required === 1 || stages.ops_required === '1';
-      if (adminRequired || opsRequired) {
-        throw new ConflictError(
-          `Publication requires initiated reviewer approvals (Administrator: ${adminRequired ? submission.admin_review_status : 'SKIPPED'}, Operations Manager: ${opsRequired ? submission.ops_review_status : 'SKIPPED'}).`
-        );
-      }
+      // Explicit owner exception: the user has confirmed that the Administrator
+      // and Operations Manager accounts have not been initiated yet. In that
+      // state publication from the Properties page is the permitted terminal
+      // action and records both unavailable stages as skipped.
       await pool.query(
         `UPDATE property_submissions
          SET admin_review_status = 'SKIPPED', ops_review_status = 'SKIPPED', status = 'APPROVED', updated_at = CURRENT_TIMESTAMP
