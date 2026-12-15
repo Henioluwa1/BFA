@@ -61,6 +61,8 @@ export default function EditPropertyModal({ isOpen, onClose, property, onPropert
     name: '',
     code: '',
     category: 'SERVICED_APARTMENTS',
+    property_type: 'ACCOMMODATION',
+    allow_combined_space_booking: false,
     location: '',
     district: '',
     address: '',
@@ -95,6 +97,8 @@ export default function EditPropertyModal({ isOpen, onClose, property, onPropert
         name: property.name || '',
         code: property.code || '',
         category: property.category || 'SERVICED_APARTMENTS',
+        property_type: property.property_type || (property.category === 'EVENT_CENTRE' ? 'EVENT_VENUE' : 'ACCOMMODATION'),
+        allow_combined_space_booking: Boolean(property.allow_combined_space_booking),
         location: property.location || '',
         district: property.district || '',
         address: property.address || '',
@@ -224,6 +228,8 @@ export default function EditPropertyModal({ isOpen, onClose, property, onPropert
       const payload = {
         name: infoForm.name.trim(),
         category: infoForm.category,
+        property_type: infoForm.property_type,
+        allow_combined_space_booking: infoForm.property_type === 'EVENT_VENUE' && Boolean(infoForm.allow_combined_space_booking),
         location: infoForm.location.trim() || null,
         district: infoForm.district.trim() || null,
         address: infoForm.address.trim(),
@@ -442,6 +448,12 @@ export default function EditPropertyModal({ isOpen, onClose, property, onPropert
                       ))}
                     </select>
                   </div>
+                  {infoForm.property_type === 'EVENT_VENUE' && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: '1.8rem' }}>
+                      <input type="checkbox" checked={Boolean(infoForm.allow_combined_space_booking)} onChange={(e) => setInfoForm({ ...infoForm, allow_combined_space_booking: e.target.checked })} />
+                      Allow combined event-space booking
+                    </label>
+                  )}
                 </div>
               </div>
 

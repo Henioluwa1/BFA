@@ -81,6 +81,7 @@ const createEventSpaceDraft = (index = 1) => ({
   rate_per_night: 0,
   event_types: '',
   mainApartmentPhoto: null,
+  eventSpacePhotos: [],
   apartment_amenities: [],
   internal_spaces: [],
 });
@@ -100,6 +101,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
     code: '',
     category: 'SERVICED_APARTMENTS',
     property_type: 'ACCOMMODATION',
+    allow_combined_space_booking: false,
     location: '',
     district: '',
     address: '',
@@ -348,6 +350,16 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
     });
   };
 
+  const appendEventSpacePhotos = (files) => {
+    Array.from(files || []).forEach((file) => processImageFile(file, (data) => {
+      setUnits((prev) => prev.map((unit, index) => {
+        if (index !== activeUnitIndex) return unit;
+        const existing = unit.eventSpacePhotos || [];
+        return { ...unit, eventSpacePhotos: [...existing, { ...data, isPrimary: existing.length === 0 }] };
+      }));
+    }));
+  };
+
   // Apartment Dynamic Amenities (Unlimited)
   const handleAddApartmentAmenity = () => {
     const newAmenity = {
@@ -554,6 +566,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
         code: propertyData.code.trim().toUpperCase(),
         category: propertyData.category,
         property_type: propertyData.property_type,
+        allow_combined_space_booking: propertyData.property_type === 'EVENT_VENUE' && Boolean(propertyData.allow_combined_space_booking),
         location: propertyData.location.trim() || null,
         district: propertyData.district.trim() || null,
         address: propertyData.address.trim(),
@@ -626,15 +639,15 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
             event_categories: unit.event_types ? String(unit.event_types).split(',').map((value) => value.trim()).filter(Boolean) : [],
           });
           const newSpaceId = spaceRes.data?.id;
-          if (newSpaceId && unit.mainApartmentPhoto?.fileData) {
-            await eventSpaceService.uploadMedia(newSpaceId, [{
-              fileData: unit.mainApartmentPhoto.fileData,
-              fileType: unit.mainApartmentPhoto.fileType,
+          if (newSpaceId && (unit.eventSpacePhotos || []).length > 0) {
+            await eventSpaceService.uploadMedia(newSpaceId, unit.eventSpacePhotos.map((photo, photoIndex) => ({
+              fileData: photo.fileData,
+              fileType: photo.fileType,
               category: 'FACILITIES',
-              caption: `${unit.unit_name} - Event Space Photograph`,
-              isPrimary: false,
-              display_order: 0,
-            }]);
+              caption: `${unit.unit_name} - Event Space Photograph ${photoIndex + 1}`,
+              isPrimary: Boolean(photo.isPrimary),
+              display_order: photoIndex,
+            })));
           }
           continue;
         }
@@ -897,6 +910,17 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                     {PROPERTY_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
                   </select>
                 </div>
+
+                {isEventCentre && (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '9px', paddingTop: '24px', color: 'var(--text-primary)', fontSize: '0.86rem' }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(propertyData.allow_combined_space_booking)}
+                      onChange={(e) => setPropertyData((prev) => ({ ...prev, allow_combined_space_booking: e.target.checked }))}
+                    />
+                    Allow customers to book multiple event spaces together
+                  </label>
+                )}
 
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
@@ -1475,7 +1499,34 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                     {isEventCentre ? 'Upload the primary image of this event space. This is the cover image planners will see when comparing venues.' : "Represents the overall appearance of this apartment's interior. This is the primary image shown when guests select this suite in booking."}
                   </p>
 
-                  {activeUnit.mainApartmentPhoto ? (
+                  {isEventCentre ? (
+                    <div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px', marginBottom: '14px' }}>
+                        {(activeUnit.eventSpacePhotos || []).map((photo, photoIndex) => (
+                          <div key={`${photo.fileName}-${photoIndex}`} style={{ position: 'relative', background: 'var(--bg-surface)', padding: '8px', borderRadius: '8px', border: `2px solid ${photo.isPrimary ? '#d4af37' : 'var(--border-default)'}` }}>
+                            <img src={photo.previewUrl} alt={`${activeUnit.unit_name} ${photoIndex + 1}`} style={{ width: '100%', height: '100px', objectFit: 'cover', borderRadius: '6px' }} />
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{photo.fileName}</div>
+                            <button type="button" onClick={() => {
+                              const next = (activeUnit.eventSpacePhotos || []).filter((_, idx) => idx !== photoIndex);
+                              if (next.length > 0 && !next.some((item) => item.isPrimary)) next[0] = { ...next[0], isPrimary: true };
+                              handleUpdateActiveUnit('eventSpacePhotos', next);
+                            }} style={{ position: 'absolute', top: '12px', right: '12px', border: 0, borderRadius: '50%', background: '#991b1b', color: '#fff', width: 24, height: 24, cursor: 'pointer' }} aria-label={`Remove image ${photoIndex + 1}`}>×</button>
+                            {photo.isPrimary && <div style={{ color: '#d4af37', fontSize: '0.7rem', fontWeight: 700 }}>★ COVER IMAGE</div>}
+                          </div>
+                        ))}
+                      </div>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 14px', border: '1px dashed var(--border-default)', borderRadius: '8px', cursor: 'pointer', color: 'var(--text-primary)' }}>
+                        <Upload size={18} color="#d4af37" /> Add Event Space Images
+                        <input
+                          type="file"
+                          multiple
+                          accept="image/jpeg,image/png,image/webp"
+                          style={{ display: 'none' }}
+                          onChange={(e) => { appendEventSpacePhotos(e.target.files); e.target.value = ''; }}
+                        />
+                      </label>
+                    </div>
+                  ) : activeUnit.mainApartmentPhoto ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '16px', background: 'var(--bg-surface)', padding: '14px', borderRadius: '8px', border: '1px solid var(--border-default)' }}>
                       <img
                         src={activeUnit.mainApartmentPhoto.previewUrl}

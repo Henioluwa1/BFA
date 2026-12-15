@@ -121,6 +121,24 @@ export default function PropertyDetailPage() {
   const [bookingModalUnit, setBookingModalUnit] = useState(null);
   const [viewApartmentData, setViewApartmentData] = useState(null);
   const [activeSpaceByUnit, setActiveSpaceByUnit] = useState({});
+  const [selectedEventSpaceIds, setSelectedEventSpaceIds] = useState([]);
+  const [eventBookingForm, setEventBookingForm] = useState({ customer_name: '', customer_email: '', event_name: '', event_date: '', start_time: '', end_time: '', setup_start_time: '', cleanup_end_time: '' });
+  const [eventBookingMessage, setEventBookingMessage] = useState('');
+
+  const handleSubmitEventBooking = async (event) => {
+    event.preventDefault();
+    setEventBookingMessage('Submitting event booking enquiry…');
+    try {
+      const result = await publicService.createEventBooking({
+        property_id: property.id,
+        event_space_ids: selectedEventSpaceIds,
+        ...eventBookingForm,
+      });
+      setEventBookingMessage(`Booking enquiry created: ${result?.data?.bookingCode || result?.bookingCode || 'received'}.`);
+    } catch (err) {
+      setEventBookingMessage(err.message || 'Unable to submit event booking enquiry.');
+    }
+  };
 
   const handleSelectSpace = (unitId, space) => {
     setActiveSpaceByUnit((prev) => ({
@@ -289,6 +307,21 @@ export default function PropertyDetailPage() {
           badge: `🛏️ ${u.unit_name || u.unit_type || 'Suite'}`,
           title: p.caption || u.unit_name || 'Suite Interior',
           desc: u.description || `${u.unit_type || 'Serviced Suite'} — ${property?.name || ''}`,
+          image: url,
+        });
+      });
+    });
+    (property?.event_spaces || []).forEach((space) => {
+      (space.photos || []).forEach((p, idx) => {
+        const url = resolveMediaUrl(p.file_url);
+        if (!url || seenUrls.has(url)) return;
+        seenUrls.add(url);
+        items.push({
+          id: `event-space-${space.id}-photo-${p.id || idx}`,
+          category: 'event',
+          badge: `🎟️ ${space.name || 'Event Space'}`,
+          title: p.caption || space.name || 'Event Space',
+          desc: space.description || `${space.capacity || 0} guest event space`,
           image: url,
         });
       });
@@ -795,6 +828,54 @@ export default function PropertyDetailPage() {
                 </div>
               </div>
             </section>
+
+            {Array.isArray(property?.event_spaces) && property.event_spaces.length > 0 && (
+              <section className="bfa-property-section-wrap" id="event-spaces-section">
+                <div className="bfa-property-card-container">
+                  <div className="bfa-section-header-compact">
+                    <div>
+                      <h2 className="bfa-section-title">Event Spaces</h2>
+                      <p className="bfa-section-sub">Explore approved, independently bookable spaces at this Event Centre.</p>
+                    </div>
+                  </div>
+                  <div className="bfa-units-cards-grid">
+                    {property.event_spaces.map((space) => (
+                      <article key={space.id} className="bfa-property-card-container" style={{ padding: '1rem', border: '1px solid rgba(15,23,42,0.12)', borderRadius: 12 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, marginBottom: 12 }}>
+                          {(space.photos || []).map((photo) => (
+                            <img key={photo.id} src={resolveMediaUrl(photo.file_url)} alt={photo.caption || space.name} style={{ width: '100%', height: 100, objectFit: 'cover', borderRadius: 8 }} />
+                          ))}
+                        </div>
+                        <h3 style={{ margin: '0 0 0.4rem' }}>{space.name}</h3>
+                        <p style={{ margin: '0 0 0.5rem', color: '#475569' }}>{space.description || 'Approved event space'}</p>
+                        <p style={{ margin: 0 }}><strong>Capacity:</strong> {space.capacity} guests</p>
+                        <p style={{ margin: '0.25rem 0 0' }}><strong>Facilities:</strong> {Array.isArray(space.facilities) ? space.facilities.map((item) => typeof item === 'string' ? item : item?.name).filter(Boolean).join(', ') || '—' : (space.facilities || '—')}</p>
+                        <p style={{ margin: '0.25rem 0 0' }}><strong>Rates:</strong> {formatNaira(space.hourly_rate)}/hr · {formatNaira(space.half_day_rate)}/half-day · {formatNaira(space.full_day_rate)}/day</p>
+                      </article>
+                    ))}
+                  </div>
+                  <form onSubmit={handleSubmitEventBooking} style={{ marginTop: '1.5rem', padding: '1rem', borderRadius: 12, background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+                    <h3 style={{ marginTop: 0 }}>Request an Event Booking</h3>
+                    <p style={{ color: '#475569' }}>Select one space{property.allow_combined_space_booking ? ' or both spaces' : ''}. Availability includes setup and cleanup time.</p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', marginBottom: '1rem' }}>
+                      {property.event_spaces.map((space) => (
+                        <label key={space.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <input type="checkbox" checked={selectedEventSpaceIds.includes(space.id)} onChange={(e) => setSelectedEventSpaceIds((prev) => e.target.checked ? (property.allow_combined_space_booking ? [...prev, space.id] : [space.id]) : prev.filter((id) => id !== space.id))} />
+                          {space.name}
+                        </label>
+                      ))}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
+                      {['customer_name', 'customer_email', 'event_name', 'event_date', 'start_time', 'end_time', 'setup_start_time', 'cleanup_end_time'].map((field) => (
+                        <input key={field} required={!['setup_start_time', 'cleanup_end_time'].includes(field)} type={field.includes('date') ? 'date' : field.includes('time') ? 'time' : field.includes('email') ? 'email' : 'text'} placeholder={field.replace(/_/g, ' ')} value={eventBookingForm[field]} onChange={(e) => setEventBookingForm((prev) => ({ ...prev, [field]: e.target.value }))} style={{ padding: '9px', border: '1px solid #cbd5e1', borderRadius: 6 }} />
+                      ))}
+                    </div>
+                    <button type="submit" disabled={!selectedEventSpaceIds.length} style={{ marginTop: '1rem', padding: '10px 16px', border: 0, borderRadius: 6, background: '#0f766e', color: '#fff', cursor: 'pointer' }}>Submit Booking Enquiry</button>
+                    {eventBookingMessage && <p style={{ marginBottom: 0, color: '#475569' }}>{eventBookingMessage}</p>}
+                  </form>
+                </div>
+              </section>
+            )}
 
             {/* 6. Suites & Apartments Showcase with Guided Internal Spaces Tour */}
             <section className="bfa-property-section-wrap" id="room-types-section">

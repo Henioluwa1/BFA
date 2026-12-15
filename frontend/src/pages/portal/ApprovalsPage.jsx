@@ -337,7 +337,35 @@ export default function ApprovalsPage() {
               <p style={{ margin: '0.2rem 0' }}><strong>Name:</strong> {docData.property.name} ({docData.property.code})</p>
               <p style={{ margin: '0.2rem 0' }}><strong>Address:</strong> {[docData.property.address, docData.property.city, docData.property.state, docData.property.country].filter(Boolean).join(', ')}</p>
               <p style={{ margin: '0.2rem 0' }}><strong>Description:</strong> {docData.property.description || '—'}</p>
+              {docData.property.property_type === 'EVENT_VENUE' && <p style={{ margin: '0.2rem 0' }}><strong>Combined space booking:</strong> {docData.property.allow_combined_space_booking ? 'Enabled' : 'Disabled'}</p>}
             </div>
+
+            {Array.isArray(docData.event_spaces) && docData.event_spaces.length > 0 && (
+              <div style={{ padding: '1rem', borderRadius: '10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                <h4 style={{ margin: '0 0 0.75rem', color: '#d4af37' }}>Event Centre Spaces ({docData.event_spaces.length})</h4>
+                <div style={{ display: 'grid', gap: '1rem' }}>
+                  {docData.event_spaces.map((space, spaceIndex) => {
+                    const facilities = Array.isArray(space.facilities)
+                      ? space.facilities.map((item) => typeof item === 'string' ? item : item?.name).filter(Boolean).join(', ')
+                      : (space.facilities || '—');
+                    return (
+                      <div key={space.id || space.tempId || spaceIndex} style={{ padding: '0.85rem', borderRadius: '8px', background: 'rgba(15,23,42,0.45)', border: '1px solid rgba(212,175,55,0.28)' }}>
+                        <h5 style={{ margin: '0 0 0.4rem', color: '#f8fafc', fontSize: '1rem' }}>{space.name || 'Unnamed space'} <span style={{ color: '#94a3b8', fontWeight: 400 }}>({space.space_code || '—'})</span></h5>
+                        <p style={{ margin: '0.2rem 0' }}><strong>Description:</strong> {space.description || '—'}</p>
+                        <p style={{ margin: '0.2rem 0' }}><strong>Capacity:</strong> {space.capacity || '—'} guests · <strong>Environment:</strong> {space.environment || '—'}</p>
+                        <p style={{ margin: '0.2rem 0' }}><strong>Facilities &amp; equipment:</strong> {facilities}</p>
+                        <p style={{ margin: '0.2rem 0' }}><strong>Rates:</strong> Hourly {formatNaira(space.hourly_rate)} · Half-day {formatNaira(space.half_day_rate)} · Full-day {formatNaira(space.full_day_rate)}</p>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '0.5rem', marginTop: '0.65rem' }}>
+                          {(space.photos || []).map((photo) => (
+                            <img key={photo.id} src={resolveMediaUrl(photo.file_url)} alt={photo.caption || space.name} style={{ width: '100%', height: '82px', objectFit: 'cover', borderRadius: '6px', border: photo.is_primary ? '2px solid #d4af37' : '1px solid rgba(255,255,255,0.12)' }} />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {docData.apartment && (
               <div style={{ padding: '1rem', borderRadius: '10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>

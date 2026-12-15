@@ -96,11 +96,11 @@ class PropertiesRepository {
   static async create(data, transactionConn = null) {
       const sql = `
       INSERT INTO properties (
-        name, code, address, city, state, country, description, property_type,
+        name, code, address, city, state, country, description, property_type, allow_combined_space_booking,
         contact_phone, contact_email, status, approval_status, operational_status,
         check_in_time, check_out_time, amenities, technical_specs, notes, environment_description, category,
         location, district, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const params = [
       data.name.trim(),
@@ -111,6 +111,7 @@ class PropertiesRepository {
       data.country || 'Nigeria',
       data.description || null,
       data.property_type || (data.category === 'EVENT_CENTRE' ? 'EVENT_VENUE' : 'ACCOMMODATION'),
+      data.allow_combined_space_booking ? 1 : 0,
       data.contact_phone || null,
       data.contact_email || null,
       data.status || 'PENDING_APPROVAL',
@@ -143,7 +144,7 @@ class PropertiesRepository {
 
     const allowed = [
       'name', 'address', 'city', 'state', 'country', 'description',
-      'property_type',
+      'property_type', 'allow_combined_space_booking',
       'contact_phone', 'contact_email', 'status', 'approval_status', 'approved_snapshot', 'operational_status',
       'check_in_time', 'check_out_time', 'amenities', 'technical_specs', 'notes', 'is_archived',
       'environment_description', 'category', 'location', 'district',

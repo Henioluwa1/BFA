@@ -79,6 +79,7 @@ export const publicService = {
   getPaymentConfig: () => api.get('/public/payment-config'),
   uploadPaymentProof: (data) => api.post('/public/upload-proof', data),
   createBooking: (data) => api.post('/public/booking', data),
+  createEventBooking: (data) => api.post('/public/event-bookings', data),
   trackBooking: (data) => api.post('/public/booking-tracking/lookup', data),
   cancelBooking: (data) => api.post('/public/booking-tracking/cancel', data),
   requestRoomChange: (data) => api.post('/public/booking-tracking/change-room', data),

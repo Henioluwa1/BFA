@@ -197,6 +197,7 @@ class PropertiesService {
     const propertyData = {
       ...data,
       property_type: propertyType,
+      allow_combined_space_booking: propertyType === 'EVENT_VENUE' ? Boolean(data.allow_combined_space_booking) : false,
       city: data.city || 'Akure',
       state: data.state || 'Ondo State',
       country: data.country || 'Nigeria',

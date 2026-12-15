@@ -72,7 +72,7 @@ class SubmissionPdfService {
     const entityId = entityType === 'APARTMENT' ? (sub.apartment_id || apartment?.id) : sub.property_id;
 
     let media = await pool.query(
-      'SELECT id, entity_type, entity_id, file_url, mime_type, caption, is_primary, display_order, file_data FROM media_assets WHERE (submission_id = ? OR (entity_type = ? AND entity_id = ?)) ORDER BY is_primary DESC, display_order ASC, id ASC',
+      'SELECT id, entity_type, entity_id, event_space_id, file_url, mime_type, caption, is_primary, display_order, file_data FROM media_assets WHERE (submission_id = ? OR (entity_type = ? AND entity_id = ?)) ORDER BY is_primary DESC, display_order ASC, id ASC',
       [submissionId, entityType, entityId]
     );
 
@@ -132,6 +132,8 @@ class SubmissionPdfService {
         state: (entityType === 'PROPERTY' && snapshot.state) || sub.property_state,
         country: (entityType === 'PROPERTY' && snapshot.country) || sub.property_country,
         category: (entityType === 'PROPERTY' && snapshot.category) || sub.property_category,
+        property_type: snapshot.property_type || 'ACCOMMODATION',
+        allow_combined_space_booking: Boolean(snapshot.allow_combined_space_booking),
         description: (entityType === 'PROPERTY' && snapshot.description) || sub.property_description,
         amenities: propAmenities,
         technical_specs: (entityType === 'PROPERTY' && snapshot.technical_specs) || sub.property_technical_specs || {},
@@ -155,6 +157,10 @@ class SubmissionPdfService {
             technical_specs: snapshot.technical_specs || apartment?.technical_specs || {},
           }
         : null,
+      event_spaces: (Array.isArray(snapshot.event_spaces) ? snapshot.event_spaces : []).map((space) => ({
+        ...space,
+        photos: media.filter((item) => String(item.event_space_id || '') === String(space.id || space.tempId || '')),
+      })),
       media,
       comments,
       snapshot,
@@ -166,7 +172,7 @@ class SubmissionPdfService {
    */
   static async generatePdfBuffer(submissionId, user = null) {
     const data = await this.buildDocumentData(submissionId, user);
-    const { submission, property, apartment, media, comments } = data;
+    const { submission, property, apartment, event_spaces = [], media, comments } = data;
 
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({ margin: 45, size: 'A4' });
@@ -261,13 +267,32 @@ class SubmissionPdfService {
         }
       }
 
+      if (event_spaces.length > 0) {
+        sectionTitle('C. EVENT CENTRE SPACES');
+        event_spaces.forEach((space, index) => {
+          kv(`Space ${index + 1}`, `${space.name || 'Unnamed space'} (${space.space_code || '—'})`);
+          kv('Description', space.description);
+          kv('Capacity', `${space.capacity || 0} guests`);
+          kv('Environment / Layout', [space.environment, space.layouts].filter(Boolean).join(' | '));
+          const facilities = Array.isArray(space.facilities)
+            ? space.facilities.map((item) => typeof item === 'string' ? item : item.name).filter(Boolean).join(', ')
+            : space.facilities;
+          kv('Facilities & Equipment', facilities);
+          kv('Hourly Rate', fmtNaira(space.hourly_rate));
+          kv('Half-Day Rate', fmtNaira(space.half_day_rate));
+          kv('Full-Day Rate', fmtNaira(space.full_day_rate));
+          kv('Minimum Booking Hours', space.minimum_booking_hours);
+          if (space.event_categories) kv('Event Categories', Array.isArray(space.event_categories) ? space.event_categories.join(', ') : space.event_categories);
+        });
+      }
+
       // D. Photographs
       sectionTitle('D. PHOTOGRAPHS');
       const photoRows = media.filter((m) => m.file_data);
       if (photoRows.length === 0) {
         doc.text('No photographs uploaded for this submission yet.');
       } else {
-        photoRows.slice(0, 5).forEach((m, idx) => {
+        photoRows.forEach((m, idx) => {
           if (doc.y > 570) doc.addPage();
           const label = m.is_primary ? 'MAIN PHOTOGRAPH' : `Gallery Photo #${idx + 1}`;
           doc.font('Helvetica-Bold').text(`${label}: ${m.caption || 'Untitled'}`);

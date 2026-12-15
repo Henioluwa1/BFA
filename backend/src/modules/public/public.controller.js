@@ -28,6 +28,8 @@ async function getPublicProperties(req, res, next) {
         p.description,
         p.environment_description,
         p.category,
+        p.property_type,
+        p.allow_combined_space_booking,
         p.location,
         p.district,
         p.amenities,
@@ -179,6 +181,8 @@ async function getPublicPropertyDetail(req, res, next) {
         p.district,
         p.contact_phone,
         p.contact_email,
+        p.property_type,
+        p.allow_combined_space_booking,
         p.amenities,
         p.technical_specs,
         p.check_in_time,
@@ -213,6 +217,32 @@ async function getPublicPropertyDetail(req, res, next) {
 
     const primaryPropPhoto = (propMedia || []).find((p) => p.is_primary) || (propMedia || [])[0] || null;
 
+    const eventSpaceRows = await db.query(
+      `SELECT id, property_id, space_code, name, description, capacity, environment, layouts, facilities,
+              event_categories, hourly_rate, half_day_rate, full_day_rate, minimum_booking_hours
+       FROM event_spaces
+       WHERE property_id = ? AND status = 'ACTIVE' AND approval_status = 'PUBLISHED'
+       ORDER BY id ASC`,
+      [propertyId]
+    );
+    const eventSpaceIds = eventSpaceRows.map((space) => space.id);
+    let eventSpaceMedia = [];
+    if (eventSpaceIds.length > 0) {
+      const placeholders = eventSpaceIds.map(() => '?').join(', ');
+      eventSpaceMedia = await db.query(
+        `SELECT id, event_space_id, category, file_name, file_url, caption, display_order, is_primary
+         FROM media_assets
+         WHERE entity_type = 'EVENT_SPACE' AND event_space_id IN (${placeholders}) AND is_published = 1
+         ORDER BY is_primary DESC, display_order ASC, id ASC`,
+        eventSpaceIds
+      );
+    }
+    const eventSpaceMediaMap = {};
+    eventSpaceMedia.forEach((item) => {
+      if (!eventSpaceMediaMap[item.event_space_id]) eventSpaceMediaMap[item.event_space_id] = [];
+      eventSpaceMediaMap[item.event_space_id].push(item);
+    });
+
     const property = {
       ...propRows[0],
       main_photo: primaryPropPhoto ? primaryPropPhoto.file_url : null,
@@ -224,6 +254,13 @@ async function getPublicPropertyDetail(req, res, next) {
         try { return JSON.parse(propRows[0].technical_specs); } catch { return {}; }
       })() : (propRows[0].technical_specs || {}),
       photos: propMedia || [],
+      event_spaces: eventSpaceRows.map((space) => ({
+        ...space,
+        layouts: typeof space.layouts === 'string' ? (() => { try { return JSON.parse(space.layouts); } catch { return []; } })() : (space.layouts || []),
+        facilities: typeof space.facilities === 'string' ? (() => { try { return JSON.parse(space.facilities); } catch { return []; } })() : (space.facilities || []),
+        event_categories: typeof space.event_categories === 'string' ? (() => { try { return JSON.parse(space.event_categories); } catch { return []; } })() : (space.event_categories || []),
+        photos: eventSpaceMediaMap[space.id] || [],
+      })),
     };
 
     const unitRows = await db.query(
