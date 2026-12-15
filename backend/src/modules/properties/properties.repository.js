@@ -8,6 +8,7 @@ class PropertiesRepository {
     let sql = `
       SELECT p.*,
              (SELECT m.file_url FROM media_assets m WHERE m.entity_type = 'PROPERTY' AND m.entity_id = p.id ORDER BY m.is_primary DESC, m.display_order ASC, m.id ASC LIMIT 1) as primary_photo_url,
+             (SELECT COUNT(*) FROM event_spaces es WHERE es.property_id = p.id AND es.status = 'ACTIVE') as event_space_count,
              COUNT(DISTINCT a.id) as total_units,
              COUNT(DISTINCT a.id) as unit_count,
              COUNT(DISTINCT CASE WHEN a.status = 'AVAILABLE' AND a.is_active = TRUE THEN a.id END) as available_units,
@@ -62,6 +63,7 @@ class PropertiesRepository {
     const sql = `
       SELECT p.*,
              (SELECT m.file_url FROM media_assets m WHERE m.entity_type = 'PROPERTY' AND m.entity_id = p.id ORDER BY m.is_primary DESC, m.display_order ASC, m.id ASC LIMIT 1) as primary_photo_url,
+             (SELECT COUNT(*) FROM event_spaces es WHERE es.property_id = p.id AND es.status = 'ACTIVE') as event_space_count,
              COUNT(DISTINCT a.id) as total_units,
              COUNT(DISTINCT a.id) as unit_count,
              COUNT(DISTINCT CASE WHEN a.status = 'AVAILABLE' AND a.is_active = TRUE THEN a.id END) as available_units,
@@ -94,11 +96,11 @@ class PropertiesRepository {
   static async create(data, transactionConn = null) {
       const sql = `
       INSERT INTO properties (
-        name, code, address, city, state, country, description,
+        name, code, address, city, state, country, description, property_type,
         contact_phone, contact_email, status, approval_status, operational_status,
         check_in_time, check_out_time, amenities, technical_specs, notes, environment_description, category,
         location, district, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const params = [
       data.name.trim(),
@@ -108,6 +110,7 @@ class PropertiesRepository {
       data.state || 'Ondo State',
       data.country || 'Nigeria',
       data.description || null,
+      data.property_type || (data.category === 'EVENT_CENTRE' ? 'EVENT_VENUE' : 'ACCOMMODATION'),
       data.contact_phone || null,
       data.contact_email || null,
       data.status || 'PENDING_APPROVAL',
@@ -140,6 +143,7 @@ class PropertiesRepository {
 
     const allowed = [
       'name', 'address', 'city', 'state', 'country', 'description',
+      'property_type',
       'contact_phone', 'contact_email', 'status', 'approval_status', 'approved_snapshot', 'operational_status',
       'check_in_time', 'check_out_time', 'amenities', 'technical_specs', 'notes', 'is_archived',
       'environment_description', 'category', 'location', 'district',

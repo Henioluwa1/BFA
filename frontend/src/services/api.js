@@ -129,6 +129,20 @@ export const propertyService = {
   removeAssignment: (userId, propertyId) => api.delete(`/properties/assignments/${userId}/${propertyId}`),
 };
 
+export const eventSpaceService = {
+  list: (propertyId) => api.get(`/event-spaces/property/${propertyId}`),
+  get: (id) => api.get(`/event-spaces/${id}`),
+  create: (propertyId, data) => api.post(`/event-spaces/property/${propertyId}`, data),
+  update: (id, data) => api.put(`/event-spaces/${id}`, data),
+  uploadMedia: (id, mediaItems) => api.post(`/event-spaces/${id}/media`, { images: mediaItems }),
+  getMedia: (id) => api.get(`/event-spaces/${id}/media`),
+};
+
+export const eventBookingService = {
+  list: (params) => api.get('/event-bookings', { params }),
+  create: (data) => api.post('/event-bookings', data),
+};
+
 export const propertySubmissionService = {
   getSubmissions: (params) => api.get('/properties/submissions', { params }),
   getSubmissionById: (id) => api.get(`/properties/submissions/${id}`),

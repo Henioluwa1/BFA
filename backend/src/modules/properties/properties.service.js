@@ -178,11 +178,15 @@ class PropertiesService {
    * Create a new property
    */
   static async createProperty(data, user, req = null) {
-    if (!['ADMIN', 'MANAGER'].includes(String(user?.role || '').toUpperCase())) {
-      throw new ForbiddenError('Only a Manager or Admin may initiate a new property onboarding.');
+    if (String(user?.role || '').toUpperCase() !== 'MANAGER') {
+      throw new ForbiddenError('Only a Manager may initiate a new property onboarding.');
     }
     if (!data.name || !data.code || !data.address) {
       throw new ValidationError('Property name, code, and address are required.');
+    }
+    const propertyType = String(data.property_type || (data.category === 'EVENT_CENTRE' ? 'EVENT_VENUE' : 'ACCOMMODATION')).toUpperCase();
+    if (!['ACCOMMODATION', 'EVENT_VENUE', 'MIXED_USE'].includes(propertyType)) {
+      throw new ValidationError('Property type must be ACCOMMODATION, EVENT_VENUE, or MIXED_USE.');
     }
 
     const existing = await PropertiesRepository.findByCode(data.code.trim().toUpperCase());
@@ -192,6 +196,7 @@ class PropertiesService {
 
     const propertyData = {
       ...data,
+      property_type: propertyType,
       city: data.city || 'Akure',
       state: data.state || 'Ondo State',
       country: data.country || 'Nigeria',
@@ -255,6 +260,10 @@ class PropertiesService {
     await this.assertPropertyNotUnderReview(id);
 
     const property = await this.getPropertyById(id);
+
+    if (data.property_type !== undefined && !['ACCOMMODATION', 'EVENT_VENUE', 'MIXED_USE'].includes(String(data.property_type).toUpperCase())) {
+      throw new ValidationError('Property type must be ACCOMMODATION, EVENT_VENUE, or MIXED_USE.');
+    }
 
     if (data.code && data.code.trim().toUpperCase() !== property.code) {
       const existing = await PropertiesRepository.findByCode(data.code.trim().toUpperCase());
@@ -1093,6 +1102,16 @@ class PropertiesService {
 
     // Level B: Apartments/Units
     const apartments = await PropertiesRepository.getApartmentsByPropertyId(propertyId);
+    const eventSpaces = await pool.query(
+      `SELECT es.*, (SELECT COUNT(*) FROM media_assets m WHERE m.entity_type = 'EVENT_SPACE' AND m.event_space_id = es.id) AS photo_count
+       FROM event_spaces es WHERE es.property_id = ? ORDER BY es.id ASC`, [propertyId]
+    );
+    for (const space of eventSpaces) {
+      let mediaSql = `SELECT * FROM media_assets WHERE entity_type = 'EVENT_SPACE' AND event_space_id = ?`;
+      if (!isInternal) mediaSql += ' AND is_published = TRUE';
+      mediaSql += ' ORDER BY is_primary DESC, display_order ASC, id ASC';
+      space.photos = await pool.query(mediaSql, [space.id]);
+    }
     const apartmentIds = apartments.map((a) => a.id);
 
     let apartmentMediaMap = {};
@@ -1183,6 +1202,7 @@ class PropertiesService {
       amenities: typeof prop.amenities === 'string' ? JSON.parse(prop.amenities || '[]') : (prop.amenities || []),
       photos: propertyMedia,
       apartments: assembledApartments,
+      event_spaces: eventSpaces,
     };
   }
 
@@ -1190,15 +1210,19 @@ class PropertiesService {
    * Submit property for dual-review executive approval
    */
   static async submitForApproval(propertyId, user, req = null) {
-    if (!['ADMIN', 'MANAGER'].includes(String(user?.role || '').toUpperCase())) {
-      throw new ForbiddenError('Only the responsible Manager or Admin may submit property onboarding for review.');
+    if (String(user?.role || '').toUpperCase() !== 'MANAGER') {
+      throw new ForbiddenError('Only the responsible Manager may submit new property onboarding for review.');
     }
     await this.validatePropertyScope(user, propertyId);
     const prop = await this.getPropertyById(propertyId);
 
     const hierarchySnapshot = await this.getPropertyHierarchy(propertyId, user);
-    if (!Array.isArray(hierarchySnapshot.apartments) || hierarchySnapshot.apartments.length === 0) {
+    const isEventVenue = hierarchySnapshot.property_type === 'EVENT_VENUE';
+    if (!isEventVenue && hierarchySnapshot.property_type !== 'MIXED_USE' && (!Array.isArray(hierarchySnapshot.apartments) || hierarchySnapshot.apartments.length === 0)) {
       throw new ConflictError('Add at least one apartment before submitting property onboarding for review.');
+    }
+    if ((isEventVenue || hierarchySnapshot.property_type === 'MIXED_USE') && (!Array.isArray(hierarchySnapshot.event_spaces) || hierarchySnapshot.event_spaces.length === 0)) {
+      throw new ConflictError('Add at least one event space before submitting property onboarding for review.');
     }
     if (!Array.isArray(hierarchySnapshot.photos) || hierarchySnapshot.photos.length === 0) {
       throw new ConflictError('Upload at least one property photo before submitting onboarding for review.');

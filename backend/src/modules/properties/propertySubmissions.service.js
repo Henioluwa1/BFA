@@ -26,9 +26,10 @@ async function assertSubmissionScope(user, propertyId) {
 
 class PropertySubmissionsService {
   static async assertPropertyOnboardingComplete(conn, propertyId) {
-    const [propertyRows] = await conn.query('SELECT amenities FROM properties WHERE id = ? LIMIT 1', [propertyId]);
+    const [propertyRows] = await conn.query('SELECT amenities, property_type FROM properties WHERE id = ? LIMIT 1', [propertyId]);
     if (!propertyRows.length) throw new NotFoundError(`Property #${propertyId} does not exist.`);
     const [apartmentRows] = await conn.query('SELECT COUNT(*) AS total FROM apartments WHERE property_id = ?', [propertyId]);
+    const [eventSpaceRows] = await conn.query('SELECT COUNT(*) AS total FROM event_spaces WHERE property_id = ? AND status <> \'INACTIVE\'', [propertyId]);
     const [photoRows] = await conn.query(
       "SELECT COUNT(*) AS total FROM media_assets WHERE entity_type = 'PROPERTY' AND entity_id = ?",
       [propertyId]
@@ -38,8 +39,15 @@ class PropertySubmissionsService {
     if (typeof legacyAmenities === 'string') {
       try { legacyAmenities = JSON.parse(legacyAmenities); } catch { legacyAmenities = legacyAmenities.split(',').map((x) => x.trim()).filter(Boolean); }
     }
-    if (Number(apartmentRows[0]?.total || 0) < 1) {
+    const propertyType = propertyRows[0].property_type || 'ACCOMMODATION';
+    if (propertyType === 'EVENT_VENUE' && Number(eventSpaceRows[0]?.total || 0) < 1) {
+      throw new ConflictError('Add at least one event space before submitting property onboarding for review.');
+    }
+    if (propertyType !== 'EVENT_VENUE' && Number(apartmentRows[0]?.total || 0) < 1) {
       throw new ConflictError('Add at least one apartment before submitting property onboarding for review.');
+    }
+    if (propertyType === 'MIXED_USE' && Number(eventSpaceRows[0]?.total || 0) < 1) {
+      throw new ConflictError('Add at least one event space for a mixed-use property before submitting onboarding.');
     }
     if (Number(photoRows[0]?.total || 0) < 1) {
       throw new ConflictError('Upload at least one property photo before submitting onboarding for review.');
@@ -63,6 +71,14 @@ class PropertySubmissionsService {
     await pool.query(
       'UPDATE property_submissions SET content_snapshot = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
       [JSON.stringify(contentSnapshot || {}), id]
+    );
+    await pool.query(
+      `UPDATE media_assets SET submission_id = ?, is_published = 0
+       WHERE (entity_type = 'PROPERTY' AND entity_id = ?)
+          OR (entity_type = 'EVENT_SPACE' AND event_space_id IN (
+            SELECT id FROM event_spaces WHERE property_id = ?
+          ))`,
+      [id, propertyId, propertyId]
     );
     return this.getSubmissionById(id, user);
   }
@@ -241,7 +257,18 @@ class PropertySubmissionsService {
       );
       const submissionId = result.insertId;
 
-      if (Array.isArray(mediaAssetIds) && mediaAssetIds.length > 0) {
+      if (submissionType === 'NEW_PROPERTY') {
+        await conn.query(
+          `UPDATE media_assets SET submission_id = ?, is_published = 0
+           WHERE (entity_type = 'PROPERTY' AND entity_id = ?)
+              OR (entity_type = 'EVENT_SPACE' AND event_space_id IN (
+                SELECT id FROM event_spaces WHERE property_id = ?
+              ))`,
+          [submissionId, propertyId, propertyId]
+        );
+      }
+
+      if (submissionType !== 'NEW_PROPERTY' && Array.isArray(mediaAssetIds) && mediaAssetIds.length > 0) {
         for (const mediaId of mediaAssetIds) {
           await conn.query(
             `UPDATE media_assets SET submission_id = ?, is_published = 0
@@ -628,8 +655,14 @@ class PropertySubmissionsService {
               submission.property_id,
             ]
           );
+          await conn.query(
+            `UPDATE event_spaces SET approval_status = 'APPROVED'
+             WHERE property_id = ?`,
+            [submission.property_id]
+          );
         } else {
           await conn.query('UPDATE properties SET approval_status = ? WHERE id = ?', [finalStatus, submission.property_id]);
+          await conn.query('UPDATE event_spaces SET approval_status = ? WHERE property_id = ?', [finalStatus, submission.property_id]);
         }
       }
 
@@ -806,6 +839,17 @@ class PropertySubmissionsService {
         );
         await conn.query(
           `UPDATE media_assets SET is_published = 1 WHERE (submission_id = ? OR (entity_type = 'PROPERTY' AND entity_id = ?))`,
+          [id, sub.property_id]
+        );
+        await conn.query(
+          `UPDATE event_spaces SET status = 'ACTIVE', approval_status = 'PUBLISHED' WHERE property_id = ?`,
+          [sub.property_id]
+        );
+        await conn.query(
+          `UPDATE media_assets SET is_published = 1
+           WHERE submission_id = ? OR (entity_type = 'EVENT_SPACE' AND event_space_id IN (
+             SELECT id FROM event_spaces WHERE property_id = ?
+           ))`,
           [id, sub.property_id]
         );
       }

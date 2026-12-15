@@ -43,6 +43,8 @@ const contactRoutes = require('./modules/contact/contact.routes');
 const extensionsRoutes = require('./modules/extensions/extensions.routes');
 const ownerOperationsRoutes = require('./modules/ownerOperations/ownerOperations.routes');
 const crmRoutes = require('./modules/crm/crm.routes');
+const eventSpacesRoutes = require('./modules/eventSpaces/eventSpaces.routes');
+const eventBookingsRoutes = require('./modules/eventBookings/eventBookings.routes');
 
 const app = express();
 
@@ -76,6 +78,8 @@ apiV1Router.use('/public', publicRoutes);
 apiV1Router.use('/health', healthRoutes);
 apiV1Router.use('/system', systemRoutes);
 apiV1Router.use('/properties', propertiesRoutes);
+apiV1Router.use('/event-spaces', eventSpacesRoutes);
+apiV1Router.use('/event-bookings', eventBookingsRoutes);
 apiV1Router.use('/apartments', apartmentsRoutes);
 apiV1Router.use('/reservations', reservationsRoutes);
 apiV1Router.use('/search', searchRoutes);

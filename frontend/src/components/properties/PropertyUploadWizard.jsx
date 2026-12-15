@@ -6,6 +6,7 @@ import {
   propertyService,
   apartmentService,
   internalSpacesService,
+  eventSpaceService,
 } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import {
@@ -39,6 +40,13 @@ const PROPERTY_CATEGORIES = [
   'LUXURY_SUITES',
   'PENTHOUSE_COLLECTION',
   'COMMERCIAL',
+  'EVENT_CENTRE',
+];
+
+const PROPERTY_TYPES = [
+  { value: 'ACCOMMODATION', label: 'Accommodation' },
+  { value: 'EVENT_VENUE', label: 'Event Venue' },
+  { value: 'MIXED_USE', label: 'Mixed Use' },
 ];
 
 const SPACE_TYPES = [
@@ -55,6 +63,28 @@ const SPACE_TYPES = [
   { value: 'CUSTOM', label: 'Custom Feature Space' },
 ];
 
+const createEventSpaceDraft = (index = 1) => ({
+  tempId: Date.now() + Math.random(),
+  apartment_code: `EVENT-SPACE-${String(index).padStart(2, '0')}`,
+  unit_number: `EVENT-SPACE-${String(index).padStart(2, '0')}`,
+  unit_name: `Main Event Hall ${index}`,
+  unit_type: 'EVENT_SPACE',
+  event_space_type: 'MULTIPURPOSE_HALL',
+  description: '',
+  floor: 1,
+  capacity: 100,
+  seated_capacity: 100,
+  standing_capacity: 150,
+  area_sqm: '',
+  pricing_unit: 'PER_EVENT',
+  minimum_booking_hours: 4,
+  rate_per_night: 0,
+  event_types: '',
+  mainApartmentPhoto: null,
+  apartment_amenities: [],
+  internal_spaces: [],
+});
+
 export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
   const { addToast } = useToast();
 
@@ -69,6 +99,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
     name: '',
     code: '',
     category: 'SERVICED_APARTMENTS',
+    property_type: 'ACCOMMODATION',
     location: '',
     district: '',
     address: '',
@@ -172,6 +203,25 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
   ]);
 
   const [activeUnitIndex, setActiveUnitIndex] = useState(0);
+  const isEventCentre = propertyData.property_type === 'EVENT_VENUE' || propertyData.category === 'EVENT_CENTRE';
+
+  const handleCategoryChange = (category) => {
+    const nextType = category === 'EVENT_CENTRE' ? 'EVENT_VENUE' : 'ACCOMMODATION';
+    setPropertyData((prev) => ({ ...prev, category, property_type: nextType }));
+    if (nextType === 'EVENT_VENUE' && !isEventCentre) {
+      setUnits([createEventSpaceDraft(1)]);
+      setActiveUnitIndex(0);
+    }
+  };
+
+  const handlePropertyTypeChange = (propertyType) => {
+    const nextCategory = propertyType === 'EVENT_VENUE' ? 'EVENT_CENTRE' : propertyData.category === 'EVENT_CENTRE' ? 'COMMERCIAL' : propertyData.category;
+    setPropertyData((prev) => ({ ...prev, property_type: propertyType, category: nextCategory }));
+    if (propertyType === 'EVENT_VENUE' && !isEventCentre) {
+      setUnits([createEventSpaceDraft(1)]);
+      setActiveUnitIndex(0);
+    }
+  };
 
   // -------------------------------------------------------------
   // IMAGE UPLOAD HELPER
@@ -248,6 +298,12 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
   // APARTMENT ACTIONS (Manually Entered Apartment ID & Dynamic Amenities)
   // -------------------------------------------------------------
   const handleAddUnit = () => {
+    if (isEventCentre) {
+      const nextIndex = units.length + 1;
+      setUnits((prev) => [...prev, createEventSpaceDraft(nextIndex)]);
+      setActiveUnitIndex(units.length);
+      return;
+    }
     const nextNum = 101 + units.length;
     const newUnit = {
       tempId: Date.now() + Math.random(),
@@ -416,7 +472,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
 
   const validateStep2 = () => {
     if (units.length === 0) {
-      addToast('At least one apartment unit must be registered.', 'error');
+      addToast(`At least one ${isEventCentre ? 'event space' : 'apartment unit'} must be registered.`, 'error');
       return false;
     }
     // Check duplicate apartment IDs within property scope
@@ -424,19 +480,25 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
     for (let i = 0; i < units.length; i++) {
       const code = String(units[i].apartment_code || units[i].unit_number || '').trim().toUpperCase();
       if (!code) {
-        addToast(`Unit #${i + 1} requires a manually entered Apartment ID (e.g. APT-001).`, 'error');
+        addToast(`${isEventCentre ? 'Event space' : 'Unit'} #${i + 1} requires a unique reference ID.`, 'error');
         setActiveUnitIndex(i);
         return false;
       }
       if (codeSet.has(code)) {
-        addToast(`Duplicate Apartment ID '${code}' detected. Each apartment must have a unique ID within this property.`, 'error');
+        addToast(`Duplicate ${isEventCentre ? 'event space' : 'apartment'} ID '${code}' detected.`, 'error');
         setActiveUnitIndex(i);
         return false;
       }
       codeSet.add(code);
 
       if (!units[i].unit_name.trim()) {
-        addToast(`Unit '${code}' requires an Apartment Name.`, 'error');
+        addToast(`${isEventCentre ? 'Event space' : 'Unit'} '${code}' requires a name.`, 'error');
+        setActiveUnitIndex(i);
+        return false;
+      }
+
+      if (isEventCentre && Number(units[i].standing_capacity || units[i].seated_capacity) <= 0) {
+        addToast(`Event space '${code}' requires a guest capacity.`, 'error');
         setActiveUnitIndex(i);
         return false;
       }
@@ -460,13 +522,17 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
       setCurrentStep(2);
     } else if (currentStep === 2) {
       if (!validateStep2()) return;
-      setCurrentStep(3);
+      setCurrentStep(isEventCentre ? 4 : 3);
     } else if (currentStep === 3) {
       setCurrentStep(4);
     }
   };
 
   const handleBack = () => {
+    if (currentStep === 4 && isEventCentre) {
+      setCurrentStep(2);
+      return;
+    }
     if (currentStep > 1) {
       setCurrentStep((prev) => prev - 1);
     }
@@ -487,6 +553,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
         name: propertyData.name.trim(),
         code: propertyData.code.trim().toUpperCase(),
         category: propertyData.category,
+        property_type: propertyData.property_type,
         location: propertyData.location.trim() || null,
         district: propertyData.district.trim() || null,
         address: propertyData.address.trim(),
@@ -542,8 +609,35 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
         }
       }
 
-      // 4. Create Apartments and their dynamic amenities & main photos
+      // 4. Create canonical event spaces or legacy accommodation units.
       for (const unit of units) {
+        if (isEventCentre) {
+          const spaceRes = await eventSpaceService.create(newPropertyId, {
+            space_code: unit.apartment_code.trim(),
+            name: unit.unit_name.trim(),
+            description: unit.description.trim() || null,
+            capacity: Math.max(parseInt(unit.seated_capacity, 10) || 0, parseInt(unit.standing_capacity, 10) || 0),
+            environment: unit.event_space_type === 'OUTDOOR' ? 'OUTDOOR' : 'INDOOR',
+            facilities: unit.apartment_amenities || [],
+            hourly_rate: unit.pricing_unit === 'PER_HOUR' ? Number(unit.rate_per_night || 0) : 0,
+            half_day_rate: unit.pricing_unit === 'PER_HALF_DAY' ? Number(unit.rate_per_night || 0) : 0,
+            full_day_rate: unit.pricing_unit === 'PER_EVENT' ? Number(unit.rate_per_night || 0) : 0,
+            minimum_booking_hours: Number(unit.minimum_booking_hours || 1),
+            event_categories: unit.event_types ? String(unit.event_types).split(',').map((value) => value.trim()).filter(Boolean) : [],
+          });
+          const newSpaceId = spaceRes.data?.id;
+          if (newSpaceId && unit.mainApartmentPhoto?.fileData) {
+            await eventSpaceService.uploadMedia(newSpaceId, [{
+              fileData: unit.mainApartmentPhoto.fileData,
+              fileType: unit.mainApartmentPhoto.fileType,
+              category: 'FACILITIES',
+              caption: `${unit.unit_name} - Event Space Photograph`,
+              isPrimary: false,
+              display_order: 0,
+            }]);
+          }
+          continue;
+        }
         const aptRes = await apartmentService.create({
           property_id: newPropertyId,
           apartment_code: unit.apartment_code.trim(),
@@ -552,10 +646,22 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
           unit_type: unit.unit_type,
           description: unit.description.trim() || null,
           floor: parseInt(unit.floor, 10) || 1,
-          capacity: parseInt(unit.capacity, 10) || 2,
+          capacity: isEventCentre
+            ? Math.max(parseInt(unit.seated_capacity, 10) || 0, parseInt(unit.standing_capacity, 10) || 0)
+            : (parseInt(unit.capacity, 10) || 2),
           bedroom_count: parseInt(unit.bedroom_count, 10) || 1,
           bathroom_count: parseInt(unit.bathroom_count, 10) || 1,
-          rate_per_night: parseFloat(unit.rate_per_night) || 50000,
+          rate_per_night: isEventCentre ? (parseFloat(unit.rate_per_night) || 0) : (parseFloat(unit.rate_per_night) || 50000),
+          technical_specs: isEventCentre ? JSON.stringify({
+            asset_type: 'EVENT_SPACE',
+            event_space_type: unit.event_space_type || 'MULTIPURPOSE_HALL',
+            seated_capacity: parseInt(unit.seated_capacity, 10) || 0,
+            standing_capacity: parseInt(unit.standing_capacity, 10) || 0,
+            area_sqm: unit.area_sqm || null,
+            pricing_unit: unit.pricing_unit || 'PER_EVENT',
+            minimum_booking_hours: parseInt(unit.minimum_booking_hours, 10) || 1,
+            event_types: unit.event_types || null,
+          }) : undefined,
           status: 'AVAILABLE',
         });
         const newAptId = aptRes.data?.id;
@@ -711,7 +817,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
               2
             </span>
             <span style={{ fontSize: '0.85rem', fontWeight: currentStep === 2 ? 700 : 500, color: currentStep === 2 ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-              Apartments & Amenities
+              {isEventCentre ? 'Event Spaces & Amenities' : 'Apartments & Amenities'}
             </span>
           </div>
 
@@ -735,7 +841,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
               3
             </span>
             <span style={{ fontSize: '0.85rem', fontWeight: currentStep === 3 ? 700 : 500, color: currentStep === 3 ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-              Internal Spaces
+              {isEventCentre ? 'Event Setup' : 'Internal Spaces'}
             </span>
           </div>
 
@@ -781,6 +887,19 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                    Property Type *
+                  </label>
+                  <select
+                    value={propertyData.property_type}
+                    onChange={(e) => handlePropertyTypeChange(e.target.value)}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }}
+                  >
+                    {PROPERTY_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
                     Property Name *
                   </label>
                   <input
@@ -811,12 +930,12 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                   </label>
                   <select
                     value={propertyData.category}
-                    onChange={(e) => setPropertyData({ ...propertyData, category: e.target.value })}
+                    onChange={(e) => handleCategoryChange(e.target.value)}
                     style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }}
                   >
                     {PROPERTY_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
-                        {cat.replace(/_/g, ' ')}
+                        {cat === 'EVENT_CENTRE' ? 'EVENT CENTRE' : cat.replace(/_/g, ' ')}
                       </option>
                     ))}
                   </select>
@@ -1144,7 +1263,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
         )}
 
         {/* ============================================================= */}
-        {/* STEP 2: APARTMENT / UNIT REGISTRATION & DYNAMIC AMENITIES     */}
+        {/* STEP 2: APARTMENT OR EVENT-SPACE REGISTRATION */}
         {/* ============================================================= */}
         {currentStep === 2 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -1167,7 +1286,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  🚪 {u.apartment_code || `Unit ${uIdx + 1}`}
+                  {isEventCentre ? '🎟️' : '🚪'} {u.apartment_code || `${isEventCentre ? 'Event space' : 'Unit'} ${uIdx + 1}`}
                 </button>
               ))}
 
@@ -1178,20 +1297,20 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                 onClick={handleAddUnit}
                 style={{ whiteSpace: 'nowrap', borderColor: '#d4af37', color: '#d4af37' }}
               >
-                <Plus size={14} style={{ marginRight: '4px' }} /> + Add Another Apartment
+                <Plus size={14} style={{ marginRight: '4px' }} /> + Add Another {isEventCentre ? 'Event Space' : 'Apartment'}
               </Button>
             </div>
 
             {/* Active Apartment Form */}
             {activeUnit && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                {/* 1. Apartment Information */}
+                {/* 1. Apartment or Event Space Information */}
                 <div style={{ background: 'var(--bg-card)', padding: '20px', borderRadius: '10px', border: '1px solid var(--border-default)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <Home size={20} color="#d4af37" />
                       <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                        1. APARTMENT INFORMATION ({activeUnit.apartment_code})
+                        1. {isEventCentre ? 'EVENT SPACE INFORMATION' : 'APARTMENT INFORMATION'} ({activeUnit.apartment_code})
                       </h3>
                     </div>
                     {units.length > 1 && (
@@ -1202,20 +1321,20 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                         onClick={() => handleRemoveUnit(activeUnitIndex)}
                         style={{ color: '#ef4444', borderColor: '#ef4444' }}
                       >
-                        <Trash2 size={14} style={{ marginRight: '4px' }} /> Remove Unit
+                        <Trash2 size={14} style={{ marginRight: '4px' }} /> Remove {isEventCentre ? 'Space' : 'Unit'}
                       </Button>
                     )}
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
-                    {/* Manually entered Apartment ID */}
+                    {/* Manually entered reference */}
                     <div>
                       <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                        Apartment ID / Reference * (e.g. APT-001, UNIT-A1)
+                        {isEventCentre ? 'Event Space ID / Reference *' : 'Apartment ID / Reference * (e.g. APT-001, UNIT-A1)'}
                       </label>
                       <input
                         type="text"
-                        placeholder="e.g. APT-101"
+                        placeholder={isEventCentre ? 'e.g. HALL-A' : 'e.g. APT-101'}
                         value={activeUnit.apartment_code}
                         onChange={(e) => handleUpdateActiveUnit('apartment_code', e.target.value.toUpperCase())}
                         style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem', fontWeight: 700 }}
@@ -1224,11 +1343,11 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
 
                     <div>
                       <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                        Apartment Name *
+                        {isEventCentre ? 'Event Space Name *' : 'Apartment Name *'}
                       </label>
                       <input
                         type="text"
-                        placeholder="e.g. Executive Horizon Suite 101"
+                        placeholder={isEventCentre ? 'e.g. Grand Ballroom' : 'e.g. Executive Horizon Suite 101'}
                         value={activeUnit.unit_name}
                         onChange={(e) => handleUpdateActiveUnit('unit_name', e.target.value)}
                         style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }}
@@ -1237,11 +1356,11 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
 
                     <div>
                       <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                        Apartment Type
+                        {isEventCentre ? 'Event Space Type' : 'Apartment Type'}
                       </label>
                       <input
                         type="text"
-                        placeholder="e.g. 2-Bedroom Luxury Suite"
+                        placeholder={isEventCentre ? 'e.g. Conference Hall, Outdoor Lawn, Ballroom' : 'e.g. 2-Bedroom Luxury Suite'}
                         value={activeUnit.unit_type}
                         onChange={(e) => handleUpdateActiveUnit('unit_type', e.target.value)}
                         style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }}
@@ -1250,11 +1369,11 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
 
                     <div>
                       <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                        Nightly Rate (₦) *
+                        {isEventCentre ? 'Starting Price (₦) *' : 'Nightly Rate (₦) *'}
                       </label>
                       <input
                         type="number"
-                        placeholder="e.g. 85000"
+                        placeholder={isEventCentre ? 'e.g. 250000' : 'e.g. 85000'}
                         value={activeUnit.rate_per_night}
                         onChange={(e) => handleUpdateActiveUnit('rate_per_night', e.target.value)}
                         style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: '#d4af37', fontSize: '0.95rem', fontWeight: 700 }}
@@ -1263,18 +1382,18 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
 
                     <div>
                       <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                        Occupancy Capacity (Guests)
+                        {isEventCentre ? 'Maximum Standing Capacity *' : 'Occupancy Capacity (Guests)'}
                       </label>
                       <input
                         type="number"
                         min="1"
-                        value={activeUnit.capacity}
-                        onChange={(e) => handleUpdateActiveUnit('capacity', e.target.value)}
+                        value={isEventCentre ? activeUnit.standing_capacity : activeUnit.capacity}
+                        onChange={(e) => handleUpdateActiveUnit(isEventCentre ? 'standing_capacity' : 'capacity', e.target.value)}
                         style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }}
                       />
                     </div>
 
-                    <div>
+                    {!isEventCentre && <div>
                       <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
                         Floor Level
                       </label>
@@ -1284,15 +1403,54 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                         onChange={(e) => handleUpdateActiveUnit('floor', e.target.value)}
                         style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }}
                       />
-                    </div>
+                    </div>}
+
+                    {isEventCentre && (
+                      <>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                            Seated Capacity *
+                          </label>
+                          <input type="number" min="1" value={activeUnit.seated_capacity} onChange={(e) => handleUpdateActiveUnit('seated_capacity', e.target.value)} style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }} />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                            Pricing Basis
+                          </label>
+                          <select value={activeUnit.pricing_unit} onChange={(e) => handleUpdateActiveUnit('pricing_unit', e.target.value)} style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }}>
+                            <option value="PER_EVENT">Per Event</option>
+                            <option value="PER_HOUR">Per Hour</option>
+                            <option value="PER_DAY">Per Day</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                            Minimum Booking Hours
+                          </label>
+                          <input type="number" min="1" value={activeUnit.minimum_booking_hours} onChange={(e) => handleUpdateActiveUnit('minimum_booking_hours', e.target.value)} style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }} />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                            Area (m²)
+                          </label>
+                          <input type="number" min="0" value={activeUnit.area_sqm} onChange={(e) => handleUpdateActiveUnit('area_sqm', e.target.value)} style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }} />
+                        </div>
+                        <div style={{ gridColumn: 'span 2' }}>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                            Suitable Event Types
+                          </label>
+                          <input type="text" placeholder="e.g. weddings, conferences, seminars, birthdays" value={activeUnit.event_types} onChange={(e) => handleUpdateActiveUnit('event_types', e.target.value)} style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }} />
+                        </div>
+                      </>
+                    )}
 
                     <div style={{ gridColumn: 'span 2' }}>
                       <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                        Apartment Description
+                        {isEventCentre ? 'Event Space Description' : 'Apartment Description'}
                       </label>
                       <textarea
                         rows={2}
-                        placeholder="Describe the layout, ambience, furnishings, balcony views, and specific appeal of this apartment..."
+                        placeholder={isEventCentre ? 'Describe the layout, setup options, staging, access, and what makes this event space suitable...' : 'Describe the layout, ambience, furnishings, balcony views, and specific appeal of this apartment...'}
                         value={activeUnit.description}
                         onChange={(e) => handleUpdateActiveUnit('description', e.target.value)}
                         style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: '0.9rem' }}
@@ -1307,14 +1465,14 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <Camera size={20} color="#d4af37" />
                       <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                        2. MAIN APARTMENT PHOTOGRAPH
+                        2. {isEventCentre ? 'MAIN EVENT SPACE PHOTOGRAPH' : 'MAIN APARTMENT PHOTOGRAPH'}
                       </h3>
                     </div>
                     <Badge variant="warning">PRIMARY INTERIOR PHOTO</Badge>
                   </div>
 
                   <p style={{ margin: '0 0 16px 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                    Represents the overall appearance of this apartment's interior. This is the primary image shown when guests select this suite in booking.
+                    {isEventCentre ? 'Upload the primary image of this event space. This is the cover image planners will see when comparing venues.' : "Represents the overall appearance of this apartment's interior. This is the primary image shown when guests select this suite in booking."}
                   </p>
 
                   {activeUnit.mainApartmentPhoto ? (
@@ -1371,10 +1529,10 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                     >
                       <Upload size={28} color="#d4af37" style={{ marginBottom: '6px' }} />
                       <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                        Upload Main Apartment Interior Photograph
+                        Upload Main Event Space Photograph
                       </span>
                       <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                        Broad interior view of {activeUnit.unit_name || 'this apartment'} (JPEG, PNG, WebP)
+                        {isEventCentre ? 'Show the room setup, stage, seating, lighting, or outdoor layout.' : `Broad interior view of ${activeUnit.unit_name || 'this apartment'} (JPEG, PNG, WebP)`}
                       </span>
                       <input
                         type="file"
@@ -1392,7 +1550,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <Sparkles size={20} color="#d4af37" />
                       <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                        3. APARTMENT AMENITIES (Inside {activeUnit.apartment_code})
+                        3. {isEventCentre ? 'EVENT SPACE FEATURES & AMENITIES' : `APARTMENT AMENITIES (Inside ${activeUnit.apartment_code})`}
                       </h3>
                     </div>
                     <Badge variant="success">
@@ -1401,7 +1559,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                   </div>
 
                   <p style={{ margin: '0 0 16px 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                    Actual facilities, appliances, furniture, and features inside this particular apartment (e.g. Refrigerator, Smart TV, King Bed, PS4, Microwave, Washing Machine).
+                    {isEventCentre ? 'List what is included for planners: chairs, tables, stage, PA system, projector, kitchen access, parking, power, security, and catering options.' : 'Actual facilities, appliances, furniture, and features inside this particular apartment (e.g. Refrigerator, Smart TV, King Bed, PS4, Microwave, Washing Machine).'}
                   </p>
 
                   {/* Apartment Amenities Cards */}
@@ -1421,7 +1579,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#d4af37', textTransform: 'uppercase' }}>
-                            Apartment Item #{aIdx + 1}
+                            {isEventCentre ? 'Event Feature' : 'Apartment Item'} #{aIdx + 1}
                           </span>
                           <button
                             type="button"
@@ -1546,7 +1704,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                     onClick={handleAddApartmentAmenity}
                     style={{ borderColor: '#d4af37', color: '#d4af37', fontWeight: 600 }}
                   >
-                    <Plus size={16} style={{ marginRight: '6px' }} /> + ADD ANOTHER APARTMENT AMENITY
+                    <Plus size={16} style={{ marginRight: '6px' }} /> + ADD ANOTHER {isEventCentre ? 'EVENT FEATURE' : 'APARTMENT AMENITY'}
                   </Button>
                 </div>
               </div>
@@ -1555,7 +1713,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
         )}
 
         {/* ============================================================= */}
-        {/* STEP 3: LEVEL C INTERNAL SPACES BREAKDOWN                     */}
+        {/* STEP 3: LEVEL C INTERNAL SPACES BREAKDOWN (RESIDENTIAL ONLY) */}
         {/* ============================================================= */}
         {currentStep === 3 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -1712,7 +1870,7 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
               {/* Level B & C Units Preview */}
               <div>
                 <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
-                  Apartment Units Registered ({units.length}):
+                        {isEventCentre ? 'Event Spaces Registered' : 'Apartment Units Registered'} ({units.length}):
                 </span>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '10px' }}>
@@ -1733,15 +1891,17 @@ export default function PropertyUploadWizard({ isOpen, onClose, onSuccess }) {
                           )}
                           <div>
                             <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                              🚪 {u.apartment_code}: {u.unit_name}
+                              {isEventCentre ? '🎟️' : '🚪'} {u.apartment_code}: {u.unit_name}
                             </div>
                             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                              {u.unit_type} • Capacity: {u.capacity} Guests • Floor: {u.floor}
+                              {isEventCentre
+                                ? `${u.unit_type || 'EVENT SPACE'} • Seated: ${u.seated_capacity || u.capacity} • Standing: ${u.standing_capacity || u.capacity}`
+                                : `${u.unit_type} • Capacity: ${u.capacity} Guests • Floor: ${u.floor}`}
                             </div>
                           </div>
                         </div>
                         <span style={{ fontWeight: 700, color: '#d4af37', fontSize: '0.9rem' }}>
-                          ₦{Number(u.rate_per_night).toLocaleString()}/night
+                          ₦{Number(u.rate_per_night).toLocaleString()}/{isEventCentre ? String(u.pricing_unit || 'event').toLowerCase().replace('per_', '') : 'night'}
                         </span>
                       </div>
 
