@@ -63,12 +63,12 @@ class ApartmentsService {
    * Create new apartment unit
    */
   static async createApartment(data, user, req = null) {
-    if (!['MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
-      throw new ForbiddenError('Only a Manager or Operations Manager may add apartment units.');
+    if (!['ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'].includes(String(user?.role || '').toUpperCase())) {
+      throw new ForbiddenError('Only an Admin, Manager, or Operations Manager may add units or facilities.');
     }
     const rawNumber = data.unit_number || data.apartment_code;
     if (!data.property_id || !rawNumber || !data.unit_name) {
-      throw new ValidationError('Property ID, unit number / Apartment ID, and unit name are required.');
+      throw new ValidationError('Property ID, unit number / code, and unit/facility name are required.');
     }
 
     await this.validatePropertyScope(user, data.property_id);
@@ -81,9 +81,9 @@ class ApartmentsService {
     await PropertiesService.assertPropertyNotUnderReview(data.property_id);
     if (
       String(user?.role || '').toUpperCase() === 'OPERATIONS_MANAGER' &&
-      !(property.status === 'ACTIVE' && property.approval_status === 'PUBLISHED')
+      !(['ACTIVE', 'PUBLISHED'].includes(property.status) && property.approval_status === 'PUBLISHED')
     ) {
-      throw new ForbiddenError('Only the responsible Manager may add apartments during property onboarding.');
+      throw new ForbiddenError('Only the responsible Manager may add units during property onboarding.');
     }
 
     // Verify unit number or manual Apartment ID unique within this property
@@ -98,12 +98,19 @@ class ApartmentsService {
       );
     }
 
+    const classification = String(data.unit_classification || 'RESIDENTIAL_APARTMENT').trim().toUpperCase();
+    const isEventFacility = ['MAIN_EVENT_CENTRE', 'CONFERENCE_HALL', 'EVENT_FACILITY', 'MEETING_FACILITY'].includes(classification);
+
     const newId = await ApartmentsRepository.create({
       ...data,
+      unit_classification: classification,
+      configurations: Array.isArray(data.configurations) ? JSON.stringify(data.configurations) : (data.configurations || '[]'),
+      bedroom_count: isEventFacility ? 0 : (data.bedroom_count ?? 1),
+      bathroom_count: isEventFacility ? 0 : (data.bathroom_count ?? 1),
       unit_number: String(data.unit_number || aptCode).trim(),
       apartment_code: aptCode,
       description: data.description ? String(data.description).trim() : null,
-      entered_rate_per_night: data.entered_rate_per_night ?? data.rate_per_night ?? 150000,
+      entered_rate_per_night: data.entered_rate_per_night ?? data.rate_per_night ?? (isEventFacility ? 0 : 150000),
       approved_rate_per_night: null,
       pricing_status: 'PENDING_APPROVAL',
       approval_status: 'PENDING_OWNER_APPROVAL',

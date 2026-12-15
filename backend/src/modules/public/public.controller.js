@@ -41,9 +41,10 @@ async function getPublicProperties(req, res, next) {
         (SELECT file_url FROM media_assets WHERE entity_type = 'PROPERTY' AND entity_id = p.id AND is_published = 1 ORDER BY is_primary DESC, display_order ASC, id ASC LIMIT 1) AS primary_photo_url,
         (SELECT COUNT(*) FROM media_assets WHERE entity_type = 'PROPERTY' AND entity_id = p.id AND is_published = 1) AS photo_count,
         (SELECT COALESCE(json_agg(json_build_object('id', ma.id, 'file_url', ma.file_url, 'is_primary', ma.is_primary, 'display_order', ma.display_order, 'caption', ma.caption) ORDER BY ma.is_primary DESC, ma.display_order ASC, ma.id ASC), '[]'::json) FROM media_assets ma WHERE ma.entity_type = 'PROPERTY' AND ma.entity_id = p.id AND ma.is_published = 1) AS gallery,
-        COUNT(a.id) AS total_units,
-        COUNT(CASE WHEN a.status = 'AVAILABLE' AND a.is_active = 1 AND a.approved_rate_per_night IS NOT NULL AND (a.approval_status IN ('APPROVED', 'PUBLISHED') OR a.approved_snapshot IS NOT NULL) THEN a.id END) AS available_units,
-        MIN(CASE WHEN a.is_active = 1 AND a.approved_rate_per_night IS NOT NULL AND (a.approval_status IN ('APPROVED', 'PUBLISHED') OR a.approved_snapshot IS NOT NULL) THEN a.approved_rate_per_night END) AS starting_rate
+        COUNT(CASE WHEN COALESCE(a.unit_classification, 'RESIDENTIAL_APARTMENT') = 'RESIDENTIAL_APARTMENT' THEN a.id END) AS total_units,
+        COUNT(CASE WHEN COALESCE(a.unit_classification, 'RESIDENTIAL_APARTMENT') = 'RESIDENTIAL_APARTMENT' AND a.status = 'AVAILABLE' AND a.is_active = 1 AND a.approved_rate_per_night IS NOT NULL AND (a.approval_status IN ('APPROVED', 'PUBLISHED') OR a.approved_snapshot IS NOT NULL) THEN a.id END) AS available_units,
+        MIN(CASE WHEN COALESCE(a.unit_classification, 'RESIDENTIAL_APARTMENT') = 'RESIDENTIAL_APARTMENT' AND a.is_active = 1 AND a.approved_rate_per_night IS NOT NULL AND (a.approval_status IN ('APPROVED', 'PUBLISHED') OR a.approved_snapshot IS NOT NULL) THEN a.approved_rate_per_night END) AS starting_rate,
+        COUNT(CASE WHEN COALESCE(a.unit_classification, 'RESIDENTIAL_APARTMENT') <> 'RESIDENTIAL_APARTMENT' AND a.is_active = 1 AND (a.approval_status IN ('APPROVED', 'PUBLISHED') OR a.approved_snapshot IS NOT NULL) THEN a.id END) AS facility_count
       FROM properties p
       LEFT JOIN apartments a ON p.id = a.property_id
       WHERE p.status IN ('ACTIVE', 'PUBLISHED')
@@ -98,6 +99,8 @@ async function getPublicApartments(req, res, next) {
         a.apartment_code,
         a.unit_name, 
         a.unit_type, 
+        COALESCE(a.unit_classification, 'RESIDENTIAL_APARTMENT') AS unit_classification,
+        a.configurations,
         a.description,
         a.approved_rate_per_night AS rate_per_night,
         a.floor,
@@ -271,6 +274,8 @@ async function getPublicPropertyDetail(req, res, next) {
         a.apartment_code,
         a.unit_name, 
         a.unit_type, 
+        COALESCE(a.unit_classification, 'RESIDENTIAL_APARTMENT') AS unit_classification,
+        a.configurations,
         a.description,
         a.approved_rate_per_night AS rate_per_night,
         a.floor,
@@ -357,10 +362,14 @@ async function getPublicPropertyDetail(req, res, next) {
       }
     }
 
-    const units = unitRows.map((u) => {
+    const allPublishedUnits = unitRows.map((u) => {
       const primaryPhoto = (unitMediaMap[u.id] || []).find((p) => p.is_primary) || (unitMediaMap[u.id] || [])[0] || null;
       return {
         ...u,
+        unit_classification: u.unit_classification || 'RESIDENTIAL_APARTMENT',
+        configurations: typeof u.configurations === 'string' ? (() => {
+          try { return JSON.parse(u.configurations); } catch { return []; }
+        })() : (u.configurations || []),
         apartment_code: u.apartment_code || u.unit_number,
         main_photo: primaryPhoto ? primaryPhoto.file_url : null,
         apartment_amenities: unitAmenitiesMap[u.id] || [],
@@ -374,6 +383,9 @@ async function getPublicPropertyDetail(req, res, next) {
         internal_spaces: unitSpacesMap[u.id] || [],
       };
     });
+
+    const units = allPublishedUnits.filter((u) => u.unit_classification === 'RESIDENTIAL_APARTMENT');
+    const facilities = allPublishedUnits.filter((u) => u.unit_classification !== 'RESIDENTIAL_APARTMENT');
 
     // Group units into Room Types
     const roomTypeMap = new Map();
@@ -415,8 +427,10 @@ async function getPublicPropertyDetail(req, res, next) {
         property,
         roomTypes,
         units,
+        facilities,
         totalUnits: units.length,
         availableUnits: units.filter((u) => u.status === 'AVAILABLE').length,
+        totalFacilities: facilities.length,
         startingRate: roomTypes.length > 0 ? Math.min(...roomTypes.map((rt) => rt.startingRate)) : 0,
       },
       meta: { timestamp: new Date().toISOString(), requestId: req.id },

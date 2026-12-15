@@ -114,11 +114,11 @@ class ApartmentsRepository {
     const code = data.apartment_code ? String(data.apartment_code).trim() : (data.unit_number ? String(data.unit_number).trim() : null);
     const sql = `
       INSERT INTO apartments (
-        property_id, unit_number, unit_name, unit_type, floor,
+        property_id, unit_number, unit_name, unit_type, unit_classification, configurations, floor,
         capacity, bedroom_count, bathroom_count, rate_per_night,
         entered_rate_per_night, approved_rate_per_night, rate_type, price_effective_date, pricing_status,
         approval_status, status, amenities, technical_specs, notes, is_active, apartment_code, description, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const enteredRate = data.entered_rate_per_night ?? data.rate_per_night ?? 150000;
     const params = [
@@ -126,10 +126,12 @@ class ApartmentsRepository {
       String(data.unit_number || code).trim(),
       data.unit_name.trim(),
       data.unit_type || 'Deluxe Studio',
+      data.unit_classification || 'RESIDENTIAL_APARTMENT',
+      data.configurations ? (typeof data.configurations === 'string' ? data.configurations : JSON.stringify(data.configurations)) : '[]',
       data.floor || null,
       data.capacity || 2,
-      data.bedroom_count || 1,
-      data.bathroom_count || 1,
+      data.bedroom_count ?? 1,
+      data.bathroom_count ?? 1,
       data.rate_per_night ?? enteredRate,
       enteredRate,
       data.approved_rate_per_night ?? null,
@@ -159,7 +161,7 @@ class ApartmentsRepository {
     const params = [];
 
     const allowed = [
-      'property_id', 'unit_number', 'unit_name', 'unit_type', 'floor',
+      'property_id', 'unit_number', 'unit_name', 'unit_type', 'unit_classification', 'configurations', 'floor',
       'capacity', 'bedroom_count', 'bathroom_count', 'rate_per_night',
       'entered_rate_per_night', 'approved_rate_per_night', 'rate_type', 'price_effective_date', 'pricing_status',
       'approval_status', 'approved_snapshot', 'published_at', 'published_by_id',
@@ -169,7 +171,7 @@ class ApartmentsRepository {
     for (const key of allowed) {
       if (data[key] !== undefined) {
         fields.push(`${key} = ?`);
-        if ((key === 'amenities' || key === 'technical_specs' || key === 'approved_snapshot') && data[key] !== null) {
+        if ((key === 'amenities' || key === 'technical_specs' || key === 'approved_snapshot' || key === 'configurations') && data[key] !== null) {
           params.push(typeof data[key] === 'string' ? data[key] : JSON.stringify(data[key]));
         } else {
           params.push(data[key]);

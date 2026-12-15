@@ -17,6 +17,14 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 
+const UNIT_CLASSIFICATIONS = [
+  { value: 'RESIDENTIAL_APARTMENT', label: 'Residential Apartment / Suite' },
+  { value: 'MAIN_EVENT_CENTRE', label: 'Main Event Centre' },
+  { value: 'CONFERENCE_HALL', label: 'Conference Hall' },
+  { value: 'EVENT_FACILITY', label: 'Event Facility' },
+  { value: 'MEETING_FACILITY', label: 'Meeting Facility' },
+];
+
 const UNIT_TYPES = [
   'Studio Apartment',
   '1-Bedroom Luxury Suite',
@@ -31,18 +39,24 @@ export default function AddUnitsToPropertyModal({ isOpen, onClose, property, onS
   const { addToast } = useToast();
   const [submitting, setSubmitting] = useState(false);
 
+  const isEventProperty = ['EVENT_CENTRE', 'EVENT_VENUE', 'CONFERENCE_CENTRE'].includes(
+    String(property?.category || '').toUpperCase()
+  );
+
   const createInitialUnit = () => ({
     tempId: Date.now() + Math.random(),
+    unit_classification: isEventProperty ? 'EVENT_FACILITY' : 'RESIDENTIAL_APARTMENT',
+    configurations: '',
     apartment_code: '',
     unit_number: '',
     unit_name: '',
-    unit_type: '2-Bedroom Luxury Suite',
+    unit_type: isEventProperty ? 'Event Hall' : '2-Bedroom Luxury Suite',
     description: '',
     floor: 1,
-    capacity: 2,
-    bedroom_count: 1,
-    bathroom_count: 1,
-    rate_per_night: 75000,
+    capacity: isEventProperty ? 200 : 2,
+    bedroom_count: isEventProperty ? 0 : 1,
+    bathroom_count: isEventProperty ? 0 : 1,
+    rate_per_night: isEventProperty ? 0 : 75000,
     mainApartmentPhoto: null, // { fileData, fileType, fileName, previewUrl }
     apartment_amenities: [
       {
@@ -203,18 +217,25 @@ export default function AddUnitsToPropertyModal({ isOpen, onClose, property, onS
 
     try {
       for (const unit of units) {
+        const isEventUnit = unit.unit_classification && unit.unit_classification !== 'RESIDENTIAL_APARTMENT';
+        const parsedConfigs = typeof unit.configurations === 'string'
+          ? unit.configurations.split(',').map((s) => s.trim()).filter(Boolean)
+          : (Array.isArray(unit.configurations) ? unit.configurations : []);
+
         const aptRes = await apartmentService.create({
           property_id: property.id,
+          unit_classification: unit.unit_classification || 'RESIDENTIAL_APARTMENT',
+          configurations: parsedConfigs,
           apartment_code: unit.apartment_code.trim().toUpperCase(),
           unit_number: unit.unit_number.trim() || unit.apartment_code.trim(),
           unit_name: unit.unit_name.trim(),
-          unit_type: unit.unit_type,
+          unit_type: unit.unit_type || (isEventUnit ? unit.unit_classification : '2-Bedroom Luxury Suite'),
           description: unit.description.trim() || null,
           floor: parseInt(unit.floor, 10) || 1,
-          capacity: parseInt(unit.capacity, 10) || 2,
-          bedroom_count: parseInt(unit.bedroom_count, 10) || 1,
-          bathroom_count: parseInt(unit.bathroom_count, 10) || 1,
-          rate_per_night: parseFloat(unit.rate_per_night) || 50000,
+          capacity: parseInt(unit.capacity, 10) || (isEventUnit ? 100 : 2),
+          bedroom_count: isEventUnit ? 0 : (parseInt(unit.bedroom_count, 10) || 1),
+          bathroom_count: isEventUnit ? 0 : (parseInt(unit.bathroom_count, 10) || 1),
+          rate_per_night: parseFloat(unit.rate_per_night) || 0,
           status: 'AVAILABLE',
         });
 
@@ -369,6 +390,34 @@ export default function AddUnitsToPropertyModal({ isOpen, onClose, property, onS
         {/* Active Unit Configuration Form */}
         {currentUnit && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {/* Row 0: Unit / Facility Classification */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+              <div>
+                <label className="form-label">Unit / Facility Classification *</label>
+                <select
+                  className="input-field"
+                  value={currentUnit.unit_classification || 'RESIDENTIAL_APARTMENT'}
+                  onChange={(e) => handleUpdateUnit(activeUnitIndex, 'unit_classification', e.target.value)}
+                >
+                  {UNIT_CLASSIFICATIONS.map((c) => (
+                    <option key={c.value} value={c.value}>{c.label}</option>
+                  ))}
+                </select>
+              </div>
+              {currentUnit.unit_classification !== 'RESIDENTIAL_APARTMENT' && (
+                <div>
+                  <label className="form-label">Available Configurations (comma-separated)</label>
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="e.g. Banquet, Theatre, Classroom, Boardroom"
+                    value={currentUnit.configurations || ''}
+                    onChange={(e) => handleUpdateUnit(activeUnitIndex, 'configurations', e.target.value)}
+                  />
+                </div>
+              )}
+            </div>
+
             {/* Row 1: Identification */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
               <div>

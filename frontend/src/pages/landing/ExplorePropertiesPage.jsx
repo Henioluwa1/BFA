@@ -158,7 +158,16 @@ export default function ExplorePropertiesPage() {
     return base;
   }, [properties]);
 
+  const isEventProperty = (p) => {
+    const cat = String(p?.category || '').toUpperCase();
+    return ['EVENT_CENTRE', 'EVENT_VENUE', 'CONFERENCE_CENTRE', 'MEETING_FACILITY'].includes(cat) ||
+      (Number(p?.facility_count || 0) > 0 && Number(p?.total_units || 0) === 0);
+  };
+
   const filteredProperties = properties.filter((p) => {
+    if (activeFacilityFilter === 'SERVICED_APARTMENTS' && isEventProperty(p)) return false;
+    if (activeFacilityFilter === 'EVENT_CENTRES' && !['EVENT_CENTRE', 'EVENT_VENUE'].includes(String(p?.category || '').toUpperCase())) return false;
+    if (activeFacilityFilter === 'CONFERENCE_MEETING' && !['CONFERENCE_CENTRE', 'MEETING_FACILITY', 'EVENT_CENTRE'].includes(String(p?.category || '').toUpperCase())) return false;
     if (selectedLocation !== 'ALL') {
       const addr = `${p.address || ''} ${p.city || ''} ${p.district || ''} ${p.state || ''}`.toLowerCase();
       if (!addr.includes(selectedLocation.toLowerCase())) return false;
@@ -223,8 +232,39 @@ export default function ExplorePropertiesPage() {
       <header className="bfa-explore-hero">
         <div className="bfa-explore-hero-inner">
           <h1 className="bfa-explore-hero-title">
-            Explore Serviced Residences &amp; Private Properties
+            BFA Properties &amp; Facilities
           </h1>
+          <p className="bfa-explore-hero-subtitle" style={{ color: '#cbd5e1', marginTop: '0.5rem', marginBottom: '1.25rem', fontSize: '1rem' }}>
+            Discover serviced residences, event venues and professional meeting facilities across BFA.
+          </p>
+
+          {/* Classification Filter Pills */}
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+            {[
+              { key: 'ALL', label: 'All Properties' },
+              { key: 'SERVICED_APARTMENTS', label: 'Serviced Apartments' },
+              { key: 'EVENT_CENTRES', label: 'Event Centres' },
+              { key: 'CONFERENCE_MEETING', label: 'Conference & Meeting Facilities' },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveFacilityFilter(tab.key)}
+                style={{
+                  padding: '0.45rem 0.95rem',
+                  borderRadius: '999px',
+                  border: activeFacilityFilter === tab.key ? '1px solid #d4af37' : '1px solid rgba(255,255,255,0.2)',
+                  background: activeFacilityFilter === tab.key ? 'rgba(212,175,55,0.18)' : 'rgba(15,23,42,0.55)',
+                  color: activeFacilityFilter === tab.key ? '#fde68a' : '#e2e8f0',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
           {/* Real-Time Search Bar */}
           <div className="bfa-explore-search-wrapper">
@@ -330,6 +370,9 @@ export default function ExplorePropertiesPage() {
               const availNum = rawAvail !== null && rawAvail !== undefined && rawAvail !== '' ? Number(rawAvail) : null;
               const hasAvailabilityData = availNum !== null && !isNaN(availNum);
 
+              const isEventProp = isEventProperty(prop);
+              const facCount = Number(prop.facility_count || 0);
+
               return (
                 <article key={prop.id} className="bfa-property-card-wrapper">
                   <BfaCard variant="default" elevation="sm" interactive className="bfa-property-card">
@@ -358,9 +401,13 @@ export default function ExplorePropertiesPage() {
                       )}
                       <div className="bfa-property-card-overlay">
                         <BfaBadge variant="forest" size="sm" icon={<ShieldCheck size={12} />}>
-                          {prop.code || 'BFA'} • Verified Property
+                          {prop.code || 'BFA'} • {isEventProp ? 'Event & Conference Venue' : 'Verified Property'}
                         </BfaBadge>
-                        {hasAvailabilityData && availNum > 0 ? (
+                        {isEventProp ? (
+                          <BfaBadge variant="success" size="sm">
+                            ✓ {facCount > 0 ? `${facCount} ${facCount === 1 ? 'Facility' : 'Facilities'} Configured` : 'Event Venue'}
+                          </BfaBadge>
+                        ) : hasAvailabilityData && availNum > 0 ? (
                           <BfaBadge variant="success" size="sm">
                             ✓ {availNum} {availNum === 1 ? 'Apartment' : 'Apartments'} Ready
                           </BfaBadge>
@@ -370,7 +417,7 @@ export default function ExplorePropertiesPage() {
                           </BfaBadge>
                         )}
                       </div>
-                      <span className="bfa-card-vis-pill">Architectural Visualization</span>
+                      <span className="bfa-card-vis-pill">{isEventProp ? 'Event & Conference Venue' : 'Architectural Visualization'}</span>
                     </div>
 
                     {/* Content Body */}
@@ -378,12 +425,14 @@ export default function ExplorePropertiesPage() {
                       <div className="bfa-property-card-topline">
                         <span className="bfa-property-card-location">
                           <MapPin size={13} aria-hidden="true" />
-                          {prop.address || 'Akure, Ondo State'}
+                          {prop.city && prop.state ? `${prop.city}, ${prop.state}` : (prop.address || 'Akure, Ondo State')}
                         </span>
-                        <div className="bfa-property-card-checkin">
-                          <Clock size={12} aria-hidden="true" />
-                          <span>Check-in: {prop.check_in_time || '14:00'}</span>
-                        </div>
+                        {!isEventProp && (
+                          <div className="bfa-property-card-checkin">
+                            <Clock size={12} aria-hidden="true" />
+                            <span>Check-in: {prop.check_in_time || '14:00'}</span>
+                          </div>
+                        )}
                       </div>
 
                       <h2 className="bfa-property-card-title">{prop.name}</h2>
@@ -412,7 +461,14 @@ export default function ExplorePropertiesPage() {
                       {/* Card Bottom: Pricing & Actions */}
                       <div className="bfa-property-card-footer">
                         <div className="bfa-property-card-price">
-                          {prop.cheapestAvailableRate != null ? (
+                          {isEventProp ? (
+                            <>
+                              <span className="bfa-price-caption">EVENT &amp; CONFERENCE VENUE</span>
+                              <span className="bfa-price-notice">
+                                {facCount > 0 ? `${facCount} ${facCount === 1 ? 'facility' : 'facilities'} available for booking` : 'Inquire for event & hall bookings'}
+                              </span>
+                            </>
+                          ) : prop.cheapestAvailableRate != null ? (
                             <>
                               <span className="bfa-price-caption">AVAILABLE FROM</span>
                               <span className="bfa-price-figure">

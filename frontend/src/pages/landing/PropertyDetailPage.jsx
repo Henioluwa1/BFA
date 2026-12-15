@@ -335,6 +335,11 @@ export default function PropertyDetailPage() {
 
   const heroPhoto = resolveMediaUrl(property?.main_photo || property?.primary_photo_url) || galleryItems[0]?.image || '';
 
+  const facilities = detailData?.facilities || [];
+  const isEventProperty = ['EVENT_CENTRE', 'EVENT_VENUE', 'CONFERENCE_CENTRE', 'MEETING_FACILITY'].includes(
+    String(property?.category || '').toUpperCase()
+  ) || (facilities.length > 0 && units.length === 0);
+
   // Calculate cheapest currently available rate
   const availableUnits = units.filter((u) => u.status === 'AVAILABLE');
   const cheapestAvailableRate = availableUnits.length > 0
@@ -568,67 +573,119 @@ export default function PropertyDetailPage() {
 
                 {/* Property Quick Metrics */}
                 <div className="bfa-property-quick-metrics">
-                  <div className="bfa-metric-box">
-                    <span className="bfa-metric-box-val">
-                      {formatNaira(
-                        cheapestAvailableRate != null
-                          ? cheapestAvailableRate
-                          : property.starting_rate
-                          ? parseFloat(property.starting_rate)
-                          : roomTypes.length > 0
-                          ? Math.min(...roomTypes.map((r) => r.startingRate))
-                          : 160000
-                      )}
-                    </span>
-                    <span className="bfa-metric-box-lbl">
-                      {cheapestAvailableRate != null ? 'Available From / Night' : 'Starting Rate / Night'}
-                    </span>
-                  </div>
-                  <div className="bfa-metric-box">
-                    <span className="bfa-metric-box-val">{units.length} Units</span>
-                    <span className="bfa-metric-box-lbl">Configured Residences</span>
-                  </div>
-                  <div className="bfa-metric-box">
-                    <span className="bfa-metric-box-val">
-                      {units.filter((u) => u.status === 'AVAILABLE').length} of {units.length}
-                    </span>
-                    <span className="bfa-metric-box-lbl">Suites Available Now</span>
-                  </div>
-                  <div className="bfa-metric-box">
-                    <span className="bfa-metric-box-val">100% 24/7</span>
-                    <span className="bfa-metric-box-lbl">Dual-Grid Solar Hybrid Power</span>
-                  </div>
+                  {isEventProperty ? (
+                    <>
+                      <div className="bfa-metric-box">
+                        <span className="bfa-metric-box-val">Event &amp; Conference</span>
+                        <span className="bfa-metric-box-lbl">Venue Classification</span>
+                      </div>
+                      <div className="bfa-metric-box">
+                        <span className="bfa-metric-box-val">{facilities.length} {facilities.length === 1 ? 'Facility' : 'Facilities'}</span>
+                        <span className="bfa-metric-box-lbl">Configured Event Spaces</span>
+                      </div>
+                      <div className="bfa-metric-box">
+                        <span className="bfa-metric-box-val">
+                          {facilities.filter((f) => f.status === 'AVAILABLE').length} of {facilities.length}
+                        </span>
+                        <span className="bfa-metric-box-lbl">Facilities Available Now</span>
+                      </div>
+                      <div className="bfa-metric-box">
+                        <span className="bfa-metric-box-val">100% 24/7</span>
+                        <span className="bfa-metric-box-lbl">Dual-Grid Solar Hybrid Power</span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="bfa-metric-box">
+                        <span className="bfa-metric-box-val">
+                          {formatNaira(
+                            cheapestAvailableRate != null
+                              ? cheapestAvailableRate
+                              : property.starting_rate
+                              ? parseFloat(property.starting_rate)
+                              : roomTypes.length > 0
+                              ? Math.min(...roomTypes.map((r) => r.startingRate))
+                              : 160000
+                          )}
+                        </span>
+                        <span className="bfa-metric-box-lbl">
+                          {cheapestAvailableRate != null ? 'Available From / Night' : 'Starting Rate / Night'}
+                        </span>
+                      </div>
+                      <div className="bfa-metric-box">
+                        <span className="bfa-metric-box-val">{units.length} Units</span>
+                        <span className="bfa-metric-box-lbl">Configured Residences</span>
+                      </div>
+                      <div className="bfa-metric-box">
+                        <span className="bfa-metric-box-val">
+                          {units.filter((u) => u.status === 'AVAILABLE').length} of {units.length}
+                        </span>
+                        <span className="bfa-metric-box-lbl">Suites Available Now</span>
+                      </div>
+                      <div className="bfa-metric-box">
+                        <span className="bfa-metric-box-val">100% 24/7</span>
+                        <span className="bfa-metric-box-lbl">Dual-Grid Solar Hybrid Power</span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Hero CTAs */}
                 <div className="bfa-property-hero-actions">
-                  <button
-                    type="button"
-                    className="bfa-hero-primary-btn"
-                    onClick={(e) => scrollToSection(e, 'room-types-section')}
-                  >
-                    <span>Explore Suites & Apartments ({units.length})</span>
-                    <ChevronDown size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="bfa-hero-secondary-btn"
-                    onClick={(e) => scrollToSection(e, 'gallery-section')}
-                  >
-                    <Eye size={16} />
-                    <span>View Photo Gallery</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="bfa-hero-secondary-btn"
-                    onClick={() => {
-                      const availUnit = units.find((u) => u.status === 'AVAILABLE') || units[0];
-                      handleOpenBookingModalForUnit(availUnit);
-                    }}
-                  >
-                    <Calendar size={16} />
-                    <span>Book a Suite Directly</span>
-                  </button>
+                  {isEventProperty ? (
+                    <>
+                      <button
+                        type="button"
+                        className="bfa-hero-primary-btn"
+                        onClick={(e) => scrollToSection(e, 'event-facilities-section')}
+                      >
+                        <span>Explore Event Facilities ({facilities.length})</span>
+                        <ChevronDown size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="bfa-hero-secondary-btn"
+                        onClick={(e) => scrollToSection(e, 'gallery-section')}
+                      >
+                        <Eye size={16} />
+                        <span>View Photo Gallery</span>
+                      </button>
+                      <Link to="/contact" className="bfa-hero-secondary-btn" style={{ textDecoration: 'none' }}>
+                        <Calendar size={16} />
+                        <span>Request Event Booking</span>
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="bfa-hero-primary-btn"
+                        onClick={(e) => scrollToSection(e, 'room-types-section')}
+                      >
+                        <span>Explore Suites & Apartments ({units.length})</span>
+                        <ChevronDown size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="bfa-hero-secondary-btn"
+                        onClick={(e) => scrollToSection(e, 'gallery-section')}
+                      >
+                        <Eye size={16} />
+                        <span>View Photo Gallery</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="bfa-hero-secondary-btn"
+                        onClick={() => {
+                          const availUnit = units.find((u) => u.status === 'AVAILABLE') || units[0];
+                          handleOpenBookingModalForUnit(availUnit);
+                        }}
+                      >
+                        <Calendar size={16} />
+                        <span>Book a Suite Directly</span>
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </section>
@@ -877,7 +934,86 @@ export default function PropertyDetailPage() {
               </section>
             )}
 
+            {/* Event Facilities Section (Dynamic for Event Centres & Meeting Venues) */}
+            {(isEventProperty || facilities.length > 0) && (
+              <section id="event-facilities-section" className="bfa-property-section-wrap" style={{ marginTop: '2rem' }}>
+                <div className="bfa-property-card-container">
+                  <div className="bfa-section-header-compact">
+                    <div>
+                      <h2 className="bfa-section-title">Event &amp; Conference Facilities</h2>
+                      <p className="bfa-section-sub">
+                        Explore individual halls and meeting spaces configured for {property.name}.
+                      </p>
+                    </div>
+                  </div>
+                  {facilities.length === 0 ? (
+                    <div className="bfa-empty-roomtypes-state">
+                      <Building2 size={36} color="#64748b" style={{ margin: '0 auto 0.5rem' }} />
+                      <h3 style={{ margin: '0.5rem 0', color: '#0f172a' }}>No Event Facilities Published Yet</h3>
+                      <p style={{ color: '#64748b', fontSize: '0.85rem', margin: 0 }}>
+                        No event facilities have been published for this venue yet. Please contact our events desk for availability.
+                      </p>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.25rem' }}>
+                      {facilities.map((fac) => {
+                        const facPhoto = resolveMediaUrl(fac.main_photo || fac.photos?.[0]?.file_url);
+                        const configs = Array.isArray(fac.configurations) ? fac.configurations : [];
+                        const facAmenities = Array.isArray(fac.apartment_amenities) ? fac.apartment_amenities : [];
+                        const rateNum = parseFloat(fac.rate_per_night);
+                        return (
+                          <article key={fac.id} className="bfa-card" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                            <div>
+                              {facPhoto ? (
+                                <img src={facPhoto} alt={fac.unit_name} style={{ width: '100%', height: '200px', objectFit: 'cover' }} loading="lazy" />
+                              ) : (
+                                <div style={{ width: '100%', height: '160px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #0b1b15 0%, #163329 100%)', color: '#d4af37' }}>
+                                  <Building2 size={36} />
+                                </div>
+                              )}
+                              <div style={{ padding: '1.25rem' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#d4af37', textTransform: 'uppercase' }}>
+                                    {String(fac.unit_classification || 'EVENT_FACILITY').replace(/_/g, ' ')}
+                                  </span>
+                                  <span style={{ fontSize: '0.75rem', fontWeight: 600, color: fac.status === 'AVAILABLE' ? '#34d399' : '#f87171' }}>
+                                    {fac.status || 'AVAILABLE'}
+                                  </span>
+                                </div>
+                                <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.15rem' }}>{fac.unit_name}</h3>
+                                <p style={{ margin: '0 0 0.75rem', fontSize: '0.9rem', color: '#cbd5e1' }}>
+                                  {fac.description || 'Configurable event and conference facility.'}
+                                </p>
+                                <div style={{ fontSize: '0.85rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                                  {fac.capacity ? <span><strong>Capacity:</strong> Up to {fac.capacity} guests</span> : null}
+                                  {configs.length > 0 ? <span><strong>Configurations:</strong> {configs.join(', ')}</span> : null}
+                                  {!isNaN(rateNum) && rateNum > 0 ? <span><strong>Starting Rate:</strong> {formatNaira(rateNum)}</span> : null}
+                                </div>
+                                {facAmenities.length > 0 && (
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.75rem' }}>
+                                    {facAmenities.map((a, idx) => (
+                                      <span key={idx} className="bfa-amenity-chip">{a.name}</span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <div style={{ padding: '0 1.25rem 1.25rem' }}>
+                              <Link to="/contact" className="bfa-hero-primary-btn" style={{ display: 'inline-flex', width: '100%', justifyContent: 'center', textDecoration: 'none' }}>
+                                <span>Inquire / Book Facility</span>
+                              </Link>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
             {/* 6. Suites & Apartments Showcase with Guided Internal Spaces Tour */}
+            {(!isEventProperty || units.length > 0) && (
             <section className="bfa-property-section-wrap" id="room-types-section">
               <div className="bfa-property-card-container">
                 <div className="bfa-section-header-compact">
@@ -978,6 +1114,7 @@ export default function PropertyDetailPage() {
                 )}
               </div>
             </section>
+            )}
           </>
         )}
       </main>
