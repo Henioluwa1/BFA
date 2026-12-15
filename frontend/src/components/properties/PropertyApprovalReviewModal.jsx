@@ -40,8 +40,9 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
   const userRole = (user?.role || '').toUpperCase();
   const isOwner = userRole === 'OWNER';
   const isOperationsManager = userRole === 'OPERATIONS_MANAGER';
-  const canReview = isOperationsManager || isOwner;
-  const canRequestChanges = userRole === 'ADMIN';
+  const isAdmin = userRole === 'ADMIN';
+  const canReview = isOperationsManager || isOwner || isAdmin;
+  const canRequestChanges = canReview;
   const canPublish = ['ADMIN', 'OWNER', 'OPERATIONS_MANAGER'].includes(userRole);
   const canResubmit = userRole === 'MANAGER' && ['CHANGES_REQUESTED', 'REJECTED'].includes(submission?.status);
 
@@ -74,8 +75,9 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
   if (!property) return null;
 
   const isSubmitter = submission && parseInt(submission.submitted_by_id, 10) === parseInt(user?.id, 10);
+  const adminComplete = ['APPROVED', 'SKIPPED'].includes(submission?.admin_review_status);
   const isFullyApproved = ['APPROVED', 'FULLY_APPROVED'].includes(submission?.status) ||
-    (submission?.owner_review_status === 'APPROVED' && submission?.ops_review_status === 'APPROVED');
+    (submission?.owner_review_status === 'APPROVED' && submission?.ops_review_status === 'APPROVED' && adminComplete);
   const isPublished = ['ACTIVE', 'PUBLISHED'].includes(property.status) && ['APPROVED', 'PUBLISHED'].includes(property.approval_status) && !property.is_archived;
 
   // Handle Review Action (APPROVED, CHANGES_REQUESTED, REJECTED)
@@ -263,7 +265,7 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <span style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
-                  1. System Admin Approval
+                  2. System Admin Approval (when an active Admin exists)
                 </span>
                 <Badge
                   variant={
@@ -300,7 +302,7 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <span style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
-                  2. Business Owner Approval
+                  1. Business Owner Approval
                 </span>
                 <Badge
                   variant={
@@ -373,7 +375,7 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <UserCheck size={18} style={{ color: '#d4af37' }} />
                 <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  {canRequestChanges ? 'Administrator Correction Request' : `Submit Your ${isOwner ? 'Owner' : 'Operations Manager'} Review Decision`}
+                  {`Submit Your ${isAdmin ? 'Administrator' : isOwner ? 'Owner' : 'Operations Manager'} Review Decision`}
                 </span>
               </div>
 
@@ -426,7 +428,7 @@ export default function PropertyApprovalReviewModal({ isOpen, onClose, property,
                   loading={actionLoading}
                   style={{ background: '#10b981', borderColor: '#10b981', fontWeight: 700 }}
                 >
-                  <CheckCircle size={14} style={{ marginRight: '4px' }} /> Grant {isOwner ? 'Owner' : 'Operations Manager'} Approval
+                  <CheckCircle size={14} style={{ marginRight: '4px' }} /> Grant {isAdmin ? 'Administrator' : isOwner ? 'Owner' : 'Operations Manager'} Approval
                 </Button>}
               </div>
             </div>

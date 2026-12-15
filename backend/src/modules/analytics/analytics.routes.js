@@ -16,6 +16,7 @@ router.get('/operations', requireRoles('SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER
 const mgmt28 = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER'];
 router.get('/stage28/executive', requireRoles(...mgmt28), AnalyticsController.getExecutive);
 router.get('/stage28/properties', requireRoles(...mgmt28), AnalyticsController.getPropertyComparison);
+router.get('/stage28/property-performance-candles', requireRoles(...mgmt28), AnalyticsController.getPropertyPerformanceCandles);
 router.get('/stage28/housekeeping', requireRoles(...mgmt28), AnalyticsController.getHousekeeping);
 router.get('/stage28/maintenance', requireRoles(...mgmt28), AnalyticsController.getMaintenance);
 router.get('/stage28/workforce', requireRoles(...mgmt28), AnalyticsController.getWorkforce);

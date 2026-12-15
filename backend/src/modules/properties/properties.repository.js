@@ -1,6 +1,17 @@
 const pool = require('../../db/pool');
 
 class PropertiesRepository {
+  static withPrimaryPhotoPreview(row, allowPreview = false) {
+    if (!row) return row;
+    const { primary_photo_data: photoData, primary_photo_mime: photoMime, ...safeRow } = row;
+    if (!allowPreview || !photoData) return safeRow;
+    const buffer = Buffer.isBuffer(photoData) ? photoData : Buffer.from(photoData);
+    return {
+      ...safeRow,
+      primary_photo_preview_url: `data:${photoMime || 'image/jpeg'};base64,${buffer.toString('base64')}`,
+    };
+  }
+
   /**
    * Find all properties with real-time unit & reservation statistics
    */
@@ -8,6 +19,8 @@ class PropertiesRepository {
     let sql = `
       SELECT p.*,
              (SELECT m.file_url FROM media_assets m WHERE m.entity_type = 'PROPERTY' AND m.entity_id = p.id ORDER BY m.is_primary DESC, m.display_order ASC, m.id ASC LIMIT 1) as primary_photo_url,
+             (SELECT m.file_data FROM media_assets m WHERE m.entity_type = 'PROPERTY' AND m.entity_id = p.id ORDER BY m.is_primary DESC, m.display_order ASC, m.id ASC LIMIT 1) as primary_photo_data,
+             (SELECT m.mime_type FROM media_assets m WHERE m.entity_type = 'PROPERTY' AND m.entity_id = p.id ORDER BY m.is_primary DESC, m.display_order ASC, m.id ASC LIMIT 1) as primary_photo_mime,
              (SELECT COUNT(*) FROM event_spaces es WHERE es.property_id = p.id AND es.status = 'ACTIVE') as event_space_count,
              COUNT(DISTINCT a.id) as total_units,
              COUNT(DISTINCT a.id) as unit_count,
@@ -53,7 +66,9 @@ class PropertiesRepository {
     }
 
     sql += ' GROUP BY p.id ORDER BY p.id ASC;';
-    return pool.query(sql, params);
+    const rows = await pool.query(sql, params);
+    const allowPreview = Boolean(user && ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'OPERATIONS_MANAGER', 'MANAGER', 'RECEPTIONIST', 'STAFF'].includes(String(user.role || '').toUpperCase()));
+    return rows.map((row) => this.withPrimaryPhotoPreview(row, allowPreview));
   }
 
   /**
@@ -63,6 +78,8 @@ class PropertiesRepository {
     const sql = `
       SELECT p.*,
              (SELECT m.file_url FROM media_assets m WHERE m.entity_type = 'PROPERTY' AND m.entity_id = p.id ORDER BY m.is_primary DESC, m.display_order ASC, m.id ASC LIMIT 1) as primary_photo_url,
+             (SELECT m.file_data FROM media_assets m WHERE m.entity_type = 'PROPERTY' AND m.entity_id = p.id ORDER BY m.is_primary DESC, m.display_order ASC, m.id ASC LIMIT 1) as primary_photo_data,
+             (SELECT m.mime_type FROM media_assets m WHERE m.entity_type = 'PROPERTY' AND m.entity_id = p.id ORDER BY m.is_primary DESC, m.display_order ASC, m.id ASC LIMIT 1) as primary_photo_mime,
              (SELECT COUNT(*) FROM event_spaces es WHERE es.property_id = p.id AND es.status = 'ACTIVE') as event_space_count,
              COUNT(DISTINCT a.id) as total_units,
              COUNT(DISTINCT a.id) as unit_count,
@@ -79,7 +96,7 @@ class PropertiesRepository {
       GROUP BY p.id;
     `;
     const rows = await pool.query(sql, [id]);
-    return rows[0] || null;
+    return this.withPrimaryPhotoPreview(rows[0] || null);
   }
 
   /**

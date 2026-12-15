@@ -14,6 +14,7 @@ import { FileText, Download, CheckCircle2, XCircle, AlertTriangle, Send, Buildin
 const STATUS_BADGE = {
   DRAFT: 'neutral',
   PENDING_OWNER_APPROVAL: 'warning',
+  PENDING_ADMIN_APPROVAL: 'warning',
   PENDING_OPS_APPROVAL: 'info',
   CHANGES_REQUESTED: 'warning',
   REJECTED: 'danger',
@@ -179,8 +180,15 @@ export default function ApprovalsPage() {
     sub.ops_review_status !== 'APPROVED' &&
     !['PUBLISHED', 'REJECTED'].includes(sub.status);
 
+  const canActAsAdmin = (sub) =>
+    userRole === 'ADMIN' &&
+    String(sub.submitted_by_id) !== String(user?.id) &&
+    sub.owner_review_status === 'APPROVED' &&
+    sub.admin_review_status !== 'APPROVED' &&
+    !['PUBLISHED', 'REJECTED'].includes(sub.status);
+
   const canRejectOrRequest = (sub) =>
-    ['OWNER', 'OPERATIONS_MANAGER'].includes(userRole) &&
+    ['OWNER', 'ADMIN', 'OPERATIONS_MANAGER'].includes(userRole) &&
     String(sub.submitted_by_id) !== String(user?.id) &&
     !['PUBLISHED', 'REJECTED'].includes(sub.status);
 
@@ -190,7 +198,7 @@ export default function ApprovalsPage() {
         <div>
           <h1 className="page-title">Property &amp; Apartment Approvals</h1>
           <p className="page-subtitle">
-            Mandatory two-stage Owner and Operations Manager review before any property, apartment, or price update is published.
+            Owner-first review, conditional active-Administrator review, then Operations Manager review before any property, apartment, or price update is published.
           </p>
         </div>
         <Button variant="secondary" onClick={loadSubmissions} disabled={loading}>
@@ -205,6 +213,7 @@ export default function ApprovalsPage() {
             {[
               { id: 'ALL', label: 'All' },
               { id: 'PENDING_OWNER_APPROVAL', label: 'Pending Owner' },
+              { id: 'PENDING_ADMIN_APPROVAL', label: 'Pending Administrator' },
               { id: 'PENDING_OPS_APPROVAL', label: 'Pending Ops Manager' },
               { id: 'APPROVED', label: 'Approved (Ready to Publish)' },
               { id: 'CHANGES_REQUESTED', label: 'Changes Requested' },
@@ -244,7 +253,7 @@ export default function ApprovalsPage() {
           <Card><div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>No submissions match the selected filters.</div></Card>
         ) : (
           submissions.map((sub) => {
-            const photoUrl = resolveMediaUrl(sub.main_photo_url);
+            const photoUrl = resolveMediaUrl(sub.main_photo_preview_url || sub.main_photo_url);
             const title = sub.entity_type === 'APARTMENT'
               ? `${sub.property_name} — ${sub.apartment_name || sub.content_snapshot?.unit_name || 'Apartment'} (#${sub.apartment_number || sub.content_snapshot?.unit_number || ''})`
               : sub.property_name;
@@ -281,7 +290,7 @@ export default function ApprovalsPage() {
                     <Button size="sm" variant="secondary" onClick={() => handleDownloadPdf(sub.id, sub.submission_code)}>
                       <Download size={14} /> Download PDF
                     </Button>
-                    {(canActAsOwner(sub) || canActAsOps(sub)) && (
+                    {(canActAsOwner(sub) || canActAsAdmin(sub) || canActAsOps(sub)) && (
                       <Button size="sm" variant="primary" disabled={submitting} onClick={() => handleApprove(sub)}>
                         <CheckCircle2 size={14} /> Approve
                       </Button>
@@ -357,7 +366,7 @@ export default function ApprovalsPage() {
                         <p style={{ margin: '0.2rem 0' }}><strong>Rates:</strong> Hourly {formatNaira(space.hourly_rate)} · Half-day {formatNaira(space.half_day_rate)} · Full-day {formatNaira(space.full_day_rate)}</p>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '0.5rem', marginTop: '0.65rem' }}>
                           {(space.photos || []).map((photo) => (
-                            <img key={photo.id} src={resolveMediaUrl(photo.file_url)} alt={photo.caption || space.name} style={{ width: '100%', height: '82px', objectFit: 'cover', borderRadius: '6px', border: photo.is_primary ? '2px solid #d4af37' : '1px solid rgba(255,255,255,0.12)' }} />
+                            <img key={photo.id} src={photo.preview_url || resolveMediaUrl(photo.file_url)} alt={photo.caption || space.name} style={{ width: '100%', height: '82px', objectFit: 'cover', borderRadius: '6px', border: photo.is_primary ? '2px solid #d4af37' : '1px solid rgba(255,255,255,0.12)' }} />
                           ))}
                         </div>
                       </div>
@@ -384,7 +393,7 @@ export default function ApprovalsPage() {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.75rem' }}>
                 {(docData.media || []).map((m) => (
                   <div key={m.id} style={{ borderRadius: '8px', overflow: 'hidden', border: '1px solid rgba(255,255,255,0.1)' }}>
-                    <img src={resolveMediaUrl(m.file_url)} alt={m.caption} style={{ width: '100%', height: '100px', objectFit: 'cover' }} />
+                    <img src={m.preview_url || resolveMediaUrl(m.file_url)} alt={m.caption} style={{ width: '100%', height: '100px', objectFit: 'cover' }} />
                     <div style={{ padding: '4px 6px', fontSize: '0.72rem', color: '#cbd5e1' }}>{m.is_primary ? '★ ' : ''}{m.caption}</div>
                   </div>
                 ))}

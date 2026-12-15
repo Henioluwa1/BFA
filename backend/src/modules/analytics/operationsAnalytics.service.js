@@ -48,6 +48,9 @@ function resolveDateRange({ preset, fromDate, toDate } = {}) {
     start = new Date(Date.UTC(now.getUTCFullYear(), qMonth, 1));
   } else if (p === 'this_year') {
     start = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
+  } else if (['1d', '1w', '1m', '3m', '6m', '1y'].includes(p)) {
+    const units = { '1d': 1, '1w': 7, '1m': 30, '3m': 90, '6m': 180, '1y': 365 };
+    start = new Date(end.getTime() - (units[p] - 1) * 86400000);
   } else if (fromDate || toDate) {
     start = fromDate ? new Date(`${fromDate}T00:00:00Z`) : new Date(end.getTime() - 30 * 86400000);
     end = toDate ? new Date(`${toDate}T00:00:00Z`) : end;
@@ -235,7 +238,9 @@ class OperationsAnalyticsService {
     const range = resolveDateRange(query);
 
     const propsRes = await pool.query(
-      `SELECT id, name, code FROM properties WHERE 1=1 ${propId ? 'AND id = ?' : ''} ORDER BY name ASC`,
+      `SELECT id, name, code, property_type,
+              (SELECT COUNT(*) FROM event_spaces es WHERE es.property_id = properties.id AND es.status <> 'INACTIVE')::int AS event_space_count
+       FROM properties WHERE 1=1 ${propId ? 'AND id = ?' : ''} ORDER BY name ASC`,
       propId ? [propId] : []
     );
     const props = extractRows(propsRes);
@@ -329,6 +334,8 @@ class OperationsAnalyticsService {
           propertyId: p.id,
           propertyName: p.name,
           propertyCode: p.code,
+          propertyType: p.property_type,
+          eventSpaceCount: Number(p.event_space_count || 0),
           totalUnits,
           occupiedUnits: occupied,
           readyUnits: ready,
@@ -359,6 +366,69 @@ class OperationsAnalyticsService {
           openWorkOrders: Number(mMaint.get(Number(p.id))?.open_work_orders || 0),
         };
       }),
+    };
+  }
+
+  static async getPropertyPerformanceCandles(query, user) {
+    const role = this.enforceRole(user, MANAGEMENT_ROLES, 'view property performance history');
+    const propId = this.resolveAuthorizedPropertyId(user, query.propertyId);
+    if (!propId) throw new ValidationError('Select one authorized property to view performance history.');
+    const range = resolveDateRange(query);
+    const propertyRows = extractRows(await pool.query(
+      'SELECT id, name, property_type FROM properties WHERE id = ? LIMIT 1', [propId]
+    ));
+    if (!propertyRows.length) return { period: range, candles: [], hasMeaningfulHistory: false, metric: null };
+    const property = propertyRows[0];
+    const isEventVenue = String(property.property_type || '').toUpperCase() === 'EVENT_VENUE';
+    const sourceRows = isEventVenue
+      ? extractRows(await pool.query(
+          `SELECT event_date AS bucket, COUNT(*)::int AS value
+           FROM event_bookings
+           WHERE property_id = ? AND event_date BETWEEN ? AND ?
+             AND status NOT IN ('CANCELLED', 'REJECTED')
+           GROUP BY event_date ORDER BY event_date ASC`,
+          [propId, range.fromDate, range.toDate]
+        ))
+      : extractRows(await pool.query(
+          `SELECT check_in_date AS bucket, COUNT(*)::int AS value
+           FROM reservations
+           WHERE property_id = ? AND check_in_date BETWEEN ? AND ?
+             AND status NOT IN ('CANCELLED', 'REJECTED')
+           GROUP BY check_in_date ORDER BY check_in_date ASC`,
+          [propId, range.fromDate, range.toDate]
+        ));
+
+    const spanDays = Math.max(1, Math.round((new Date(`${range.toDate}T00:00:00Z`) - new Date(`${range.fromDate}T00:00:00Z`)) / 86400000) + 1);
+    const bucketDays = spanDays <= 7 ? 1 : spanDays <= 31 ? 7 : spanDays <= 180 ? 30 : 90;
+    const grouped = new Map();
+    for (const row of sourceRows) {
+      const date = new Date(`${String(row.bucket).slice(0, 10)}T00:00:00Z`);
+      const day = Math.floor((date - new Date(`${range.fromDate}T00:00:00Z`)) / 86400000);
+      const bucketIndex = Math.floor(Math.max(0, day) / bucketDays);
+      const key = `${bucketIndex}`;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push({ date: String(row.bucket).slice(0, 10), value: Number(row.value || 0) });
+    }
+    const candles = [...grouped.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([index, values]) => {
+      values.sort((a, b) => a.date.localeCompare(b.date));
+      const nums = values.map((item) => item.value);
+      return {
+        date: values[0].date,
+        label: `${values[0].date} → ${values[values.length - 1].date}`,
+        open: nums[0], high: Math.max(...nums), low: Math.min(...nums), close: nums[nums.length - 1],
+        records: values.length,
+      };
+    });
+    return {
+      period: range,
+      propertyId: propId,
+      propertyName: property.name,
+      propertyType: property.property_type,
+      metric: isEventVenue ? 'event_booking_activity' : 'reservation_activity',
+      candles,
+      hasMeaningfulHistory: candles.length > 0,
+      insufficientHistoryMessage: candles.length ? null : 'No historical booking records exist for this property and period yet.',
+      financialAccess: FINANCIAL_MANAGEMENT_ROLES.includes(role),
     };
   }
 

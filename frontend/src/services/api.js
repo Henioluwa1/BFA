@@ -15,6 +15,12 @@ export function resolveMediaUrl(url) {
     const origin = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
     return `${origin}${url}`;
   }
+  // Older persisted assets use /uploads/... URLs. When the frontend and API
+  // are hosted separately, resolve those URLs against the API origin too.
+  if (API_BASE_URL.startsWith('http') && url.startsWith('/uploads')) {
+    const origin = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
+    return `${origin}${url}`;
+  }
   return url;
 }
 
@@ -678,6 +684,7 @@ export const analyticsService = {
   // Stage 2.8 Consolidated Operations Intelligence
   getExecutive: (params) => api.get('/analytics/stage28/executive', { params }),
   getPropertyComparison: (params) => api.get('/analytics/stage28/properties', { params }),
+  getPropertyPerformanceCandles: (params) => api.get('/analytics/stage28/property-performance-candles', { params }),
   getHousekeeping: (params) => api.get('/analytics/stage28/housekeeping', { params }),
   getMaintenance: (params) => api.get('/analytics/stage28/maintenance', { params }),
   getWorkforce: (params) => api.get('/analytics/stage28/workforce', { params }),

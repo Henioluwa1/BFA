@@ -3,6 +3,12 @@ const SubmissionPdfService = require('./submissionPdf.service');
 const ApiResponse = require('../../utils/apiResponse');
 
 class PropertySubmissionsController {
+  static toPreviewUrl(asset) {
+    if (!asset?.file_data) return null;
+    const buffer = Buffer.isBuffer(asset.file_data) ? asset.file_data : Buffer.from(asset.file_data);
+    return `data:${asset.mime_type || 'image/jpeg'};base64,${buffer.toString('base64')}`;
+  }
+
   static async create(req, res, next) {
     try {
       const { propertyId, submissionType, contentSnapshot, mediaAssetIds } = req.body;
@@ -105,10 +111,20 @@ class PropertySubmissionsController {
   static async getDocument(req, res, next) {
     try {
       const data = await SubmissionPdfService.buildDocumentData(parseInt(req.params.id, 10), req.user);
-      const scrubbedMedia = (data.media || []).map(({ file_data, ...rest }) => rest);
+      const scrubbedMedia = (data.media || []).map((asset) => {
+        const { file_data, ...rest } = asset;
+        return { ...rest, preview_url: PropertySubmissionsController.toPreviewUrl(asset) };
+      });
+      const eventSpaces = (data.event_spaces || []).map((space) => ({
+        ...space,
+        photos: (space.photos || []).map((asset) => ({
+          ...asset,
+          preview_url: PropertySubmissionsController.toPreviewUrl(asset),
+        })),
+      }));
       return ApiResponse.success(res, {
         message: 'Submission document retrieved.',
-        data: { ...data, media: scrubbedMedia },
+        data: { ...data, media: scrubbedMedia, event_spaces: eventSpaces },
       });
     } catch (err) {
       next(err);

@@ -69,6 +69,9 @@ class AnalyticsController {
   static async getPropertyComparison(req, res, next) {
     try { res.status(200).json({ success: true, data: await OperationsAnalyticsService.getPropertyComparison(req.query, req.user) }); } catch (e) { next(e); }
   }
+  static async getPropertyPerformanceCandles(req, res, next) {
+    try { res.status(200).json({ success: true, data: await OperationsAnalyticsService.getPropertyPerformanceCandles(req.query, req.user) }); } catch (e) { next(e); }
+  }
   static async getHousekeeping(req, res, next) {
     try { res.status(200).json({ success: true, data: await OperationsAnalyticsService.getHousekeepingAnalytics(req.query, req.user) }); } catch (e) { next(e); }
   }

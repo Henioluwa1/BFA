@@ -25,6 +25,13 @@ async function assertSubmissionScope(user, propertyId) {
 }
 
 class PropertySubmissionsService {
+  static async getAdminStageState(conn) {
+    const [rows] = await conn.query(
+      "SELECT id FROM users WHERE role = 'ADMIN' AND status = 'ACTIVE' ORDER BY id ASC LIMIT 1"
+    );
+    return { required: rows.length > 0, reviewerId: rows[0]?.id || null };
+  }
+
   static async assertPropertyOnboardingComplete(conn, propertyId) {
     const [propertyRows] = await conn.query('SELECT amenities, property_type FROM properties WHERE id = ? LIMIT 1', [propertyId]);
     if (!propertyRows.length) throw new NotFoundError(`Property #${propertyId} does not exist.`);
@@ -62,7 +69,7 @@ class PropertySubmissionsService {
       `SELECT id FROM property_submissions
        WHERE property_id = ? AND entity_type = 'PROPERTY'
          AND submission_type = 'NEW_PROPERTY'
-         AND status IN ('PENDING_OWNER_APPROVAL', 'PENDING_OPS_APPROVAL', 'SUBMITTED', 'IN_REVIEW')
+         AND status IN ('PENDING_OWNER_APPROVAL', 'PENDING_ADMIN_APPROVAL', 'PENDING_OPS_APPROVAL', 'SUBMITTED', 'IN_REVIEW')
        ORDER BY id DESC LIMIT 1`,
       [propertyId]
     );
@@ -117,8 +124,13 @@ class PropertySubmissionsService {
     const ownerReviewerPredicate = `u.role = 'OWNER'`;
     if (eventType === 'PROPERTY_SUBMITTED_FOR_APPROVAL' || eventType === 'APARTMENT_SUBMITTED_FOR_APPROVAL') {
       await addRecipients(ownerReviewerPredicate, []);
+      await addRecipients("role = 'ADMIN'", []);
       await addRecipients(`role = 'OPERATIONS_MANAGER' AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
     } else if (eventType === 'PROPERTY_APPROVED_BY_OWNER' || eventType === 'APARTMENT_APPROVED_BY_OWNER') {
+      const [adminRows] = await pool.query("SELECT id FROM users WHERE role = 'ADMIN' AND status = 'ACTIVE' LIMIT 1");
+      if (adminRows.length) await addRecipients("role = 'ADMIN'", []);
+      else await addRecipients(`role = 'OPERATIONS_MANAGER' AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
+    } else if (eventType.endsWith('_APPROVED_BY_ADMIN')) {
       await addRecipients(`role = 'OPERATIONS_MANAGER' AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
     } else if (eventType.endsWith('_APPROVED_BY_OPERATIONS_MANAGER')) {
       await addRecipients(`role IN ('OWNER', 'ADMIN') AND ${assignedReviewerPredicate}`, [submission.property_id, submission.property_id]);
@@ -133,7 +145,9 @@ class PropertySubmissionsService {
       : eventType === 'APARTMENT_SUBMITTED_FOR_APPROVAL'
         ? 'NEW APARTMENT APPROVAL NEEDED — REVIEW BEFORE PUBLISHING'
         : eventType.endsWith('_APPROVED_BY_OWNER')
-          ? `${isApartment ? 'APARTMENT' : 'PROPERTY'} APPROVAL REQUIRED — OPERATIONS REVIEW`
+          ? `${isApartment ? 'APARTMENT' : 'PROPERTY'} APPROVAL REQUIRED — ${eventType.includes('ADMIN') ? 'ADMIN' : 'OPERATIONS'} REVIEW`
+          : eventType.endsWith('_APPROVED_BY_ADMIN')
+            ? `${isApartment ? 'APARTMENT' : 'PROPERTY'} APPROVAL REQUIRED — OPERATIONS REVIEW`
           : eventType.endsWith('_APPROVED_BY_OPERATIONS_MANAGER')
             ? `${isApartment ? 'APARTMENT' : 'PROPERTY'} APPROVED — AWAITING PUBLICATION`
             : eventType.endsWith('_REJECTED')
@@ -178,7 +192,8 @@ class PropertySubmissionsService {
       },
       eventType: eventType === 'PROPERTY_SUBMITTED_FOR_APPROVAL' || eventType === 'APARTMENT_SUBMITTED_FOR_APPROVAL'
         ? 'SUBMITTED'
-        : eventType.endsWith('_APPROVED_BY_OWNER') ? 'PENDING_OPS_APPROVAL'
+        : eventType.endsWith('_APPROVED_BY_OWNER') ? 'PENDING_ADMIN_APPROVAL'
+          : eventType.endsWith('_APPROVED_BY_ADMIN') ? 'PENDING_OPS_APPROVAL'
           : eventType.endsWith('_APPROVED_BY_OPERATIONS_MANAGER') ? 'APPROVED'
             : eventType.endsWith('_PUBLISHED') ? 'PUBLISHED'
               : eventType.endsWith('_CHANGES_REQUESTED') ? 'CHANGES_REQUESTED' : 'REJECTED',
@@ -252,8 +267,9 @@ class PropertySubmissionsService {
           submission_code, property_id, apartment_id, entity_type, version_number, document_version,
           submission_type, status, content_snapshot, submitted_by_id, submitted_at,
           admin_review_status, owner_review_status, ops_review_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING_OWNER_APPROVAL', ?, ?, NOW(), 'PENDING', 'PENDING', 'PENDING')`,
-        [submissionCode, propertyId, apartmentId || null, resolvedEntityType, versionNumber, versionNumber, submissionType, snapshotJson, user.id]
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING_OWNER_APPROVAL', ?, ?, NOW(), ?, 'PENDING', 'PENDING')`,
+        [submissionCode, propertyId, apartmentId || null, resolvedEntityType, versionNumber, versionNumber, submissionType, snapshotJson, user.id,
+          (await this.getAdminStageState(conn)).required ? 'PENDING' : 'SKIPPED']
       );
       const submissionId = result.insertId;
 
@@ -351,6 +367,14 @@ class PropertySubmissionsService {
           (SELECT file_url FROM media_assets WHERE submission_id = s.id ORDER BY is_primary DESC, id ASC LIMIT 1),
           (SELECT file_url FROM media_assets WHERE entity_type = COALESCE(s.entity_type, 'PROPERTY') AND entity_id = COALESCE(s.apartment_id, s.property_id) ORDER BY is_primary DESC, id ASC LIMIT 1)
         ) AS main_photo_url,
+        COALESCE(
+          (SELECT file_data FROM media_assets WHERE submission_id = s.id ORDER BY is_primary DESC, id ASC LIMIT 1),
+          (SELECT file_data FROM media_assets WHERE entity_type = COALESCE(s.entity_type, 'PROPERTY') AND entity_id = COALESCE(s.apartment_id, s.property_id) ORDER BY is_primary DESC, id ASC LIMIT 1)
+        ) AS main_photo_data,
+        COALESCE(
+          (SELECT mime_type FROM media_assets WHERE submission_id = s.id ORDER BY is_primary DESC, id ASC LIMIT 1),
+          (SELECT mime_type FROM media_assets WHERE entity_type = COALESCE(s.entity_type, 'PROPERTY') AND entity_id = COALESCE(s.apartment_id, s.property_id) ORDER BY is_primary DESC, id ASC LIMIT 1)
+        ) AS main_photo_mime,
         (SELECT COUNT(*) FROM property_review_comments c WHERE c.submission_id = s.id) AS comments_count
       FROM property_submissions s
       JOIN properties p ON s.property_id = p.id
@@ -391,12 +415,19 @@ class PropertySubmissionsService {
     sql += ' ORDER BY s.id DESC';
 
     const rows = await pool.query(sql, params);
-    return rows.map((r) => ({
-      ...r,
+    return rows.map((r) => {
+      const { main_photo_data: photoData, main_photo_mime: photoMime, ...safeRow } = r;
+      const preview = photoData
+        ? `data:${photoMime || 'image/jpeg'};base64,${(Buffer.isBuffer(photoData) ? photoData : Buffer.from(photoData)).toString('base64')}`
+        : null;
+      return {
+      ...safeRow,
+      main_photo_preview_url: preview,
       content_snapshot: typeof r.content_snapshot === 'string'
         ? (() => { try { return JSON.parse(r.content_snapshot || '{}'); } catch { return {}; } })()
         : (r.content_snapshot || {}),
-    }));
+      };
+    });
   }
 
   /**
@@ -483,9 +514,6 @@ class PropertySubmissionsService {
     if (!['OWNER', 'OPERATIONS_MANAGER', 'ADMIN'].includes(userRole)) {
       throw new ForbiddenError('Only an authorized property reviewer may review submissions.');
     }
-    if (userRole === 'ADMIN' && action !== 'CHANGES_REQUESTED') {
-      throw new ForbiddenError('Administrators may request corrections but cannot approve or reject property submissions.');
-    }
 
     if (['CHANGES_REQUESTED', 'REJECTED'].includes(action) && !String(decisionNotes || commentContent || '').trim()) {
       throw new ValidationError('A reason or comment is required when rejecting or requesting changes.');
@@ -532,13 +560,24 @@ class PropertySubmissionsService {
 
       const isOwner = userRole === 'OWNER';
       const isOps = userRole === 'OPERATIONS_MANAGER';
-      const isAdminCorrection = userRole === 'ADMIN';
+      const isAdmin = userRole === 'ADMIN';
+      const adminStage = await this.getAdminStageState(conn);
+
+      if (isAdmin && !adminStage.required) {
+        throw new ConflictError('No eligible active Administrator approval stage is currently required.');
+      }
 
       if (isOwner && submission.owner_review_status !== 'PENDING') {
         throw new ConflictError('Owner review is no longer pending for this submission.');
       }
       if (isOps && submission.owner_review_status !== 'APPROVED') {
         throw new ConflictError('Owner approval must be recorded before Operations Manager review.');
+      }
+      if (isAdmin && submission.owner_review_status !== 'APPROVED') {
+        throw new ConflictError('Owner approval must be recorded before Administrator review.');
+      }
+      if (isOps && adminStage.required && submission.admin_review_status !== 'APPROVED') {
+        throw new ConflictError('Administrator approval must be recorded before Operations Manager review.');
       }
 
       if (isOwner) {
@@ -556,7 +595,7 @@ class PropertySubmissionsService {
       const updates = [];
       const params = [];
 
-      if (isAdminCorrection) {
+      if (isAdmin) {
         updates.push('admin_review_status = ?', 'admin_reviewed_by_id = ?', 'admin_decision_notes = ?', 'admin_reviewed_at = NOW()');
         params.push(action, user.id, decisionNotes || null);
       } else if (isOwner) {
@@ -569,20 +608,27 @@ class PropertySubmissionsService {
 
       const newOwnerStatus = isOwner ? action : (submission.owner_review_status || 'PENDING');
       const newOpsStatus = isOps ? action : (submission.ops_review_status || 'PENDING');
+      const newAdminStatus = isAdmin
+        ? action
+        : (adminStage.required ? (submission.admin_review_status || 'PENDING') : 'SKIPPED');
 
       let finalStatus = submission.status;
       if (action === 'REJECTED') {
         finalStatus = 'REJECTED';
       } else if (action === 'CHANGES_REQUESTED') {
         finalStatus = 'CHANGES_REQUESTED';
-      } else if (newOwnerStatus === 'APPROVED' && newOpsStatus === 'APPROVED') {
+      } else if (newOwnerStatus === 'APPROVED' && newOpsStatus === 'APPROVED' && ['APPROVED', 'SKIPPED'].includes(newAdminStatus)) {
         finalStatus = 'APPROVED';
       } else if (newOwnerStatus === 'APPROVED') {
-        finalStatus = 'PENDING_OPS_APPROVAL';
+        finalStatus = newAdminStatus === 'PENDING' ? 'PENDING_ADMIN_APPROVAL' : 'PENDING_OPS_APPROVAL';
       } else {
         finalStatus = 'PENDING_OWNER_APPROVAL';
       }
 
+      if (!adminStage.required && submission.admin_review_status !== 'SKIPPED') {
+        updates.push('admin_review_status = ?');
+        params.push('SKIPPED');
+      }
       updates.push('status = ?', 'updated_at = NOW()');
       params.push(finalStatus, id);
 
@@ -690,7 +736,7 @@ class PropertySubmissionsService {
         ? 'REJECTED'
         : action === 'CHANGES_REQUESTED'
           ? 'CHANGES_REQUESTED'
-          : isOwner ? 'APPROVED_BY_OWNER' : 'APPROVED_BY_OPERATIONS_MANAGER';
+          : isOwner ? 'APPROVED_BY_OWNER' : isAdmin ? 'APPROVED_BY_ADMIN' : 'APPROVED_BY_OPERATIONS_MANAGER';
       await BusinessEventsService.enqueue(conn, {
         eventKey: `${eventEntity}_${eventSuffix}:${id}`,
         eventType: `${eventEntity}_${eventSuffix}`,
@@ -702,10 +748,10 @@ class PropertySubmissionsService {
         payload: { submissionId: Number(id), decisionNotes: decisionNotes || commentContent || null },
       });
 
-      return { submission, finalStatus, newOwnerStatus, newOpsStatus };
+      return { submission, finalStatus, newOwnerStatus, newOpsStatus, newAdminStatus };
     });
 
-    const { submission, finalStatus, newOwnerStatus, newOpsStatus } = txResult;
+    const { submission, finalStatus, newOwnerStatus, newOpsStatus, newAdminStatus } = txResult;
 
     const isStageComplete = action === 'APPROVED';
     await auditService.log({
@@ -720,6 +766,7 @@ class PropertySubmissionsService {
         action,
         finalStatus,
         ownerReviewStatus: newOwnerStatus,
+        adminReviewStatus: newAdminStatus,
         opsReviewStatus: newOpsStatus,
         decisionNotes,
       },
@@ -766,9 +813,11 @@ class PropertySubmissionsService {
         throw new ConflictError('Submission has already been published.');
       }
 
-      if (sub.owner_review_status !== 'APPROVED' || sub.ops_review_status !== 'APPROVED') {
+      const adminStage = await this.getAdminStageState(conn);
+      const adminStatus = adminStage.required ? sub.admin_review_status : 'SKIPPED';
+      if (sub.owner_review_status !== 'APPROVED' || sub.ops_review_status !== 'APPROVED' || !['APPROVED', 'SKIPPED'].includes(adminStatus)) {
         throw new ConflictError(
-          `Publication blocked: Both Owner (${sub.owner_review_status}) and Operations Manager (${sub.ops_review_status}) approvals are required.`
+          `Publication blocked: Owner (${sub.owner_review_status}), Administrator (${adminStatus}) and Operations Manager (${sub.ops_review_status}) approvals are required.`
         );
       }
 
