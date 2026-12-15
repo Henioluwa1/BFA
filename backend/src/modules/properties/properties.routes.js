@@ -18,6 +18,7 @@ router.post('/submissions/:id/publish', requireRoles('MANAGER'), PropertySubmiss
 router.get('/assignments', requireRoles('ADMIN'), PropertiesController.listAssignments);
 router.post('/assignments', requireRoles('ADMIN'), PropertiesController.assignUser);
 router.delete('/assignments/:userId/:propertyId', requireRoles('ADMIN'), PropertiesController.removeUserAssignment);
+router.get('/deletion-requests', requireRoles('OWNER', 'MANAGER'), PropertiesController.listDeletionRequests);
 
 // Media Gallery Routes
 router.post('/:id/media', requireRoles('ADMIN', 'MANAGER'), PropertiesController.uploadMedia);
