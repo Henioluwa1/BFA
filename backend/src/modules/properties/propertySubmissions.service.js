@@ -9,17 +9,14 @@ async function assertSubmissionScope(user, propertyId) {
   const role = String(user?.role || '').toUpperCase();
   // Owners are executive reviewers for the whole portfolio; operational
   // assignments must not block the Owner stage of the approval workflow.
-  if (['ADMIN', 'SUPER_ADMIN', 'OWNER'].includes(role)) return;
-  if (role === 'MANAGER' && !user.propertyId) return;
+  if (['ADMIN', 'SUPER_ADMIN', 'OWNER', 'MANAGER'].includes(role)) return;
   if (!user?.id) throw new ForbiddenError('A property assignment is required to access this submission.');
   const rows = await pool.query(
     `SELECT 1 FROM user_property_assignments WHERE user_id = ? AND property_id = ?
      UNION ALL SELECT 1 FROM users WHERE id = ? AND property_id = ?
      ${role === 'MANAGER' ? 'UNION ALL SELECT 1 FROM properties WHERE id = ? AND created_by = ?' : ''}
      LIMIT 1`,
-    role === 'MANAGER'
-      ? [user.id, propertyId, user.id, propertyId, propertyId, user.id]
-      : [user.id, propertyId, user.id, propertyId]
+    [user.id, propertyId, user.id, propertyId]
   );
   if (!rows.length) throw new ForbiddenError('You are not assigned to this property submission.');
 }
@@ -409,14 +406,12 @@ class PropertySubmissionsService {
     const params = [];
 
     const role = String(user?.role || '').toUpperCase();
-    if (user && !['ADMIN', 'SUPER_ADMIN', 'OWNER'].includes(role) && !(role === 'MANAGER' && !user.propertyId)) {
+    if (user && !['ADMIN', 'SUPER_ADMIN', 'OWNER', 'MANAGER'].includes(role)) {
       sql += ` AND (
         s.property_id = (SELECT u.property_id FROM users u WHERE u.id = ?)
         OR EXISTS (SELECT 1 FROM user_property_assignments upa WHERE upa.user_id = ? AND upa.property_id = s.property_id)
-        ${role === 'MANAGER' ? 'OR p.created_by = ?' : ''}
       )`;
       params.push(user.id, user.id);
-      if (role === 'MANAGER') params.push(user.id);
     }
     if (query.propertyId && query.propertyId !== 'all') {
       sql += ' AND s.property_id = ?';
@@ -830,15 +825,6 @@ class PropertySubmissionsService {
       const sub = lockedRows[0];
 
       await assertSubmissionScope(user, sub.property_id);
-
-      if (
-        userRole === 'MANAGER' &&
-        sub.submission_type !== 'NEW_PROPERTY' &&
-        user.propertyId &&
-        parseInt(user.propertyId, 10) !== parseInt(sub.property_id, 10)
-      ) {
-        throw new ForbiddenError('You are not authorized to publish submissions for another property.');
-      }
 
       if (sub.status === 'PUBLISHED') {
         throw new ConflictError('Submission has already been published.');

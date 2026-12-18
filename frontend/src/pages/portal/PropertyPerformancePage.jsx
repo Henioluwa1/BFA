@@ -62,6 +62,7 @@ export default function PropertyPerformancePage() {
   const [dates, setDates] = useState(() => initialDates('1M'));
   const [performance, setPerformance] = useState(null);
   const [candles, setCandles] = useState(null);
+  const [chartError, setChartError] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -78,22 +79,30 @@ export default function PropertyPerformancePage() {
     if (!selectedPropertyId) return;
     setLoading(true);
     setError('');
+    setChartError('');
     try {
       const params = {
         propertyId: selectedPropertyId,
         fromDate: dates.fromDate,
         toDate: dates.toDate,
       };
-      const [response, candleResponse] = await Promise.all([
+      const [response, candleResponse] = await Promise.allSettled([
         analyticsService.getPropertyComparison(params),
         analyticsService.getPropertyPerformanceCandles({ propertyId: selectedPropertyId, preset, fromDate: dates.fromDate, toDate: dates.toDate }),
       ]);
+      if (response.status === 'rejected') throw response.reason;
       const data = response.data?.data || response.data || {};
       setPerformance(data.properties?.[0] || null);
-      setCandles(candleResponse.data?.data || candleResponse.data || {});
+      if (candleResponse.status === 'fulfilled') {
+        setCandles(candleResponse.value.data?.data || candleResponse.value.data || {});
+      } else {
+        setCandles(null);
+        setChartError(candleResponse.reason?.message || 'Historical performance chart is temporarily unavailable.');
+      }
     } catch (err) {
       setPerformance(null);
       setCandles(null);
+      setChartError('');
       setError(err.message || 'Unable to load property performance.');
       addToast('Property performance could not be loaded.', 'error');
     } finally {
@@ -161,7 +170,7 @@ export default function PropertyPerformancePage() {
                 {canViewRevenue && <Metric label="Collected revenue" value={formatNaira(performance.revenue || 0)} detail="Successful payment transactions, net of refunds" tone="#10b981" />}
               </div>
               {!canViewRevenue && <div style={{ marginTop: '1rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>Financial metrics are hidden because this role does not have existing financial access.</div>}
-              <div style={{ marginTop: '1rem', padding: '1rem', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}><div style={{ fontWeight: 800, marginBottom: '0.25rem' }}>Historical performance · {candles?.metric === 'event_booking_activity' ? 'event booking activity' : 'reservation activity'}</div><div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>OHLC candles aggregate verified BFA records; they are performance indicators, not financial-market prices.</div><CandlestickChart candles={candles?.candles} /></div>
+              <div style={{ marginTop: '1rem', padding: '1rem', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}><div style={{ fontWeight: 800, marginBottom: '0.25rem' }}>Historical performance · {candles?.metric === 'event_booking_activity' ? 'event booking activity' : 'reservation activity'}</div><div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>OHLC candles aggregate verified BFA records; they are performance indicators, not financial-market prices.</div>{chartError ? <div style={{ padding: '1rem', color: '#f59e0b', background: 'rgba(245,158,11,0.08)', borderRadius: 'var(--radius-md)' }}>{chartError}</div> : <CandlestickChart candles={candles?.candles} />}</div>
               <div style={{ marginTop: '1rem', padding: '0.85rem', borderTop: '1px solid var(--border-color)', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                 Reporting period: {dates.fromDate} → {dates.toDate}. Guest ratings and complaint trends are not displayed because the existing property analytics source does not provide a reliable property-linked review dataset.
               </div>

@@ -6,7 +6,10 @@ const { ForbiddenError, ValidationError } = require('../../core/errors/apiError'
 const MANAGEMENT_ROLES = ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'MANAGER', 'OPERATIONS_MANAGER'];
 const FINANCIAL_MANAGEMENT_ROLES = ['ADMIN', 'OWNER', 'OPERATIONS_MANAGER'];
 const FRONT_OFFICE_ROLES = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'OPERATIONS_MANAGER', 'RECEPTIONIST'];
-const GLOBAL_ROLES = ['SUPER_ADMIN', 'ADMIN', 'OWNER'];
+// Managers have portfolio-wide property access for onboarding and property
+// performance management. Financial visibility remains controlled separately
+// by FINANCIAL_MANAGEMENT_ROLES.
+const GLOBAL_ROLES = ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'MANAGER'];
 
 function extractRows(res) {
   if (!res) return [];

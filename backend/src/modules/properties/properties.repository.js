@@ -40,17 +40,15 @@ class PropertiesRepository {
     // ADMIN and SUPER_ADMIN have portfolio visibility. Other roles see only
     // explicit assignments (plus a Manager's own onboarding records).
     const role = String(user?.role || '').toUpperCase();
-    if (user && !['ADMIN', 'SUPER_ADMIN', 'OWNER'].includes(role) && !(role === 'MANAGER' && !user.propertyId)) {
+    if (user && !['ADMIN', 'SUPER_ADMIN', 'OWNER', 'MANAGER'].includes(role)) {
       if (!user.id) {
         sql += ' AND 1 = 0';
       } else {
         sql += ` AND (
           p.id = (SELECT u.property_id FROM users u WHERE u.id = ?)
           OR EXISTS (SELECT 1 FROM user_property_assignments upa WHERE upa.user_id = ? AND upa.property_id = p.id)
-          ${role === 'MANAGER' ? 'OR p.created_by = ?' : ''}
         )`;
         params.push(user.id, user.id);
-        if (role === 'MANAGER') params.push(user.id);
       }
     }
 

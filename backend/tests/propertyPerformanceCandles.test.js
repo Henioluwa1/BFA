@@ -32,4 +32,18 @@ describe('Property performance candlesticks', () => {
     expect(result.hasMeaningfulHistory).toBe(false);
     expect(result.insufficientHistoryMessage).toMatch(/No historical booking records/);
   });
+
+  test('allows an assigned Manager to view history for any selected portfolio property', async () => {
+    pool.query
+      .mockResolvedValueOnce([[{ id: 12, name: 'Second Property', property_type: 'ACCOMMODATION' }]])
+      .mockResolvedValueOnce([[{ bucket: '2026-12-10', value: 1 }]]);
+
+    const result = await OperationsAnalyticsService.getPropertyPerformanceCandles(
+      { propertyId: '12', preset: '1W' },
+      { id: 3, role: 'MANAGER', propertyId: 1 }
+    );
+
+    expect(result.propertyId).toBe(12);
+    expect(result.candles).toHaveLength(1);
+  });
 });

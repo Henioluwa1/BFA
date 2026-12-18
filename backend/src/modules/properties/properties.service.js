@@ -50,8 +50,7 @@ class PropertiesService {
   static async validatePropertyScope(user, propertyId) {
     if (!user) return;
     const role = String(user.role || '').toUpperCase();
-    if (['ADMIN', 'SUPER_ADMIN'].includes(role)) return;
-    if (role === 'MANAGER' && !user.propertyId) return;
+    if (['ADMIN', 'SUPER_ADMIN', 'OWNER', 'MANAGER'].includes(role)) return;
     if (!propertyId || !user.id) throw new ForbiddenError('A property assignment is required to access this record.');
 
     const rows = await pool.query(

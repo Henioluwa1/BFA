@@ -37,14 +37,14 @@ describe('Stage 2.8 Operations Analytics & Management Reporting', () => {
     ).rejects.toThrow(/not authorized/);
   });
 
-  test('Enforces property scope for MANAGER and OPERATIONS_MANAGER', async () => {
+  test('Enforces property scope for OPERATIONS_MANAGER while allowing portfolio-wide MANAGER property analytics', async () => {
     await expect(
       OperationsAnalyticsService.getExecutiveDashboard({ propertyId: 2 }, { id: 3, role: 'OPERATIONS_MANAGER', propertyId: 1 })
     ).rejects.toThrow(/outside your assigned scope/);
 
     await expect(
       OperationsAnalyticsService.getHousekeepingAnalytics({ propertyId: 3 }, { id: 3, role: 'MANAGER', propertyId: 1 })
-    ).rejects.toThrow(/outside your assigned scope/);
+    ).resolves.toBeDefined();
   });
 
   test('OWNER receives anonymized workforce performance without private userId/name', async () => {
